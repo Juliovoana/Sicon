@@ -1736,7 +1736,7 @@
   // =================================================================
   const AJUDA_STAFF = {
     titulo: 'Staff — Equipe, Escalas, Ponto e Pagamentos',
-    ultimaRevisao: '26/11/2026',   // envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
+    ultimaRevisao: '29/11/2026',   // TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
     secoes: [
       { id: 'geral', titulo: 'Visão geral', corpo: `
         <p>O Staff é onde a unidade organiza <strong>quem trabalha</strong> pra ela (equipe fixa ou freelancer),
@@ -1870,6 +1870,7 @@
         automaticamente pela unidade (não precisa digitar número).</p>
         <p><strong>Folha mensal:</strong> use <strong>Duplicar</strong> no recibo da folha do mês anterior. O recibo novo leva a <strong>empresa, o plano de contas e a observação de cada lançamento</strong>; no campo <strong>Observação de TODOS os lançamentos</strong> da janela dá para trocar a observação do lote inteiro de uma vez (ex.: «COMISSÃO 06/26», «SALÁRIO 07/26»), restaurar as do recibo anterior ou ajustar linha a linha. Abre uma janela para escolher a <strong>competência/período</strong>, <strong>quais colaboradores</strong> serão duplicados e o <strong>valor de cada um</strong> no novo período (valor da diária e total se calculam entre si). O recibo novo nasce aberto, com os dados de pagamento copiados; confira e envie ao Financeiro pelo botão <em>Enviar ao Financeiro</em>.</p>
         <ul>
+          <li><strong>Dois tipos de favorecido</strong> (campo <em>Favorecido</em> ao lançar): <strong>Profissional</strong> (do pessoal, cadastro do Staff) ou <strong>Terceirizado</strong> (<em>não faz parte do pessoal</em>): em vez do profissional, você busca <strong>direto na tabela de pessoas do Financeiro</strong> (por parte do nome ou pelo código) e o nome do recibo, do PDF e do pagamento vem de lá. O terceirizado <strong>não precisa de vínculo</strong> (ele já é uma pessoa) e cada lançamento tem <strong>um ou outro</strong>, nunca os dois. Aparece com a etiqueta <em>terceirizado</em>. Se a pessoa não existir, cadastre antes em <em>Financeiro → Cadastros → Pessoas</em>. (Exige o arquivo <code>staff-terceirizados.sql</code> rodado no Supabase.)</li>
           <li>Cada lançamento = profissional + tipo (Diária completa, Meia diária, Hora extra, Adicional
           noturno, Outro) + <strong>valor bruto + alimentação + transporte − descontos = valor líquido</strong> (o líquido é calculado,
           não digitado).</li>
@@ -3142,6 +3143,13 @@
   }
   const sentNome = (arr, id, f) => { const x = (arr || []).find(y => String(y.id) === String(id)); return x ? f(x) : sentVal(id); };
   const sentProfNome = (id) => { const x = todosProfissionais.find(y => y.id === id); return x ? x.nome_completo : sentVal(id); };
+  // TERCEIRIZADO (29/11/2026): o lançamento do recibo tem UM favorecido — um PROFISSIONAL (profissional_id) ou uma PESSOA do Financeiro (pessoa_id: terceirizado, que não é do pessoal).
+  // Sem o SQL staff-terceirizados.sql no banco, terceirizadoOk fica false e a tela segue só com profissionais.
+  let terceirizadoOk = true;
+  const ehTerceiro = (l) => !!(l && !l.profissional_id && l.pessoa_id);
+  const nomeFavorecido = (l) => !l ? '—' : (l.staff_profissionais?.nome_completo || l.pessoa?.nome || (l.profissional_id ? sentProfNome(l.profissional_id) : (l.pessoa_id ? 'Pessoa #' + l.pessoa_id : '—')));
+  const chaveFavorecido = (l) => l.profissional_id || ('p' + l.pessoa_id);
+  const tagTerceiro = (l) => ehTerceiro(l) ? ' <span class="tag-vinc ok" title="Terceirizado: o nome vem da tabela de pessoas do Financeiro' + (l.pessoa && l.pessoa.documento ? ' · ' + vinEsc(l.pessoa.documento) : '') + '">terceirizado</span>' : '';
 
   async function carregarPessoasVinculadas(){
     pessoasVinculo = new Map();
@@ -3521,10 +3529,10 @@
     const h = todosReciboPag.get(grupo.numero) || {};
     const sel = grupo.itens.filter(l => ids.has(l.id) && !ritTravado(l)), comValor = sel.filter(l => (Number(l.valor_liquido) || 0) > 0);
     if(!comValor.length){ alert('Nenhum dos lançamentos marcados tem valor a pagar.'); return; }
-    const nomeLanc = (l) => l.staff_profissionais?.nome_completo || sentProfNome(l.profissional_id);
+    const nomeLanc = (l) => nomeFavorecido(l);
     const semClass = comValor.filter(l => !(l.empresa_id || h.empresa_id) || !(l.plano_de_contas_id || h.plano_de_contas_id));
     if(semClass.length){ alert('Estes lançamentos estão sem EMPRESA ou sem PLANO DE CONTAS:\n\n' + [...new Set(semClass.map(nomeLanc))].map(n => '• ' + n).join('\n') + '\n\nEscolha a empresa e o plano de contas na linha de cada um (ou use «Aplicar aos marcados»), ou defina um padrão nos dados de pagamento do recibo.'); return; }
-    const semVinc = [...new Set(comValor.map(l => l.profissional_id))].map(id => todosProfissionais.find(p => p.id === id)).filter(p => p && !p.pessoa_id);
+    const semVinc = [...new Set(comValor.filter(l => l.profissional_id).map(l => l.profissional_id))].map(id => todosProfissionais.find(p => p.id === id)).filter(p => p && !p.pessoa_id);   // terceirizado já é uma pessoa: não precisa de vínculo
     if(semVinc.length && !(await pagLigarProfissionais(semVinc))) return;
     await pagCarregarCatalogos();
     const total = comValor.reduce((a, l) => a + (Number(l.valor_liquido) || 0), 0);
@@ -3664,9 +3672,9 @@
     lista.innerHTML = [...porRecibo.entries()].sort((a, b) => b[0] - a[0]).map(([num, ls]) => {
       const tot = ls.reduce((a, l) => a + ordValorRpa(l, tipo), 0), ev = ls[0].staff_eventos?.nome, tp = ls[0].staff_tipos_recibo?.descricao;
       return `<div class="ord-grupo"><div class="ord-grupo-cab"><input type="checkbox" data-ord-recibo="${num}"> Recibo Nº ${num}${tp ? ' · ' + vinEsc(tp) : ''}${ev ? ' · ' + vinEsc(ev) : ''}<span style="margin-left:auto;">${formatarMoeda(tot)}</span></div>
-        ${ls.map(l => { const prof = todosProfissionais.find(p => p.id === l.profissional_id), sem = !(prof && prof.pessoa_id);
+        ${ls.map(l => { const prof = todosProfissionais.find(p => p.id === l.profissional_id), sem = !(ehTerceiro(l) || (prof && prof.pessoa_id));
           return `<label class="ord-lin${sem ? ' off' : ''}"><input type="checkbox" data-ord-rpa="${l.id}" ${sem ? 'disabled' : ''} ${ordSelecionadas.has(l.id) ? 'checked' : ''}>
-            <span class="ord-nome">${vinEsc(l.staff_profissionais?.nome_completo || '—')}${sem ? ' <span class="tag-vinc">sem vínculo no Financeiro</span>' : ''}<br><small style="color:var(--muted);">${vinEsc(l.tipo_diaria || '')}${l.data ? ' · ' + formatarDataSemFuso(l.data) : ''}</small></span>
+            <span class="ord-nome">${vinEsc(nomeFavorecido(l))}${sem ? ' <span class="tag-vinc">sem vínculo no Financeiro</span>' : ''}<br><small style="color:var(--muted);">${vinEsc(l.tipo_diaria || '')}${l.data ? ' · ' + formatarDataSemFuso(l.data) : ''}</small></span>
             <span class="ord-valor">${formatarMoeda(ordValorRpa(l, tipo))}</span></label>`; }).join('')}</div>`;
     }).join('');
     lista.querySelectorAll('[data-ord-rpa]').forEach(c => c.addEventListener('change', () => { c.checked ? ordSelecionadas.add(c.dataset.ordRpa) : ordSelecionadas.delete(c.dataset.ordRpa); ordAtualizarResumo(); }));
@@ -3728,7 +3736,7 @@
     document.getElementById('modalOrdemDet').classList.add('show'); corpo.innerHTML = '<div class="vazio">Carregando…</div>'; rodape.innerHTML = '';
     const [{ data: o, error: e1 }, { data: itens, error: e2 }] = await Promise.all([
       sb.from('staff_ordens_pagamento').select('*').eq('id', id).single(),
-      sb.from('staff_ordens_pagamento_itens').select('*, staff_profissionais(nome_completo), staff_eventos(nome)').eq('ordem_id', id).order('created_at')]);
+      sb.from('staff_ordens_pagamento_itens').select('*, staff_profissionais(nome_completo), pessoa(nome), staff_eventos(nome)').eq('ordem_id', id).order('created_at')]);
     if(e1 || e2){ corpo.innerHTML = '<div class="vazio">Erro: ' + vinEsc((e1 || e2).message) + '</div>'; return; }
     let titulos = new Map();
     if(o.status === 'aceita'){
@@ -3751,7 +3759,7 @@
         ${semEv.map(([eid, nome]) => `<div style="display:flex; gap:8px; align-items:center; margin-top:6px;"><span style="flex:0 0 38%;">${vinEsc(nome)}</span><input type="text" list="ordListaEventos" data-ord-mapev="${eid}" placeholder="Código ou nome do evento do Financeiro" style="flex:1;"><button type="button" class="btn-upload-imagem" data-ord-mapsalvar="${eid}">Associar</button></div>`).join('')}</div>` : ''}
       <table class="vin-tabela"><thead><tr><th>Profissional</th><th>Detalhe</th><th>Evento</th><th style="text-align:right;">Valor</th>${o.status === 'aceita' ? '<th>Título</th>' : ''}</tr></thead><tbody>
         ${itens.map(i => { const t = titulos.get(i.titulo_id);
-          return `<tr><td>${vinEsc(i.staff_profissionais?.nome_completo || '—')}</td><td>${vinEsc(i.descricao || '')}</td><td>${i.evento_codigo ? vinEsc(ordNomeEventoFin(i.evento_codigo)) : (o.evento_padrao ? '<span style="color:var(--muted);">padrão da ordem</span>' : '<span style="color:var(--danger);">sem evento</span>')}</td><td style="text-align:right; font-variant-numeric:tabular-nums;">${formatarMoeda(i.valor)}</td>${o.status === 'aceita' ? `<td>${t ? '#' + vinEsc(t.codigo ?? t.id) + (t.data_pagamento ? ' · pago ' + formatarDataSemFuso(t.data_pagamento) : ' · em aberto') : '—'}</td>` : ''}</tr>`; }).join('')}
+          return `<tr><td>${vinEsc(i.staff_profissionais?.nome_completo || (i.pessoa && i.pessoa.nome) || '—')}</td><td>${vinEsc(i.descricao || '')}</td><td>${i.evento_codigo ? vinEsc(ordNomeEventoFin(i.evento_codigo)) : (o.evento_padrao ? '<span style="color:var(--muted);">padrão da ordem</span>' : '<span style="color:var(--danger);">sem evento</span>')}</td><td style="text-align:right; font-variant-numeric:tabular-nums;">${formatarMoeda(i.valor)}</td>${o.status === 'aceita' ? `<td>${t ? '#' + vinEsc(t.codigo ?? t.id) + (t.data_pagamento ? ' · pago ' + formatarDataSemFuso(t.data_pagamento) : ' · em aberto') : '—'}</td>` : ''}</tr>`; }).join('')}
       </tbody></table>`;
     rodape.innerHTML = (pode && o.status === 'rascunho' ? '<button class="btn-novo" id="btnOrdEnviar">Enviar ao Financeiro</button>' : '')
       + (pode && o.status !== 'aceita' ? '<button class="btn-upload-imagem" id="btnOrdExcluir" style="color:var(--danger);">Excluir ordem</button>' : '')
@@ -4812,13 +4820,16 @@
   }
 
   async function carregarRecibos(){
-    const [resLancamentos, resTipos] = await Promise.all([
-      sb.from('staff_rpas')
-        .select('*, staff_eventos(nome), staff_profissionais(nome_completo), staff_tipos_recibo(descricao), staff_funcoes(nome)')
+    const lerLancamentos = (comPessoa) => sb.from('staff_rpas')
+        .select('*, staff_eventos(nome), staff_profissionais(nome_completo), ' + (comPessoa ? 'pessoa(codigo, nome, documento), ' : '') + 'staff_tipos_recibo(descricao), staff_funcoes(nome)')
         .eq('unidade_negocio_id', agenciaId)
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false });
+    let [resLancamentos, resTipos] = await Promise.all([
+      lerLancamentos(true),
       sb.from('staff_tipos_recibo').select('*').eq('unidade_negocio_id', agenciaId).order('descricao', { ascending: true })
     ]);
+    terceirizadoOk = !resLancamentos.error;
+    if(resLancamentos.error && /pessoa|relationship|schema cache|embed/i.test(resLancamentos.error.message)) resLancamentos = await lerLancamentos(false);   // banco ainda sem staff-terceirizados.sql
     if(resLancamentos.error){ alert('Erro ao carregar recibos: ' + resLancamentos.error.message); return; }
     if(resTipos.error){ alert('Erro ao carregar tipos de recibo: ' + resTipos.error.message); return; }
     todosLancamentosRpa = resLancamentos.data || [];
@@ -5010,7 +5021,7 @@
     const { error } = await sb.from('staff_rpas').delete().eq('unidade_negocio_id', agenciaId).eq('numero_recibo', numeroReciboAtual);
     if(error){ alert('Erro ao excluir: ' + error.message); return; }
     try{ await sb.from('staff_recibos_pagamento').delete().eq('unidade_negocio_id', agenciaId).eq('numero_recibo', numeroReciboAtual).is('ordem_id', null); } catch(e){ /* sem a tabela de dados de pagamento */ }
-    await registrarSentinelaStaff('staff_recibo_excluido', `Excluiu o recibo Nº ${numeroReciboAtual}${gEx && gEx.tipo_nome ? ' (' + gEx.tipo_nome + ')' : ''} com ${gEx ? gEx.itens.length : 0} lançamento(s), total ${formatarMoeda(gEx ? gEx.total : 0)}${gEx ? ' — ' + [...new Set(gEx.itens.map(i => i.staff_profissionais?.nome_completo || sentProfNome(i.profissional_id)))].slice(0, 12).join(', ') : ''}`, numeroReciboAtual);
+    await registrarSentinelaStaff('staff_recibo_excluido', `Excluiu o recibo Nº ${numeroReciboAtual}${gEx && gEx.tipo_nome ? ' (' + gEx.tipo_nome + ')' : ''} com ${gEx ? gEx.itens.length : 0} lançamento(s), total ${formatarMoeda(gEx ? gEx.total : 0)}${gEx ? ' — ' + [...new Set(gEx.itens.map(i => nomeFavorecido(i)))].slice(0, 12).join(', ') : ''}`, numeroReciboAtual);
     document.getElementById('drawerReciboOverlay').classList.remove('show');
     await carregarRecibos();
   });
@@ -5035,7 +5046,7 @@
     const hOrig = todosReciboPag.get(grupo.numero);
     const compAntiga = hOrig && hOrig.competencia ? dupMes(hOrig.competencia) : dupMes((grupo.itens.find(i => i.data) || {}).data) || dupMes(new Date().toISOString());
     const compNova = dupSomaMeses(dupPrimeiroDia(compAntiga), 1).slice(0, 7);
-    const linhas = grupo.itens.slice().sort((a, b) => String(a.staff_profissionais?.nome_completo || '').localeCompare(String(b.staff_profissionais?.nome_completo || ''), 'pt-BR') || String(a.data || '').localeCompare(String(b.data || '')))
+    const linhas = grupo.itens.slice().sort((a, b) => String(nomeFavorecido(a)).localeCompare(String(nomeFavorecido(b)), 'pt-BR') || String(a.data || '').localeCompare(String(b.data || '')))
       .map(item => { const q = ritNum(item.quantidade) || 1, bruto = ritNum(item.valor_bruto); return { item, sel: true, qtd: q, unit: ritArred(bruto / q), bruto, alim: ritNum(item.valor_alimentacao), transp: ritNum(item.valor_transporte), desc: ritNum(item.valor_descontos), ult: 'unit', obs: item.observacao || '', obsOrig: item.observacao || '' }; });
     dupEstado = { grupo, hOrig, compAntiga, linhas, obsEditada: false };
     document.getElementById('dupTitulo').textContent = `Duplicar o recibo Nº ${grupo.numero}${grupo.tipo_nome ? ' — ' + grupo.tipo_nome : ''}`;
@@ -5062,7 +5073,7 @@
       </div>
       <div style="max-height:46vh; overflow:auto;"><table class="vin-tabela"><thead><tr><th style="width:30px;"></th><th>Colaborador</th><th>Tipo</th><th style="width:70px; text-align:right;">Qtd</th><th style="width:105px; text-align:right;">Valor da diária</th><th style="width:105px; text-align:right;">Total</th><th style="width:90px; text-align:right;">Alim.</th><th style="width:90px; text-align:right;">Transp.</th><th style="width:90px; text-align:right;">Desc.</th><th style="width:105px; text-align:right;">Líquido</th><th style="min-width:220px;">Observação do lançamento</th></tr></thead>
       <tbody>${linhas.map((l, i) => `<tr data-dup-i="${i}"><td><input type="checkbox" data-dup="sel" checked></td>
-        <td>${vinEsc(l.item.staff_profissionais?.nome_completo || sentProfNome(l.item.profissional_id))}${l.item.staff_funcoes?.nome ? `<br><small style="color:var(--muted);">${vinEsc(l.item.staff_funcoes.nome)}</small>` : ''}</td>
+        <td>${vinEsc(nomeFavorecido(l.item))}${tagTerceiro(l.item)}${l.item.staff_funcoes?.nome ? `<br><small style="color:var(--muted);">${vinEsc(l.item.staff_funcoes.nome)}</small>` : ''}</td>
         <td>${vinEsc(l.item.tipo_diaria || '—')}</td>
         <td><input type="number" class="dup-num" data-dup="qtd" step="0.5" min="0.5" value="${l.qtd}"></td>
         <td><input type="number" class="dup-num" data-dup="unit" step="0.01" min="0" value="${l.unit}"></td>
@@ -5133,7 +5144,7 @@
         const it = l.item, comPeriodo = l.qtd > 1 || it.periodo_inicio;
         const q = l.qtd || 1, liquido = ritArred(l.bruto + l.alim + l.transp - l.desc);
         return {
-          unidade_negocio_id: agenciaId, profissional_id: it.profissional_id, funcao_id: it.funcao_id, evento_id: eventoId, tipo_recibo_id: it.tipo_recibo_id, numero_recibo: novoNumero, status: 'aberto',
+          unidade_negocio_id: agenciaId, profissional_id: it.profissional_id || null, ...(it.pessoa_id ? { pessoa_id: it.pessoa_id } : {}), funcao_id: it.funcao_id, evento_id: eventoId, tipo_recibo_id: it.tipo_recibo_id, numero_recibo: novoNumero, status: 'aberto',
           tipo_diaria: it.tipo_diaria, data: comPeriodo || !manterDia || !it.data ? de : dupSomaMeses(it.data, delta),
           ...(q !== 1 || comPeriodo ? { quantidade: q, valor_unitario: ritArred(l.bruto / q), periodo_inicio: comPeriodo ? de : null, periodo_fim: comPeriodo ? (ate || null) : null } : {}),
           valor_bruto: l.bruto, valor_descontos: l.desc, valor_alimentacao: l.alim, valor_transporte: l.transp, valor_liquido: liquido, data_emissao: new Date().toISOString().slice(0, 10),
@@ -5311,8 +5322,8 @@
     const grupo = agruparRecibos().find(g => g.numero === numeroReciboAtual); const itens = grupo ? grupo.itens : [];
     const linha = document.querySelector(`#listaItensRecibo [data-item-id="${item.id}"]`);
     if(linha){ const c = linha.querySelector('.li-liquido'); if(c) c.textContent = formatarMoeda(item.valor_liquido); const dt = linha.querySelector('.li-data'); if(dt) dt.innerHTML = ritTextoData(item); }
-    const sub = document.querySelector(`#listaItensRecibo [data-sub-prof="${item.profissional_id}"] .mono`);
-    if(sub) sub.textContent = formatarMoeda(itens.filter(i => i.profissional_id === item.profissional_id).reduce((a, i) => a + ritNum(i.valor_liquido), 0));
+    const sub = document.querySelector(`#listaItensRecibo [data-sub-prof="${chaveFavorecido(item)}"] .mono`);
+    if(sub) sub.textContent = formatarMoeda(itens.filter(i => chaveFavorecido(i) === chaveFavorecido(item)).reduce((a, i) => a + ritNum(i.valor_liquido), 0));
     const rod = document.getElementById('rodapeItensRecibo'); if(rod) rod.innerHTML = ritHtmlTotais(itens);
     document.getElementById('totalModalItensRecibo').textContent = formatarMoeda(ritTotais(itens).liq);
   }
@@ -5323,7 +5334,7 @@
     const fechado = grupo?.status === 'fechado';   // só quando TODOS os lançamentos estão fechados/enviados
     const somenteLeitura = !podeGerenciarPagamentosAgora() || fechado;
     const hPag = grupo ? (todosReciboPag.get(grupo.numero) || {}) : {};
-    itens.sort((a, b) => String(a.staff_profissionais?.nome_completo || '').localeCompare(String(b.staff_profissionais?.nome_completo || ''), 'pt-BR') || String(a.data || '').localeCompare(String(b.data || '')));
+    itens.sort((a, b) => String(nomeFavorecido(a)).localeCompare(String(nomeFavorecido(b)), 'pt-BR') || String(a.data || '').localeCompare(String(b.data || '')));
 
     document.getElementById('totalModalItensRecibo').textContent = formatarMoeda(ritTotais(itens).liq);
     setTimeout(ritAtualizarSelecao, 0);
@@ -5332,10 +5343,10 @@
     let linhasHtml = '';
     if(!itens.length) linhasHtml = '<p style="font-size:.82rem; color:var(--muted); padding:8px 2px;">Nenhum lançamento ainda.</p>';
     else {
-      const porProf = new Map(); itens.forEach(i => { if(!porProf.has(i.profissional_id)) porProf.set(i.profissional_id, []); porProf.get(i.profissional_id).push(i); });
+      const porProf = new Map(); itens.forEach(i => { const k = chaveFavorecido(i); if(!porProf.has(k)) porProf.set(k, []); porProf.get(k).push(i); });
       porProf.forEach((ls, pid) => {
         linhasHtml += ls.map(item => gerarLinhaItemRecibo(item, somenteLeitura)).join('');
-        if(ls.length > 1) linhasHtml += `<div class="item-recibo-sub" data-sub-prof="${pid}"><span>Subtotal — ${vinEsc(ls[0].staff_profissionais?.nome_completo || '')} (${ls.length} lançamentos)</span><span class="mono">${formatarMoeda(ls.reduce((a, i) => a + ritNum(i.valor_liquido), 0))}</span></div>`;
+        if(ls.length > 1) linhasHtml += `<div class="item-recibo-sub" data-sub-prof="${pid}"><span>Subtotal — ${vinEsc(nomeFavorecido(ls[0]))} (${ls.length} lançamentos)</span><span class="mono">${formatarMoeda(ls.reduce((a, i) => a + ritNum(i.valor_liquido), 0))}</span></div>`;
       });
     }
 
@@ -5343,11 +5354,18 @@
     body.innerHTML = `
       ${!somenteLeitura ? `
         <div class="lancamento-rapido-item">
-          <div class="field-group campo-profissional campo-autocomplete">
+          <div class="field-group campo-tipo" style="width:150px;"><label>Favorecido</label><select id="ri_tipo_fav" title="${terceirizadoOk ? 'Profissional = do pessoal (cadastro do Staff). Terceirizado = não faz parte do pessoal: o nome vem da tabela de pessoas do Financeiro.' : 'Terceirizado ainda indisponível: falta rodar o arquivo staff-terceirizados.sql no Supabase (e atualizar esta página).'}"><option value="prof">Profissional</option><option value="terc" ${terceirizadoOk ? '' : 'disabled'}>Terceirizado${terceirizadoOk ? '' : ' ⚠ falta o SQL'}</option></select></div>
+          <div class="field-group campo-profissional campo-autocomplete" id="ri_campo_prof">
             <label>Profissional</label>
             <input type="text" id="ri_profissional_busca" placeholder="Digite o nome..." autocomplete="off">
             <input type="hidden" id="ri_profissional_id" value="">
             <div class="lista-sugestoes-autocomplete" id="ri_profissional_sugestoes"></div>
+          </div>
+          <div class="field-group campo-profissional campo-autocomplete" id="ri_campo_terc" style="display:none;">
+            <label>Terceirizado <span style="font-weight:400; color:var(--muted);">(pessoa do Financeiro)</span></label>
+            <input type="text" id="ri_pessoa_busca" placeholder="Digite o nome ou o código da pessoa..." autocomplete="off">
+            <input type="hidden" id="ri_pessoa_id" value="">
+            <div class="lista-sugestoes-autocomplete" id="ri_pessoa_sugestoes"></div>
           </div>
           <div class="field-group campo-tipo"><label>Função</label><select id="ri_funcao_id"><option value="">Selecione...</option>${todasFuncoes.filter(f => f.ativo).map(f => `<option value="${f.id}">${f.nome}</option>`).join('')}</select></div>
           <div class="field-group campo-tipo"><label>Tipo de diária</label><select id="ri_tipo_diaria">${opcoesTipoDiaria.map(t => `<option value="${t}">${t}</option>`).join('')}</select></div>
@@ -5392,7 +5410,7 @@
           const itRem = todosLancamentosRpa.find(l => l.id === linha.dataset.itemId);
           const { error } = await sb.from('staff_rpas').delete().eq('id', linha.dataset.itemId);
           if(error){ alert('Erro ao remover: ' + error.message); return; }
-          await registrarSentinelaStaff('staff_lancamento_removido', `Removeu do recibo Nº ${numeroReciboAtual} o lançamento de ${itRem ? sentProfNome(itRem.profissional_id) : '—'}${itRem ? ' (' + ritTextoData(itRem).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() + ', líquido ' + formatarMoeda(itRem.valor_liquido) + ')' : ''}`, linha.dataset.itemId, numeroReciboAtual);
+          await registrarSentinelaStaff('staff_lancamento_removido', `Removeu do recibo Nº ${numeroReciboAtual} o lançamento de ${itRem ? nomeFavorecido(itRem) : '—'}${itRem ? ' (' + ritTextoData(itRem).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() + ', líquido ' + formatarMoeda(itRem.valor_liquido) + ')' : ''}`, linha.dataset.itemId, numeroReciboAtual);
           await carregarRecibos();
           renderModalItensReciboBody();
         });
@@ -5408,7 +5426,7 @@
           campoObs.disabled = false;
           if(erroObs){ alert(/observacao|column|schema cache/i.test(erroObs.message) ? 'A atualização do banco (staff-recibo-envio-parcial.sql) ainda não foi rodada no Supabase: falta a coluna de observação. (' + erroObs.message + ')' : 'Erro ao salvar a observação: ' + erroObs.message); campoObs.value = itObs.observacao || ''; return; }
           const antesObs = itObs.observacao; itObs.observacao = novaObs; campoObs.value = novaObs || ''; campoObs.classList.toggle('preenchida', !!novaObs);
-          registrarSentinelaStaff('staff_lancamento_alterado', `Recibo Nº ${numeroReciboAtual} — ${sentProfNome(itObs.profissional_id)}: observação «${antesObs || '(vazia)'}» → «${novaObs || '(vazia)'}»`, itObs.id, numeroReciboAtual);
+          registrarSentinelaStaff('staff_lancamento_alterado', `Recibo Nº ${numeroReciboAtual} — ${nomeFavorecido(itObs)}: observação «${antesObs || '(vazia)'}» → «${novaObs || '(vazia)'}»`, itObs.id, numeroReciboAtual);
           return;
         }
         const selClass = ev.target.closest('.li-sel-emp, .li-sel-plano, .li-sel-setor');
@@ -5421,7 +5439,7 @@
           selClass.disabled = false;
           if(error){ alert(/empresa_id|plano_de_contas_id|setor_id|column|schema cache/i.test(error.message) ? 'A atualização do banco (' + (campo === 'setor_id' ? 'staff-recibo-setor-por-lancamento.sql' : 'staff-recibo-envio-parcial.sql') + ') ainda não foi rodada no Supabase. (' + error.message + ')' : 'Erro ao salvar: ' + error.message); pgBuscaDefinir(selClass, it[campo]); return; }
           const antes = it[campo]; it[campo] = novo; selClass.classList.toggle('definido', !!novo);
-          registrarSentinelaStaff('staff_lancamento_alterado', `Recibo Nº ${numeroReciboAtual} — ${sentProfNome(it.profissional_id)}: ${{ emp: 'empresa', setor: 'setor', plano: 'plano de contas' }[tipoSel]} ${antes ? (emp ? sentNome(pagCat.empresas, antes, e => e.nome) : tipoSel === 'setor' ? sentNome(pagCat.setores, antes, x => x.nome) : sentNome(pagCat.planos, antes, x => x.descricao)) : '(padrão)'} → ${novo ? (emp ? sentNome(pagCat.empresas, novo, e => e.nome) : tipoSel === 'setor' ? sentNome(pagCat.setores, novo, x => x.nome) : sentNome(pagCat.planos, novo, x => x.descricao)) : '(padrão)'}`, it.id, numeroReciboAtual);
+          registrarSentinelaStaff('staff_lancamento_alterado', `Recibo Nº ${numeroReciboAtual} — ${nomeFavorecido(it)}: ${{ emp: 'empresa', setor: 'setor', plano: 'plano de contas' }[tipoSel]} ${antes ? (emp ? sentNome(pagCat.empresas, antes, e => e.nome) : tipoSel === 'setor' ? sentNome(pagCat.setores, antes, x => x.nome) : sentNome(pagCat.planos, antes, x => x.descricao)) : '(padrão)'} → ${novo ? (emp ? sentNome(pagCat.empresas, novo, e => e.nome) : tipoSel === 'setor' ? sentNome(pagCat.setores, novo, x => x.nome) : sentNome(pagCat.planos, novo, x => x.descricao)) : '(padrão)'}`, it.id, numeroReciboAtual);
           return;
         }
         const inp = ev.target.closest('.li-num'); if(!inp) return;
@@ -5440,7 +5458,7 @@
         const txtAntesLanc = `${rotLanc[campo]} ${formatarMoeda(item[campo])} → ${formatarMoeda(v)}; líquido ${formatarMoeda(item.valor_liquido)} → ${formatarMoeda(liquido)}`;
         Object.assign(item, novo, { valor_liquido: liquido });
         ritAtualizarCelulas(item);
-        registrarSentinelaStaff('staff_lancamento_alterado', `Recibo Nº ${numeroReciboAtual} — ${sentProfNome(item.profissional_id)}: ${txtAntesLanc}`, item.id, numeroReciboAtual);
+        registrarSentinelaStaff('staff_lancamento_alterado', `Recibo Nº ${numeroReciboAtual} — ${nomeFavorecido(item)}: ${txtAntesLanc}`, item.id, numeroReciboAtual);
       };
       ['change', 'busca-escolhida'].forEach(nomeEv => document.getElementById('listaItensRecibo').addEventListener(nomeEv, tratarMudancaLista));
 
@@ -5481,7 +5499,40 @@
         const sf = document.getElementById('ri_funcao_id'); if(pre.funcao_principal_id && sf) sf.value = pre.funcao_principal_id;
         document.getElementById('ri_tipo_diaria').focus();
       } else document.getElementById('ri_profissional_busca').focus();
+      ligarTerceirizadoRecibo();
     }
+  }
+
+  // TERCEIRIZADO: alterna o campo de busca (profissional x pessoa) e pesquisa na tabela pessoa (nome ou código) — mesma da tela de Pessoas do Financeiro
+  function ligarTerceirizadoRecibo(){
+    const sel = document.getElementById('ri_tipo_fav'); if(!sel) return;
+    const campoProf = document.getElementById('ri_campo_prof'), campoTerc = document.getElementById('ri_campo_terc');
+    const busca = document.getElementById('ri_pessoa_busca'), oculto = document.getElementById('ri_pessoa_id'), lista = document.getElementById('ri_pessoa_sugestoes');
+    sel.addEventListener('change', () => {
+      const terc = sel.value === 'terc';
+      campoProf.style.display = terc ? 'none' : ''; campoTerc.style.display = terc ? '' : 'none';
+      if(terc){ document.getElementById('ri_profissional_id').value = ''; busca.focus(); } else { oculto.value = ''; busca.value = ''; document.getElementById('ri_profissional_busca').focus(); }
+    });
+    let t = null;
+    const buscar = async () => {
+      const termo = busca.value.trim();
+      oculto.value = '';
+      if(!termo){ lista.classList.remove('show'); lista.innerHTML = ''; return; }
+      let q = sb.from('pessoa').select('id, codigo, nome, documento').eq('unidade_negocio_id', agenciaId).neq('ativo', false).limit(10);
+      q = /^\d+$/.test(termo) ? q.eq('codigo', Number(termo)) : q.ilike('nome', '%' + termo.replace(/[%_,]/g, ' ') + '%');
+      const { data, error } = await q.order('nome');
+      lista.innerHTML = error ? '<div class="sugestao-autocomplete-vazia">' + vinEsc(error.message) + '</div>' : (data || []).length
+        ? data.map(x => `<div class="sugestao-autocomplete" data-id="${x.id}" data-nome="${vinEsc(x.nome)}">${vinEsc(x.nome)} <small style="color:var(--muted);">#${vinEsc(x.codigo ?? x.id)}${x.documento ? ' · ' + vinEsc(x.documento) : ''}</small></div>`).join('')
+        : '<div class="sugestao-autocomplete-vazia">Nenhuma pessoa encontrada. Cadastre em Financeiro → Cadastros → Pessoas.</div>';
+      lista.classList.add('show');
+    };
+    busca.addEventListener('input', () => { clearTimeout(t); t = setTimeout(buscar, 250); });
+    busca.addEventListener('focus', () => { if(busca.value.trim()) buscar(); });
+    busca.addEventListener('blur', () => setTimeout(() => lista.classList.remove('show'), 150));
+    lista.addEventListener('mousedown', (e) => {
+      const el = e.target.closest('.sugestao-autocomplete'); if(!el) return;
+      e.preventDefault(); oculto.value = el.dataset.id; busca.value = el.dataset.nome; lista.classList.remove('show'); document.getElementById('ri_tipo_diaria').focus();
+    });
   }
 
   // -----------------------------------------------------------------
@@ -5594,7 +5645,7 @@
           <span>Obs.</span><input type="text" class="li-obs ${item.observacao ? 'preenchida' : ''}" maxlength="300" value="${vinEsc(item.observacao || '')}" placeholder="Observação (diferença de diária, comissão antecipada…)" title="Observação deste lançamento: segue junto no pagamento"></div>`;
     return `
       <div class="linha-item-recibo com-class" data-item-id="${item.id}">
-        <span class="li-nome"><label>${podeMarcar ? '<input type="checkbox" class="li-sel" title="Marcar para enviar ao Financeiro">' : '<span style="width:16px; flex:none;"></span>'}<span>${vinEsc(item.staff_profissionais?.nome_completo || '—')}${item.staff_funcoes?.nome ? `<br><small style="color:var(--muted); font-weight:400;">${vinEsc(item.staff_funcoes.nome)}</small>` : ''}</span></label></span>
+        <span class="li-nome"><label>${podeMarcar ? '<input type="checkbox" class="li-sel" title="Marcar para enviar ao Financeiro">' : '<span style="width:16px; flex:none;"></span>'}<span>${vinEsc(nomeFavorecido(item))}${tagTerceiro(item)}${item.staff_funcoes?.nome ? `<br><small style="color:var(--muted); font-weight:400;">${vinEsc(item.staff_funcoes.nome)}</small>` : ''}</span></label></span>
         <span>${vinEsc(item.tipo_diaria || '—')}</span>
         <span class="mono li-data">${ritTextoData(item)}</span>
         ${num('valor_bruto')}${num('valor_alimentacao')}${num('valor_transporte')}${num('valor_descontos')}
@@ -5605,8 +5656,12 @@
   }
 
   async function adicionarItemRecibo(){
-    const profissionalId = document.getElementById('ri_profissional_id').value;
-    if(!profissionalId){ alert('Selecione o profissional.'); return; }
+    const terceiro = !!document.getElementById('ri_tipo_fav') && document.getElementById('ri_tipo_fav').value === 'terc';
+    const profissionalId = terceiro ? null : document.getElementById('ri_profissional_id').value;
+    const pessoaId = terceiro ? Number(document.getElementById('ri_pessoa_id').value) || null : null;
+    if(terceiro && !pessoaId){ alert('Escolha o terceirizado na lista (pessoa cadastrada no Financeiro).'); return; }
+    if(!terceiro && !profissionalId){ alert('Selecione o profissional.'); return; }
+    const nomeFav = terceiro ? document.getElementById('ri_pessoa_busca').value.trim() : sentProfNome(profissionalId);
     if(!tipoReciboSelecionado){ alert('Escolha o tipo do recibo antes de lançar.'); return; }
 
     const tipoDiaria = document.getElementById('ri_tipo_diaria').value;
@@ -5634,6 +5689,7 @@
       const payload = {
         unidade_negocio_id: agenciaId,
         profissional_id: profissionalId,
+        ...(terceiro ? { pessoa_id: pessoaId } : {}),
         funcao_id: funcaoId,
         evento_id: eventoReciboSelecionado,
         tipo_recibo_id: tipoReciboSelecionado,
@@ -5651,7 +5707,8 @@
         ...(obsLanc ? { observacao: obsLanc } : {})
       };
       const { error } = await sb.from('staff_rpas').insert(payload);
-      if(!error) await registrarSentinelaStaff('staff_lancamento_criado', `Lançou no recibo Nº ${numeroReciboAtual}: ${sentProfNome(profissionalId)} — ${tipoDiaria}${qtd > 1 ? ', ' + qtd + ' diárias' : ''}${dataIni ? ', ' + formatarDataSemFuso(dataIni) + (dataFim && dataFim > dataIni ? ' a ' + formatarDataSemFuso(dataFim) : '') : ''}, líquido ${formatarMoeda(valorLiquido)}${obsLanc ? ' — obs.: ' + obsLanc : ''}`, null, numeroReciboAtual);
+      if(!error) await registrarSentinelaStaff('staff_lancamento_criado', `Lançou no recibo Nº ${numeroReciboAtual}: ${nomeFav}${terceiro ? ' (terceirizado)' : ''} — ${tipoDiaria}${qtd > 1 ? ', ' + qtd + ' diárias' : ''}${dataIni ? ', ' + formatarDataSemFuso(dataIni) + (dataFim && dataFim > dataIni ? ' a ' + formatarDataSemFuso(dataFim) : '') : ''}, líquido ${formatarMoeda(valorLiquido)}${obsLanc ? ' — obs.: ' + obsLanc : ''}`, null, numeroReciboAtual);
+      if(error && terceiro && /pessoa_id|favorecido|column|schema cache/i.test(error.message)) throw new Error('A atualização do banco (staff-terceirizados.sql) ainda não foi rodada no Supabase. (' + error.message + ')');
       if(error && /observacao/i.test(error.message)) throw new Error('A atualização do banco (staff-recibo-envio-parcial.sql) ainda não foi rodada no Supabase: falta a coluna de observação. (' + error.message + ')');
       if(error) throw new Error(/quantidade|valor_unitario|periodo/i.test(error.message) ? 'As colunas de quantidade de diárias ainda não existem neste banco. Rode o arquivo staff-ordens-pagamento.sql no Supabase e atualize a página. (' + error.message + ')' : error.message);
 
@@ -5665,7 +5722,8 @@
       await carregarRecibos();
       document.getElementById('modalItensReciboTitulo').textContent = `Lançamentos — Recibo Nº ${numeroReciboAtual}`;
       renderModalItensReciboBody();
-      document.getElementById('ri_profissional_busca').focus();
+      if(terceiro && document.getElementById('ri_tipo_fav')){ const s = document.getElementById('ri_tipo_fav'); s.value = 'terc'; s.dispatchEvent(new Event('change')); }   // continua lançando terceirizados em seguida
+      else document.getElementById('ri_profissional_busca').focus();
 
       // se este era o primeiro lançamento, o drawer de trás ainda diz
       // "Novo recibo" — atualiza pra refletir o número que acabou de nascer
@@ -5759,9 +5817,9 @@
     // agrupa os lançamentos por profissional
     const porProfissional = {};
     grupo.itens.forEach(item => {
-      const chave = item.profissional_id;
+      const chave = chaveFavorecido(item);
       if(!porProfissional[chave]){
-        porProfissional[chave] = { nome: item.staff_profissionais?.nome_completo || '—', itens: [], subtotal: 0 };
+        porProfissional[chave] = { nome: nomeFavorecido(item), itens: [], subtotal: 0 };
       }
       porProfissional[chave].itens.push(item);
       porProfissional[chave].subtotal += Number(item.valor_liquido) || 0;
