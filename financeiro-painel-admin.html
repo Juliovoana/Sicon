@@ -72,7 +72,7 @@
 
   #app{ display:none; }
   .app-shell{ display:flex; min-height:100vh; }
-  .sidebar{ width:232px; flex-shrink:0; background:var(--brand); color:#fff; display:flex; flex-direction:column; padding:24px 16px; position:sticky; top:0; height:100vh; }
+  .sidebar{ width:232px; flex-shrink:0; background:var(--brand); color:#fff; display:flex; flex-direction:column; padding:24px 16px; position:sticky; top:0; height:100vh; overflow-y:auto; }   /* rodapé (Sair/Trocar unidade) alcançável em telas baixas */
   .sidebar-brand{ padding:8px 10px 28px; font-weight:700; font-size:1.1rem; letter-spacing:-.01em; }
   .sidebar-brand small{ display:block; font-weight:400; font-size:.74rem; color:rgba(255,255,255,.55); margin-top:3px; }
   .nav-item{ display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; color:rgba(255,255,255,.72); font-size:.88rem; font-weight:500; padding:10px 12px; border-radius:9px; cursor:pointer; margin-bottom:2px; transition:background .15s, color .15s; }
@@ -459,6 +459,8 @@
             <span id="sincronizarInfo" style="font-size:.72rem; color:var(--muted);"></span>
             <button type="button" class="btn-ajuda-modulo" id="btnSincronizar" title="Busca de novo no servidor os cadastros, títulos, movimentações e a tela aberta, sem recarregar a página. Shift + clique: também refaz a lista de títulos já pagos.">🔄 Sincronizar dados</button>
             <button type="button" class="btn-ajuda-modulo" id="btnAjudaModulo">❓ Ajuda</button>
+            <button type="button" class="btn-ajuda-modulo" id="btnTrocarUnidadeTopo" style="display:none;" title="Escolher outra unidade de negócio">🔄 Trocar unidade</button>
+            <button type="button" class="btn-ajuda-modulo" id="btnSairTopo" title="Encerra a sessão deste usuário. Depois você pode entrar com outro usuário.">🚪 Sair / trocar usuário</button>
             <span class="operador-pill" id="operadorPill">—</span>
             <span class="agencia-pill" id="agenciaPill">—</span>
           </div>
@@ -1078,6 +1080,18 @@
         <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;"><button class="ext-chip" id="btnConcJurosCancelar">Cancelar</button><button class="btn-novo" id="btnConcJurosSalvar">Salvar e marcar o título</button></div></div>
     </div>
   </div>
+  <!-- CADASTRO RÁPIDO DE EVENTO (27/11/2026): aberto pelo «+» do campo Evento no «Classificar…» da Conciliação; grava na tabela `eventos` (a mesma que o rateio busca) -->
+  <div class="modal-lista-overlay" id="modalEventoRapido" style="z-index:120;">
+    <div class="modal-lista" style="max-width:420px;">
+      <div class="modal-lista-head"><h3>Novo evento</h3><button class="drawer-close" id="btnEvrFechar">✕ Fechar</button></div>
+      <div class="modal-lista-body">
+        <div class="field-group"><label>Nº do evento (código usado no rateio)</label><input type="number" id="evr_numero" min="1" step="1" placeholder="Ex.: 2832"></div>
+        <div class="field-group"><label>Nome do evento</label><input type="text" id="evr_nome" placeholder="Ex.: Casamento Fulano e Beltrana" maxlength="200"></div>
+        <p class="ext-nota" id="evr_msg" style="min-height:1.2em; color:var(--danger);"></p>
+        <button class="btn-novo" id="btnEvrSalvar" style="width:100%;">Cadastrar evento</button>
+      </div>
+    </div>
+  </div>
   <div class="modal-lista-overlay" id="modalConcTransf">
     <div class="modal-lista" style="max-width:560px;">
       <div class="modal-lista-head"><h3 id="tituloModalConcTransf">Transferência</h3><button class="drawer-close" id="btnConcTransfFechar">✕</button></div>
@@ -1274,6 +1288,7 @@
     document.getElementById('agenciaPill').textContent = agenciaNome;
     document.getElementById('operadorPill').textContent = meuEmail;
     document.getElementById('btnTrocarAgencia').style.display = vinculosDoUsuario.length > 1 ? 'flex' : 'none';
+    document.getElementById('btnTrocarUnidadeTopo').style.display = vinculosDoUsuario.length > 1 ? '' : 'none';
     document.getElementById('btnConvidarColaborador').style.display = ehPrincipalAtual ? 'flex' : 'none';
     carregarPodeCadastrarSetor(agenciaId, () => ehPrincipalAtual);
     carregarPersonalizacao();
@@ -1471,6 +1486,9 @@
   });
 
   document.getElementById('btnSair').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+  // (30/11/2026) botões também no TOPO da tela (o rodapé do menu lateral pode ficar fora da tela): sair / trocar de usuário e trocar de unidade
+  document.getElementById('btnSairTopo').addEventListener('click', () => document.getElementById('btnSair').click());
+  document.getElementById('btnTrocarUnidadeTopo').addEventListener('click', () => document.getElementById('btnTrocarAgencia').click());
   document.getElementById('btnSairSemAcesso').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
 
   async function checkSession(){
@@ -3114,11 +3132,11 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   function concBlocoClassificacao(p, valores){
     const v = valores || {};
     return `
-      <div class="field-group"><label>Fornecedor / cliente <span style="font-weight:400; color:var(--muted);">(opcional)</span></label><div class="campo-autocomplete"><input type="text" id="${p}_pessoa_busca" placeholder="Buscar nome ou código..." autocomplete="off"><input type="hidden" id="${p}_pessoa" value="${escapeHtml(v.pessoa_id || '')}"><div class="lista-sugestoes-autocomplete" id="${p}_pessoa_res"></div></div></div>
+      <div class="field-group"><label>Fornecedor / cliente <span style="font-weight:400; color:var(--muted);">(opcional)</span></label><div class="campo-com-add"><div class="campo-autocomplete"><input type="text" id="${p}_pessoa_busca" placeholder="Buscar nome ou código..." autocomplete="off"><input type="hidden" id="${p}_pessoa" value="${escapeHtml(v.pessoa_id || '')}"><div class="lista-sugestoes-autocomplete" id="${p}_pessoa_res"></div></div><button type="button" class="btn-add-inline" id="${p}_pessoa_novo" title="Cadastrar fornecedor / cliente (cadastro rápido)">+</button></div></div>
       <div class="field-group"><label>Plano de contas</label><div class="campo-autocomplete"><input type="text" id="${p}_plano_busca" placeholder="Buscar código ou descrição..." autocomplete="off"><input type="hidden" id="${p}_plano" value="${escapeHtml(v.plano_de_contas_id || '')}"><div class="lista-sugestoes-autocomplete" id="${p}_plano_res"></div></div></div>
       <div class="field-group"><label>Empresa</label><select id="${p}_empresa"><option value="">— escolha —</option>${todasEmpresas.map(e => `<option value="${e.id}" ${String(v.empresa_id) === String(e.id) ? 'selected' : ''}>${escapeHtml(e.nome)}</option>`).join('')}</select></div>
-      <div class="field-group"><label>Setor</label><select id="${p}_setor"><option value="">— escolha —</option>${todosSetores.map(s => `<option value="${s.id}" ${String(v.setor_id) === String(s.id) ? 'selected' : ''}>${escapeHtml((s.codigo != null ? s.codigo + ' — ' : '') + s.nome)}</option>`).join('')}</select></div>
-      <div class="field-group"><label>Evento (código)</label><input type="text" id="${p}_evento" value="${escapeHtml(v.evento || '')}" placeholder="Ex.: 1"></div>`;
+      <div class="field-group"><label>Setor</label><div class="campo-com-add"><select id="${p}_setor" style="flex:1; min-width:0;"><option value="">— escolha —</option>${todosSetores.map(s => `<option value="${s.id}" ${String(v.setor_id) === String(s.id) ? 'selected' : ''}>${escapeHtml((s.codigo != null ? s.codigo + ' — ' : '') + s.nome)}</option>`).join('')}</select><button type="button" class="btn-add-inline" id="${p}_setor_novo" title="Cadastrar setor (cadastro rápido)">+</button></div></div>
+      <div class="field-group"><label>Evento (código)</label><div class="campo-com-add"><input type="text" id="${p}_evento" value="${escapeHtml(v.evento || '')}" placeholder="Ex.: 1" style="flex:1; min-width:0;"><button type="button" class="btn-add-inline" id="${p}_evento_novo" title="Cadastrar evento (cadastro rápido)">+</button></div></div>`;
   }
   function concLigarClassificacao(p, valores){
     ligarBuscaAutocomplete(document.getElementById(p + '_plano_busca'), document.getElementById(p + '_plano'), document.getElementById(p + '_plano_res'), (t) => buscarLocal(todosPlanosContas, 'codigo', 'descricao', t), 'id');
@@ -3126,6 +3144,18 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     if(pl) document.getElementById(p + '_plano_busca').value = `${pl.codigo ?? pl.id} — ${pl.descricao}`;
     const bp = document.getElementById(p + '_pessoa_busca');
     ligarBuscaAutocomplete(bp, document.getElementById(p + '_pessoa'), document.getElementById(p + '_pessoa_res'), buscarPessoaParaCampo, 'id');
+    // (27/11/2026) CADASTRO RÁPIDO dentro do «Classificar…»: fornecedor/cliente, setor e evento (o «+» ao lado de cada campo). Ao salvar, o campo já vem preenchido com o item novo.
+    const btP = document.getElementById(p + '_pessoa_novo'), btS = document.getElementById(p + '_setor_novo'), btE = document.getElementById(p + '_evento_novo');
+    if(btP) btP.addEventListener('click', () => abrirCriacaoRapida('pessoa', bp, document.getElementById(p + '_pessoa'), (reg) => {
+      concEstado.pessoaNomes[reg.id] = `${reg.codigo ?? reg.id} — ${reg.nome}`;
+      document.getElementById(p + '_pessoa').value = reg.id; bp.value = concEstado.pessoaNomes[reg.id];          // o campo guarda o ID da pessoa (não o código)
+    }));
+    if(btS) btS.addEventListener('click', () => abrirCriacaoRapida('setor', null, null, (reg) => {
+      const sel = document.getElementById(p + '_setor');
+      if(![...sel.options].some(o => o.value === String(reg.id))) sel.insertAdjacentHTML('beforeend', `<option value="${reg.id}">${escapeHtml((reg.codigo != null ? reg.codigo + ' — ' : '') + reg.nome)}</option>`);
+      sel.value = String(reg.id);
+    }));
+    if(btE) btE.addEventListener('click', () => abrirEventoRapido((numero) => { document.getElementById(p + '_evento').value = String(numero); }));
     if(valores && valores.pessoa_id){
       if(concEstado.pessoaNomes[valores.pessoa_id]) bp.value = concEstado.pessoaNomes[valores.pessoa_id];
       else sb.from('pessoa').select('id, codigo, nome').eq('id', valores.pessoa_id).maybeSingle().then(({ data }) => { if(data){ concEstado.pessoaNomes[data.id] = `${data.codigo ?? data.id} — ${data.nome}`; bp.value = concEstado.pessoaNomes[data.id]; } });
@@ -3714,6 +3744,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           <strong>Gerar com a classificação que eu escolher</strong> (empresa, setor, plano de contas e evento são obrigatórios). Cada linha vira um lançamento na Movimentação, com rateio de 100%, já conciliado (um código por linha) <strong>e também um título já quitado</strong> no contas a pagar (se o banco debitou) ou a receber (se creditou), com vencimento e pagamento na data do extrato — assim a informação aparece no lugar certo. A <strong>transferência não gera título</strong>. «Desfazer» a conciliação apaga o lançamento e o título gerados.
           <strong>Os botões da linha respeitam a regra dela</strong>: linha com regra de <em>transferência</em> só pode usar ⇄ Transferência (Classificar fica desabilitado); linha com regra de <em>classificação</em> só pode usar Classificar (⇄ Transferência fica desabilitado); sem regra, as duas ficam livres.
           Para uma linha só, use o botão <strong>Classificar…</strong> dela: escolha <strong>fornecedor, plano de contas</strong> e confira empresa/setor/evento (a <strong>empresa já vem da conta</strong> — veja "Empresa titular" em Cadastros → Contas correntes — e setor/evento padrão vêm de Parâmetros → Padrões por empresa; o plano de contas não tem padrão e é escolhido na hora).
+          Ao lado de <strong>Fornecedor/cliente</strong>, <strong>Setor</strong> e <strong>Evento</strong> há um botão <strong>+</strong> de <strong>cadastro rápido</strong>: cadastra na hora (setor só administrador/principal; evento pede o nº — já sugerido — e o nome) e o campo já volta preenchido com o item novo.
           Marcando <strong>Lembrar como regra</strong>, a palavra do histórico (sugerida, editável) vira uma regra com o fornecedor e a classificação escolhidos; em seguida o sistema avisa se a regra reconhece <strong>outras linhas pendentes</strong> e oferece gerar todas de uma vez.</li>
           <li><strong>⇄ Transferência</strong>: use quando o dinheiro da linha <strong>veio de outra conta</strong> (PIX, cartões, outro banco) — ou foi para ela. É o botão «Transferência» do Sicon: em vez de um lançamento só, cria <strong>as duas pernas</strong>: no banco, já conciliada com a linha do extrato (entrada se o banco recebeu, saída se enviou), e na outra conta o lançamento contrário (a «baixa»). Você escolhe a <strong>outra conta</strong>, o <strong>plano do lado do banco</strong> (a receita, na entrada) e o <strong>plano da baixa</strong> na outra conta; a empresa vem da conta do banco; setor e evento são opcionais. A data é a do extrato nas duas contas (a da outra conta pode ser trocada numa linha só). Vale também para várias linhas marcadas (<strong>⇄ Transferência das marcadas…</strong>, todas entradas ou todas saídas) e <strong>sem loop</strong>: as 400 linhas «PIX RECEBIDO» viram transferências de uma vez pela regra. As duas pernas carregam o <strong>mesmo código de conciliação</strong>, então <strong>Desfazer</strong> apaga as duas juntas. O que é fixo (a outra conta e o plano da baixa) fica lembrado para a próxima; o plano da receita não, porque muda de recebimento para recebimento.</li>
           <li><strong>Regras</strong>: cadastre palavras do histórico (TARIFA, CESTA, JUROS, IOF, RENDIMENTO...) com fornecedor e classificação padrão; cada regra vale para <strong>todas as contas</strong> (campo <em>Conta</em> em branco) ou <strong>só para uma conta corrente</strong> (campo preenchido) — útil quando empresa e plano de contas variam por conta. Entre as que reconhecem a linha, a da <strong>conta específica vence a geral</strong>; dentro de cada grupo, a de menor ordem vence. Ao classificar uma linha com «Lembrar como regra», a caixa <strong>Valer só para esta conta</strong> grava a regra só para a conta que está sendo conciliada (desmarcada, vale para todas; a regra geral e a da conta com a mesma palavra são regras separadas). A regra pode ser <strong>parcial</strong>: o que faltar (empresa, setor, plano, evento) é completado pela conta e pelos padrões da empresa; se ainda faltar algo, a linha fica de fora do "gerar por regra".
@@ -5199,12 +5230,43 @@ async function carregarPodeCadastrarSetor(unidadeId, regraLocal) {
 }
 const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal podem cadastrar setores e subsetores.';
 
-  function abrirCriacaoRapida(tipoCampo, inputBusca, inputOculto){
+  // aoSalvar (opcional): função chamada com o registro salvo, no lugar do preenchimento padrão (que guarda o CÓDIGO no campo oculto)
+  function abrirCriacaoRapida(tipoCampo, inputBusca, inputOculto, aoSalvar){
     if(tipoCampo === 'setor' && !podeCadastrarSetorFlag){ alert(MSG_SEM_PERMISSAO_SETOR); return; }
-    origemCriacaoRapida = { entidade: ENTIDADE_POR_TIPO_CAMPO[tipoCampo], inputBusca, inputOculto };
+    origemCriacaoRapida = { entidade: ENTIDADE_POR_TIPO_CAMPO[tipoCampo], inputBusca, inputOculto, aoSalvar: aoSalvar || null };
     document.getElementById('seletorEntidadeCadastro').value = origemCriacaoRapida.entidade;
     abrirModalCadastro(null);
   }
+
+  // CADASTRO RÁPIDO DE EVENTO (27/11/2026): sugere o próximo nº (maior da unidade + 1), recusa nº repetido e devolve o nº ao campo que abriu
+  let eventoRapidoCb = null;
+  function abrirEventoRapido(aoSalvar){
+    eventoRapidoCb = aoSalvar || null;
+    document.getElementById('evr_nome').value = ''; document.getElementById('evr_numero').value = ''; document.getElementById('evr_msg').textContent = '';
+    document.getElementById('modalEventoRapido').classList.add('show');
+    document.getElementById('evr_nome').focus();
+    sb.from('eventos').select('numero_evento').eq('unidade_negocio_id', agenciaId).not('numero_evento', 'is', null).order('numero_evento', { ascending: false }).limit(1)
+      .then(({ data }) => { const el = document.getElementById('evr_numero'); if(!el.value) el.value = (data && data.length ? Number(data[0].numero_evento) : 0) + 1; });
+  }
+  document.getElementById('btnEvrFechar').addEventListener('click', () => document.getElementById('modalEventoRapido').classList.remove('show'));
+  document.getElementById('btnEvrSalvar').addEventListener('click', async () => {
+    const msg = document.getElementById('evr_msg'), btn = document.getElementById('btnEvrSalvar'); msg.textContent = '';
+    const nome = document.getElementById('evr_nome').value.trim(), numero = Number(document.getElementById('evr_numero').value);
+    if(!nome){ msg.textContent = 'Informe o nome do evento.'; return; }
+    if(!Number.isInteger(numero) || numero <= 0){ msg.textContent = 'O nº do evento precisa ser um número inteiro positivo.'; return; }
+    btn.disabled = true; btn.textContent = 'Salvando...';
+    try{
+      const { data: igual, error: eBusca } = await sb.from('eventos').select('id, nome').eq('unidade_negocio_id', agenciaId).eq('numero_evento', numero).limit(1);
+      if(eBusca) throw new Error(eBusca.message);
+      if(igual && igual.length){ msg.textContent = `Já existe o evento nº ${numero} («${igual[0].nome}»). Escolha outro número.`; return; }
+      const { error } = await sb.from('eventos').insert({ unidade_negocio_id: agenciaId, nome, numero_evento: numero, ativo: true });
+      if(error) throw new Error(error.message);
+      await registrarSentinela('financeiro_evento_cadastrado', `Cadastro rápido (Conciliação): evento nº ${numero} «${nome}»`);
+      document.getElementById('modalEventoRapido').classList.remove('show');
+      const cb = eventoRapidoCb; eventoRapidoCb = null; if(cb) cb(numero);
+    } catch(e){ msg.textContent = 'Não consegui cadastrar: ' + e.message; }
+    finally { btn.disabled = false; btn.textContent = 'Cadastrar evento'; }
+  });
 
   async function buscarEventosParaRateio(termo){
     const { data, error } = await sb.from('eventos').select('numero_evento, nome').eq('unidade_negocio_id', agenciaId)
@@ -6426,7 +6488,10 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
       await renderizarListaCadastro();
       if(['unidade_setores', 'unidade_plano_de_contas', 'financeiro_contas_correntes', 'empresas', 'pessoa', 'servir_feriados_regionais'].includes(entidade)) await carregarTudo();
 
-      if(origemCriacaoRapida && origemCriacaoRapida.entidade === entidade){
+      if(origemCriacaoRapida && origemCriacaoRapida.entidade === entidade && origemCriacaoRapida.aoSalvar){
+        const cb = origemCriacaoRapida.aoSalvar; origemCriacaoRapida = null;
+        try{ cb(registroSalvo); } catch(e){ console.error(e); }
+      } else if(origemCriacaoRapida && origemCriacaoRapida.entidade === entidade){
         const nomeCampoPrincipal = CAMPO_PRINCIPAL_POR_ENTIDADE[entidade];
         const codigo = String(registroSalvo.codigo ?? registroSalvo.id);
         origemCriacaoRapida.inputBusca.value = `${codigo} — ${registroSalvo[nomeCampoPrincipal]}`;
