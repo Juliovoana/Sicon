@@ -64,7 +64,7 @@
 
   #app{ display:none; }
   .app-shell{ display:flex; min-height:100vh; }
-  .sidebar{ width:232px; flex-shrink:0; background:var(--brand); color:#fff; display:flex; flex-direction:column; padding:24px 16px; position:sticky; top:0; height:100vh; }
+  .sidebar{ width:232px; flex-shrink:0; background:var(--brand); color:#fff; display:flex; flex-direction:column; padding:24px 16px; position:sticky; top:0; height:100vh; overflow-y:auto; }   /* overflow: com muitos itens o rodapé (Sair/Trocar unidade) ficava cortado em telas baixas, sem como rolar (30/11/2026) */
   .sidebar-brand{ padding:8px 10px 28px; font-weight:700; font-size:1.1rem; letter-spacing:-.01em; }
   .sidebar-brand small{ display:block; font-weight:400; font-size:.74rem; color:rgba(255,255,255,.55); margin-top:3px; }
   .nav-item{ display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; color:rgba(255,255,255,.72); font-size:.88rem; font-weight:500; padding:10px 12px; border-radius:9px; cursor:pointer; margin-bottom:2px; transition:background .15s, color .15s; }
@@ -632,6 +632,8 @@
           <h1 id="tituloConteudo">Dashboard RH</h1>
           <div style="display:flex; gap:8px; align-items:center;">
             <button type="button" class="btn-ajuda-modulo" id="btnAjudaModulo">❓ Ajuda</button>
+            <button type="button" class="btn-ajuda-modulo" id="btnTrocarUnidadeTopo" style="display:none;" title="Escolher outra unidade de negócio">🔄 Trocar unidade</button>
+            <button type="button" class="btn-ajuda-modulo" id="btnSairTopo" title="Encerra a sessão deste usuário. Depois você pode entrar com outro usuário.">🚪 Sair / trocar usuário</button>
             <span class="papel-pill" id="papelPill" style="display:none;">—</span>
             <span class="agencia-pill" id="agenciaPill">—</span>
           </div>
@@ -828,11 +830,15 @@
           <!-- ================= RECIBOS ================= -->
           <div class="panel-app" id="app-panel-recibos">
             <div class="filtros" style="justify-content:space-between; display:flex; margin-bottom:18px; gap:10px; flex-wrap:wrap;">
-              <select id="filtroReciboStatus" style="padding:9px 14px; border-radius:9px; border:1.5px solid var(--border); font-size:.85rem; background:var(--surface); color:var(--ink); font-weight:500;">
-                <option value="">Todos os status</option>
-                <option value="aberto">Aberto</option>
-                <option value="fechado">Fechado</option>
-              </select>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; flex:1;">
+                <input type="search" id="filtroReciboBusca" placeholder="🔎 Buscar por profissional, pessoa/terceirizado ou nº do recibo…" autocomplete="off" style="padding:9px 14px; border-radius:9px; border:1.5px solid var(--border); font-size:.85rem; background:var(--surface); color:var(--ink); min-width:280px; flex:1; max-width:460px;">
+                <select id="filtroReciboTipo" title="Filtrar pelo tipo do recibo" style="padding:9px 14px; border-radius:9px; border:1.5px solid var(--border); font-size:.85rem; background:var(--surface); color:var(--ink); font-weight:500;"><option value="">Todos os tipos</option></select>
+                <select id="filtroReciboStatus" style="padding:9px 14px; border-radius:9px; border:1.5px solid var(--border); font-size:.85rem; background:var(--surface); color:var(--ink); font-weight:500;">
+                  <option value="">Todos os status</option>
+                  <option value="aberto">Aberto</option>
+                  <option value="fechado">Fechado</option>
+                </select>
+              </div>
               <button class="btn-novo" id="btnNovoRecibo">+ Novo recibo</button>
             </div>
             <div class="lista-cadastro" id="listaRecibos"></div>
@@ -1264,6 +1270,7 @@
       <div class="modal-lista-body" id="modalTiposReciboBody"></div>
       <div class="modal-lista-add">
         <input type="text" id="modalTiposReciboNovoInput" placeholder="Ex: Salários, Extras, Operação..." style="flex:1; padding:9px 13px; border-radius:8px; border:1.5px solid var(--border); font-size:.85rem;">
+        <label id="modalTiposReciboNovoSigiloLbl" style="display:none; align-items:center; gap:5px; font-size:.8rem; white-space:nowrap; cursor:pointer;" title="Recibos deste tipo só serão vistos por usuários autorizados (salário, férias, 13º)"><input type="checkbox" id="modalTiposReciboNovoSigilo"> 🔒 Sigiloso</label>
         <button class="btn-novo" id="modalTiposReciboBtnAdicionar">Adicionar</button>
       </div>
     </div>
@@ -1473,6 +1480,7 @@
     document.getElementById('nomeAgencia').textContent = agenciaNome;
     document.getElementById('agenciaPill').textContent = agenciaNome;
     document.getElementById('btnTrocarAgencia').style.display = vinculosDoUsuario.length > 1 ? 'flex' : 'none';
+    document.getElementById('btnTrocarUnidadeTopo').style.display = vinculosDoUsuario.length > 1 ? '' : 'none';
     document.getElementById('btnConvidarColaborador').style.display = ehPrincipalAtual ? 'flex' : 'none';
   }
 
@@ -1709,6 +1717,9 @@
     await sb.auth.signOut();
     location.reload();
   });
+  // (30/11/2026) botões também no TOPO da tela (o rodapé do menu lateral podia ficar fora da tela): sair / trocar de usuário e trocar de unidade
+  document.getElementById('btnSairTopo').addEventListener('click', () => document.getElementById('btnSair').click());
+  document.getElementById('btnTrocarUnidadeTopo').addEventListener('click', () => document.getElementById('btnTrocarAgencia').click());
 
   // =================================================================
   // TABS DO APP
@@ -1736,7 +1747,7 @@
   // =================================================================
   const AJUDA_STAFF = {
     titulo: 'Staff — Equipe, Escalas, Ponto e Pagamentos',
-    ultimaRevisao: '29/11/2026',   // TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
+    ultimaRevisao: '30/11/2026',   // RECIBOS EM SIGILO (30/11/2026) + TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
     secoes: [
       { id: 'geral', titulo: 'Visão geral', corpo: `
         <p>O Staff é onde a unidade organiza <strong>quem trabalha</strong> pra ela (equipe fixa ou freelancer),
@@ -1870,6 +1881,8 @@
         automaticamente pela unidade (não precisa digitar número).</p>
         <p><strong>Folha mensal:</strong> use <strong>Duplicar</strong> no recibo da folha do mês anterior. O recibo novo leva a <strong>empresa, o plano de contas e a observação de cada lançamento</strong>; no campo <strong>Observação de TODOS os lançamentos</strong> da janela dá para trocar a observação do lote inteiro de uma vez (ex.: «COMISSÃO 06/26», «SALÁRIO 07/26»), restaurar as do recibo anterior ou ajustar linha a linha. Abre uma janela para escolher a <strong>competência/período</strong>, <strong>quais colaboradores</strong> serão duplicados e o <strong>valor de cada um</strong> no novo período (valor da diária e total se calculam entre si). O recibo novo nasce aberto, com os dados de pagamento copiados; confira e envie ao Financeiro pelo botão <em>Enviar ao Financeiro</em>.</p>
         <ul>
+          <li><strong>🔎 Busca na lista de recibos</strong>: acima da lista há um campo de busca (por <strong>profissional</strong>, <strong>apelido</strong>, <strong>terceirizado/pessoa</strong> ou <strong>nº do recibo</strong>, sem diferenciar acento ou maiúscula), um filtro por <strong>tipo</strong> e o filtro por status; eles se combinam. A linha do recibo mostra <em>🔎 quem casou</em>. No cadastro de cada profissional, o botão <em>Lançamentos</em> lista os pagamentos dele e, havendo mais de um tipo, ganha um filtro por <strong>tipo de recibo</strong>. <strong>Recibos sigilosos só aparecem para quem tem acesso ao sigilo</strong>: quem não tem não vê esses recibos, o tipo no filtro, nem os pagamentos dele nas listas e totais.</li>
+          <li><strong>🔒 Recibos em sigilo</strong> (salário, férias, 13º…): em <em>Tipos de recibo</em>, quem é autorizado marca o tipo como <strong>🔒 Sigiloso</strong>. Todo recibo desse tipo só é visto, lançado e alterado por <strong>usuários autorizados</strong>: o <strong>principal</strong> da unidade (sempre) e quem ele marcar em <em>Permissões → 🔒 Vê o sigilo</em>. Os demais — <strong>mesmo administradores do Staff</strong> — não recebem esses recibos, nem os valores, nem o tipo na lista; os totais e telas deles simplesmente não incluem o sigilo. A trava é <strong>no banco</strong> (não só na tela). Os registros de auditoria (Sentinela) desses recibos <strong>não trazem nomes nem valores</strong>. <strong>Atenção:</strong> depois que o recibo sigiloso é <strong>enviado ao Financeiro</strong>, os títulos gerados seguem as regras normais do Financeiro (quem tem acesso a ele os vê). Exige o arquivo <code>staff-recibo-sigilo.sql</code> rodado no Supabase.</li>
           <li><strong>Dois tipos de favorecido</strong> (campo <em>Favorecido</em> ao lançar): <strong>Profissional</strong> (do pessoal, cadastro do Staff) ou <strong>Terceirizado</strong> (<em>não faz parte do pessoal</em>): em vez do profissional, você busca <strong>direto na tabela de pessoas do Financeiro</strong> (por parte do nome ou pelo código) e o nome do recibo, do PDF e do pagamento vem de lá. O terceirizado <strong>não precisa de vínculo</strong> (ele já é uma pessoa) e cada lançamento tem <strong>um ou outro</strong>, nunca os dois. Aparece com a etiqueta <em>terceirizado</em>. Se a pessoa não existir, cadastre antes em <em>Financeiro → Cadastros → Pessoas</em>. (Exige o arquivo <code>staff-terceirizados.sql</code> rodado no Supabase.)</li>
           <li>Cada lançamento = profissional + tipo (Diária completa, Meia diária, Hora extra, Adicional
           noturno, Outro) + <strong>valor bruto + alimentação + transporte − descontos = valor líquido</strong> (o líquido é calculado,
@@ -3121,6 +3134,7 @@
   // SENTINELA do Staff: toda EXCLUSÃO e ALTERAÇÃO importante é gravada (quem, o quê e, nas alterações, «antes → depois»). idRegistro/idPai (opcionais) ajudam a localizar o registro depois.
   async function registrarSentinelaStaff(tipoAcao, descricao, idRegistro, idPai){
     try{
+      if(sigiloOk && idPai != null && reciboEhSigiloso(idPai)) descricao = `[RECIBO SIGILOSO Nº ${idPai}] ${tipoAcao} — nomes e valores omitidos por sigilo`;
       const { data: { session } } = await sb.auth.getSession();
       const base = { unidade_negocio_id: agenciaId, modulo: 'staff', tipo_acao: tipoAcao, descricao: String(descricao).slice(0, 1500), operador: session?.user?.email || '', operador_user_id: session?.user?.id || null };
       let { error } = await sb.from('servir_sentinela').insert(idRegistro != null ? { ...base, id_registro_alterado: String(idRegistro), ...(idPai != null ? { id_item_pai: String(idPai) } : {}) } : base);
@@ -3146,6 +3160,11 @@
   // TERCEIRIZADO (29/11/2026): o lançamento do recibo tem UM favorecido — um PROFISSIONAL (profissional_id) ou uma PESSOA do Financeiro (pessoa_id: terceirizado, que não é do pessoal).
   // Sem o SQL staff-terceirizados.sql no banco, terceirizadoOk fica false e a tela segue só com profissionais.
   let terceirizadoOk = true;
+  // RECIBOS EM SIGILO (30/11/2026): tipo de recibo marcado «sigiloso» (salário, férias, 13º). podeSigilo = o usuário é autorizado (principal ou na lista) — a trava de verdade é no banco (staff-recibo-sigilo.sql);
+  // sigiloOk = o banco já tem o SQL. Quem não é autorizado nunca recebe esses tipos/lançamentos.
+  let podeSigilo = false, sigiloOk = true;
+  const reciboEhSigiloso = (numero) => numero != null && (todosLancamentosRpa.some(l => String(l.numero_recibo) === String(numero) && l.staff_tipos_recibo && l.staff_tipos_recibo.sigiloso)
+    || (String(numero) === String(numeroReciboAtual) && !!(todosTiposRecibo.find(t => t.id === tipoReciboSelecionado) || {}).sigiloso));
   const ehTerceiro = (l) => !!(l && !l.profissional_id && l.pessoa_id);
   const nomeFavorecido = (l) => !l ? '—' : (l.staff_profissionais?.nome_completo || l.pessoa?.nome || (l.profissional_id ? sentProfNome(l.profissional_id) : (l.pessoa_id ? 'Pessoa #' + l.pessoa_id : '—')));
   const chaveFavorecido = (l) => l.profissional_id || ('p' + l.pessoa_id);
@@ -3619,7 +3638,7 @@
       document.getElementById('listaOrdens').innerHTML = '<div class="vazio">' + (/relation|does not exist|schema cache/i.test(error.message) ? 'As ordens de pagamento ainda não estão instaladas neste banco. Rode o arquivo <strong>staff-ordens-pagamento.sql</strong> no Supabase e atualize a página.' : 'Erro ao carregar as ordens: ' + vinEsc(error.message)) + '</div>';
       todasOrdens = []; return;
     }
-    todasOrdens = data || [];
+    todasOrdens = (data || []).filter(o => !o.sigiloso || podeSigilo);   // protocolo de recibo SIGILOSO: só autorizado vê aqui (a tela; o Financeiro segue as regras dele)
     renderListaOrdens();
   }
   async function ordCarregarEventosFin(){
@@ -3840,14 +3859,16 @@
     await carregarRecibos();
     const modal = document.getElementById('modalLancColab'), corpo = document.getElementById('lcCorpo'), rodape = document.getElementById('lcRodape');
     document.getElementById('lcTitulo').textContent = 'Lançamentos — ' + p.nome_completo + (p.apelido ? ' (' + p.apelido + ')' : '');
-    const minhas = todosLancamentosRpa.filter(l => l.profissional_id === p.id && l.numero_recibo != null).sort((a, b) => (b.numero_recibo - a.numero_recibo) || String(b.data || '').localeCompare(String(a.data || '')));
-    const total = minhas.reduce((a, l) => a + (Number(l.valor_liquido) || 0), 0), recibos = new Set(minhas.map(l => l.numero_recibo)).size;
+    const minhas = todosLancamentosRpa.filter(l => l.profissional_id === p.id && l.numero_recibo != null && (podeSigilo || !(l.staff_tipos_recibo && l.staff_tipos_recibo.sigiloso))).sort((a, b) => (b.numero_recibo - a.numero_recibo) || String(b.data || '').localeCompare(String(a.data || '')));
+    const lcResumoHtml = (ls) => ls.length ? `<strong>${ls.length}</strong> lançamento(s) em <strong>${new Set(ls.map(l => l.numero_recibo)).size}</strong> recibo(s) · total <strong>${formatarMoeda(ls.reduce((a, l) => a + (Number(l.valor_liquido) || 0), 0))}</strong>` : 'Nenhum lançamento para o filtro escolhido.';
+    const lcLinhasHtml = (ls) => ls.map(l => `<tr><td>${l.staff_tipos_recibo && l.staff_tipos_recibo.sigiloso ? '🔒 ' : ''}Nº ${l.numero_recibo}</td><td>${vinEsc(l.staff_tipos_recibo?.descricao || '—')}</td><td>${ritTextoData(l)}</td><td style="text-align:right; font-variant-numeric:tabular-nums;">${formatarMoeda(l.valor_liquido)}</td><td>${vinEsc(lcStatusRecibo(l.numero_recibo, l.status, l.ordem_extras_id))}</td><td><button type="button" class="btn-acao-prof" data-lc-recibo="${l.numero_recibo}">Abrir recibo</button></td></tr>`).join('');
+    const tiposMinhas = [...new Map(minhas.filter(l => l.tipo_recibo_id).map(l => [l.tipo_recibo_id, l.staff_tipos_recibo?.descricao || '—'])).entries()];
     const abertos = agruparRecibos().filter(g => g.status === 'aberto').sort((a, b) => b.numero - a.numero);
     const pode = podeGerenciarPagamentosAgora();
     corpo.innerHTML = `
-      <p style="font-size:.84rem; margin:0 0 10px;">${minhas.length ? `<strong>${minhas.length}</strong> lançamento(s) em <strong>${recibos}</strong> recibo(s) · total <strong>${formatarMoeda(total)}</strong>` : 'Este colaborador ainda não tem lançamentos em recibos.'}</p>
-      ${minhas.length ? `<div style="max-height:34vh; overflow:auto; margin-bottom:14px;"><table class="vin-tabela"><thead><tr><th>Recibo</th><th>Tipo</th><th>Data / período</th><th style="text-align:right;">Líquido</th><th>Situação</th><th></th></tr></thead><tbody>
-        ${minhas.map(l => `<tr><td>Nº ${l.numero_recibo}</td><td>${vinEsc(l.staff_tipos_recibo?.descricao || '—')}</td><td>${ritTextoData(l)}</td><td style="text-align:right; font-variant-numeric:tabular-nums;">${formatarMoeda(l.valor_liquido)}</td><td>${vinEsc(lcStatusRecibo(l.numero_recibo, l.status, l.ordem_extras_id))}</td><td><button type="button" class="btn-acao-prof" data-lc-recibo="${l.numero_recibo}">Abrir recibo</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+      <p id="lcResumo" style="font-size:.84rem; margin:0 0 10px;">${minhas.length ? lcResumoHtml(minhas) : 'Este colaborador ainda não tem lançamentos em recibos.'}</p>
+      ${tiposMinhas.length > 1 ? `<div class="field-group" style="max-width:280px; margin-bottom:8px;"><label>Filtrar por tipo de recibo</label><select id="lcFiltroTipo"><option value="">Todos os tipos</option>${tiposMinhas.map(([id, nome]) => `<option value="${id}">${vinEsc(nome)}</option>`).join('')}</select></div>` : ''}
+      ${minhas.length ? `<div style="max-height:34vh; overflow:auto; margin-bottom:14px;"><table class="vin-tabela"><thead><tr><th>Recibo</th><th>Tipo</th><th>Data / período</th><th style="text-align:right;">Líquido</th><th>Situação</th><th></th></tr></thead><tbody id="lcTbody">${lcLinhasHtml(minhas)}</tbody></table></div>` : ''}
       ${pode ? `<div class="drawer-section-title" style="margin-top:6px;">Novo lançamento para ${vinEsc(p.nome_completo)}</div>
         <div class="field-group"><label>Em qual recibo?</label><select id="lcRecibo">
           ${abertos.map(g => `<option value="${g.numero}">Recibo Nº ${g.numero}${g.tipo_nome ? ' · ' + vinEsc(g.tipo_nome) : ''}${g.evento_nome ? ' · ' + vinEsc(g.evento_nome) : ''} · ${g.itens.length} lançamento(s) · ${formatarMoeda(g.total)}</option>`).join('')}
@@ -3855,7 +3876,13 @@
         <p style="font-size:.76rem; color:var(--muted); margin:0;">Só aparecem recibos <strong>abertos</strong> e ainda não enviados ao Financeiro. O colaborador já vem escolhido na tela de lançamentos.</p>` : '<p style="font-size:.78rem; color:var(--muted);">Só os papéis Administrador e Financeiro do Staff fazem lançamentos.</p>'}`;
     rodape.innerHTML = pode ? '<button class="btn-novo" id="lcLancar">➕ Lançar</button>' : '';
     modal.classList.add('show');
-    corpo.querySelectorAll('[data-lc-recibo]').forEach(b => b.addEventListener('click', () => { modal.classList.remove('show'); document.querySelector('[data-app-tab="recibos"]').click(); abrirDrawerRecibo(Number(b.dataset.lcRecibo)); }));
+    const lcLigarAbrir = () => corpo.querySelectorAll('[data-lc-recibo]').forEach(b => b.addEventListener('click', () => { modal.classList.remove('show'); document.querySelector('[data-app-tab="recibos"]').click(); abrirDrawerRecibo(Number(b.dataset.lcRecibo)); }));
+    lcLigarAbrir();
+    const lcSelTipo = document.getElementById('lcFiltroTipo');
+    if(lcSelTipo) lcSelTipo.addEventListener('change', () => {
+      const ls = lcSelTipo.value ? minhas.filter(l => l.tipo_recibo_id === lcSelTipo.value) : minhas;
+      document.getElementById('lcTbody').innerHTML = lcLinhasHtml(ls); document.getElementById('lcResumo').innerHTML = lcResumoHtml(ls); lcLigarAbrir();
+    });
     const bl = document.getElementById('lcLancar');
     if(bl) bl.addEventListener('click', () => {
       const v = document.getElementById('lcRecibo').value; profLancarPara = p.id; modal.classList.remove('show');
@@ -4806,7 +4833,7 @@
       if(!grupos[chave]){
         grupos[chave] = {
           numero: l.numero_recibo, itens: [], status: l.status,
-          tipo_recibo_id: l.tipo_recibo_id, tipo_nome: l.staff_tipos_recibo?.descricao,
+          tipo_recibo_id: l.tipo_recibo_id, tipo_nome: l.staff_tipos_recibo?.descricao, sigiloso: !!(l.staff_tipos_recibo && l.staff_tipos_recibo.sigiloso),
           evento_id: l.evento_id, evento_nome: l.staff_eventos?.nome,
           total: 0, criadoEm: l.created_at
         };
@@ -4820,19 +4847,25 @@
   }
 
   async function carregarRecibos(){
-    const lerLancamentos = (comPessoa) => sb.from('staff_rpas')
-        .select('*, staff_eventos(nome), staff_profissionais(nome_completo), ' + (comPessoa ? 'pessoa(codigo, nome, documento), ' : '') + 'staff_tipos_recibo(descricao), staff_funcoes(nome)')
+    const lerLancamentos = (comPessoa, comSigilo) => sb.from('staff_rpas')
+        .select('*, staff_eventos(nome), staff_profissionais(nome_completo), ' + (comPessoa ? 'pessoa(codigo, nome, documento), ' : '') + 'staff_tipos_recibo(descricao' + (comSigilo ? ', sigiloso' : '') + '), staff_funcoes(nome)')
         .eq('unidade_negocio_id', agenciaId)
         .order('created_at', { ascending: false });
     let [resLancamentos, resTipos] = await Promise.all([
-      lerLancamentos(true),
+      lerLancamentos(true, true),
       sb.from('staff_tipos_recibo').select('*').eq('unidade_negocio_id', agenciaId).order('descricao', { ascending: true })
     ]);
-    terceirizadoOk = !resLancamentos.error;
-    if(resLancamentos.error && /pessoa|relationship|schema cache|embed/i.test(resLancamentos.error.message)) resLancamentos = await lerLancamentos(false);   // banco ainda sem staff-terceirizados.sql
+    let cPessoa = true, cSigilo = true;   // cada recurso novo tem o seu SQL: se faltar, tira só o que faltou e tenta de novo
+    for(let tent = 0; tent < 3 && resLancamentos.error; tent++){
+      const msgErr = resLancamentos.error.message || '';
+      if(cSigilo && /sigiloso/i.test(msgErr)) cSigilo = false; else if(cPessoa && /pessoa|relationship|schema cache|embed/i.test(msgErr)) cPessoa = false; else break;
+      resLancamentos = await lerLancamentos(cPessoa, cSigilo);
+    }
+    terceirizadoOk = cPessoa;   // banco sem staff-terceirizados.sql = false
+    try{ const { data: ps, error: eps } = await sb.rpc('fn_staff_pode_sigilo', { p_unidade: agenciaId }); sigiloOk = cSigilo && !eps; podeSigilo = sigiloOk && ps === true; } catch(e){ sigiloOk = false; podeSigilo = false; }
     if(resLancamentos.error){ alert('Erro ao carregar recibos: ' + resLancamentos.error.message); return; }
     if(resTipos.error){ alert('Erro ao carregar tipos de recibo: ' + resTipos.error.message); return; }
-    todosLancamentosRpa = resLancamentos.data || [];
+    todosLancamentosRpa = (resLancamentos.data || []).filter(l => podeSigilo || !(l.staff_tipos_recibo && l.staff_tipos_recibo.sigiloso));   // sem acesso ao sigilo: nenhum lançamento de recibo sigiloso entra em nenhuma lista/total
     todosTiposRecibo = resTipos.data || [];
     try{ const { data: hp } = await sb.from('staff_recibos_pagamento').select('*, staff_ordens_pagamento(status, numero)').eq('unidade_negocio_id', agenciaId); todosReciboPag = new Map((hp || []).map(h => [h.numero_recibo, h])); } catch(e){ todosReciboPag = new Map(); }
     try{
@@ -4845,8 +4878,16 @@
 
   function renderListaRecibos(){
     const filtro = document.getElementById('filtroReciboStatus').value;
+    // tipos do filtro: só os que o usuário pode ver (o sigiloso nunca aparece para quem não é autorizado) — mantém a escolha atual
+    const selTipo = document.getElementById('filtroReciboTipo'), tipoAtual = selTipo.value;
+    selTipo.innerHTML = '<option value="">Todos os tipos</option>' + todosTiposRecibo.filter(t => !t.sigiloso || podeSigilo).map(t => `<option value="${t.id}" ${t.id === tipoAtual ? 'selected' : ''}>${t.sigiloso ? '🔒 ' : ''}${vinEsc(t.descricao)}</option>`).join('');
+    const termoBusca = profNorm(document.getElementById('filtroReciboBusca').value).trim(), tipoFiltro = selTipo.value;
+    const aliasProf = (l) => { const pr = l.profissional_id ? todosProfissionais.find(x => x.id === l.profissional_id) : null; return pr && pr.apelido ? ' ' + pr.apelido : ''; };
+    const casouNomes = (g) => [...new Set(g.itens.filter(l => profNorm(nomeFavorecido(l) + aliasProf(l)).includes(termoBusca)).map(l => nomeFavorecido(l)))];
     const todosGrupos = agruparRecibos();
-    const grupos = todosGrupos.filter(g => !filtro || g.status === filtro).sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
+    const grupos = todosGrupos.filter(g => (!filtro || g.status === filtro) && (!tipoFiltro || g.tipo_recibo_id === tipoFiltro)
+        && (!termoBusca || String(g.numero) === termoBusca.replace(/^n?[ºo°]?\s*/, '') || profNorm(g.tipo_nome).includes(termoBusca) || casouNomes(g).length))
+      .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
     const lista = document.getElementById('listaRecibos');
 
     if(todosGrupos.length === 0){ lista.innerHTML = '<div class="vazio">Nenhum recibo criado ainda.</div>'; return; }
@@ -4859,8 +4900,8 @@
       row.innerHTML = `
         <div class="cadastro-thumb">${iconeRpa}</div>
         <div class="cadastro-info">
-          <span class="nome">Recibo Nº ${g.numero} ${g.tipo_nome ? '· ' + g.tipo_nome : ''}</span>
-          <span class="meta">${g.evento_nome ? g.evento_nome + ' · ' : ''}${g.itens.length} lançamento${g.itens.length === 1 ? '' : 's'}</span>
+          <span class="nome">${g.sigiloso ? '🔒 ' : ''}Recibo Nº ${g.numero} ${g.tipo_nome ? '· ' + g.tipo_nome : ''}${g.sigiloso ? ' <small style="color:var(--muted); font-weight:400;">(sigiloso)</small>' : ''}</span>
+          <span class="meta">${g.evento_nome ? g.evento_nome + ' · ' : ''}${g.itens.length} lançamento${g.itens.length === 1 ? '' : 's'}${termoBusca && casouNomes(g).length ? ' · 🔎 ' + vinEsc(casouNomes(g).slice(0, 3).join(', ')) + (casouNomes(g).length > 3 ? '…' : '') : ''}</span>
         </div>
         <button type="button" class="btn-novo" data-rec-lanc="${g.numero}" style="padding:7px 12px; font-size:.78rem; white-space:nowrap; margin-right:14px;" title="Abre direto os lançamentos do recibo para lançar, alterar e enviar ao Financeiro">${g.status === 'fechado' ? '👁 Lançamentos' : '✏️ Lançamentos'}</button>
         <span class="nome mono" style="font-weight:700; margin-right:8px;">${formatarMoeda(g.total)}</span>
@@ -4874,6 +4915,9 @@
   }
 
   document.getElementById('filtroReciboStatus').addEventListener('change', renderListaRecibos);
+  document.getElementById('filtroReciboTipo').addEventListener('change', renderListaRecibos);
+  let timerBuscaRecibo = null;
+  document.getElementById('filtroReciboBusca').addEventListener('input', () => { clearTimeout(timerBuscaRecibo); timerBuscaRecibo = setTimeout(renderListaRecibos, 200); });
   document.getElementById('btnNovoRecibo').addEventListener('click', () => abrirDrawerRecibo(null));
   document.getElementById('btnFecharDrawerRecibo').addEventListener('click', () => document.getElementById('drawerReciboOverlay').classList.remove('show'));
 
@@ -5193,6 +5237,7 @@
   // Popup: Gerenciar tipos de recibo (catálogo reutilizável)
   // -----------------------------------------------------------------
   function abrirModalTiposRecibo(){
+    const lblSig = document.getElementById('modalTiposReciboNovoSigiloLbl'); if(lblSig) lblSig.style.display = (sigiloOk && podeSigilo) ? 'flex' : 'none';
     renderModalTiposReciboBody();
     document.getElementById('modalTiposReciboOverlay').classList.add('show');
   }
@@ -5207,6 +5252,7 @@
       <div class="modal-lista-row" data-id="${t.id}">
         <input type="text" class="modal-lista-desc" value="${t.descricao}">
         <label class="modal-lista-check"><input type="checkbox" class="modal-lista-ativo-check" ${t.ativo ? 'checked' : ''}> Ativo</label>
+        ${sigiloOk && podeSigilo ? `<label class="modal-lista-check" title="Sigiloso: só usuários autorizados veem os recibos deste tipo"><input type="checkbox" class="modal-lista-sigilo-check" ${t.sigiloso ? 'checked' : ''}> 🔒 Sigiloso</label>` : ''}
         <button class="modal-lista-salvar" title="Salvar alterações">Salvar</button>
       </div>
     `).join('');
@@ -5221,7 +5267,8 @@
     const id = row.dataset.id;
     const payload = {
       descricao: row.querySelector('.modal-lista-desc').value.trim(),
-      ativo: row.querySelector('.modal-lista-ativo-check').checked
+      ativo: row.querySelector('.modal-lista-ativo-check').checked,
+      ...(row.querySelector('.modal-lista-sigilo-check') ? { sigiloso: row.querySelector('.modal-lista-sigilo-check').checked } : {})
     };
     if(!payload.descricao){ alert('A descrição não pode ficar em branco.'); return; }
 
@@ -5230,7 +5277,7 @@
     const antesTr = todosTiposRecibo.find(t => t.id === id);
     const { error } = await sb.from('staff_tipos_recibo').update(payload).eq('id', id);
     if(error){ alert('Erro ao salvar: ' + error.message); btn.disabled = false; btn.textContent = 'Salvar'; return; }
-    const mudTr = sentDiff(antesTr, payload, [['descricao', 'Descrição'], ['ativo', 'Ativo']]);
+    const mudTr = sentDiff(antesTr, payload, [['descricao', 'Descrição'], ['ativo', 'Ativo'], ['sigiloso', 'Sigiloso']]);
     if(mudTr.length) await registrarSentinelaStaff('staff_tipo_recibo_alterado', `Alterou o tipo de recibo "${antesTr ? antesTr.descricao : payload.descricao}": ` + mudTr.join('; '), id);
 
     await carregarRecibos();
@@ -5243,9 +5290,11 @@
     const descricao = input.value.trim();
     if(!descricao) return;
 
-    const { error } = await sb.from('staff_tipos_recibo').insert({ descricao, unidade_negocio_id: agenciaId });
+    const sigiloso = !!(sigiloOk && podeSigilo && document.getElementById('modalTiposReciboNovoSigilo') && document.getElementById('modalTiposReciboNovoSigilo').checked);
+    const { error } = await sb.from('staff_tipos_recibo').insert({ descricao, unidade_negocio_id: agenciaId, ...(sigiloso ? { sigiloso: true } : {}) });
     if(error){ alert('Erro ao adicionar: ' + error.message); return; }
-    await registrarSentinelaStaff('staff_tipo_recibo_criado', `Criou o tipo de recibo "${descricao}"`);
+    await registrarSentinelaStaff('staff_tipo_recibo_criado', `Criou o tipo de recibo "${descricao}"${sigiloso ? ' (SIGILOSO)' : ''}`);
+    const chkNovo = document.getElementById('modalTiposReciboNovoSigilo'); if(chkNovo) chkNovo.checked = false;
 
     input.value = '';
     await carregarRecibos();
@@ -7081,18 +7130,25 @@ Contratada: _______________________________`;
   // =================================================================
   // PERMISSÕES (papéis de usuário)
   // =================================================================
+  let souPrincipalSigilo = false;
   async function carregarUsuariosPapeis(){
     const { data: vinculos, error } = await sb.from('servir_unidade_usuarios').select('user_id, eh_principal').eq('unidade_negocio_id', agenciaId);
     if(error){ alert('Erro ao carregar usuários da unidade: ' + error.message); return; }
 
     const { data: papeis } = await sb.from('servir_papeis_usuario').select('user_id, papel').eq('unidade_negocio_id', agenciaId).eq('modulo', 'staff');
+    let autorizadosSigilo = new Set(); souPrincipalSigilo = false;
+    try{
+      const { data: { session: sessPerm } } = await sb.auth.getSession(); const meuId = sessPerm && sessPerm.user ? sessPerm.user.id : null;
+      souPrincipalSigilo = !!(vinculos || []).find(v => v.user_id === meuId && v.eh_principal);
+      if(sigiloOk && souPrincipalSigilo){ const { data: aut } = await sb.from('staff_sigilo_autorizados').select('user_id').eq('unidade_negocio_id', agenciaId); autorizadosSigilo = new Set((aut || []).map(a => a.user_id)); }
+    } catch(e){ /* sem o SQL do sigilo */ }
     const mapaPapeis = {};
     (papeis || []).forEach(p => { mapaPapeis[p.user_id] = p.papel; });
 
     carregadoSobDemanda['permissoes'] = true;
     const linhas = await Promise.all((vinculos || []).map(async (v) => {
       const { data: email } = await sb.rpc('fn_obter_email_usuario', { p_user_id: v.user_id });
-      return { user_id: v.user_id, email: email || 'E-mail indisponível', eh_principal: v.eh_principal, papel: mapaPapeis[v.user_id] || null };
+      return { user_id: v.user_id, email: email || 'E-mail indisponível', eh_principal: v.eh_principal, papel: mapaPapeis[v.user_id] || null, sigilo: autorizadosSigilo.has(v.user_id) };
     }));
     todosUsuariosUnidade = linhas;
     renderListaUsuariosPapeis();
@@ -7102,10 +7158,12 @@ Contratada: _______________________________`;
     const lista = document.getElementById('listaUsuariosPapeis');
     if(todosUsuariosUnidade.length === 0){ lista.innerHTML = '<div class="vazio">Nenhum usuário vinculado.</div>'; return; }
 
-    lista.innerHTML = todosUsuariosUnidade.map(u => `
+    const mostraSigilo = sigiloOk && souPrincipalSigilo;
+    lista.innerHTML = (mostraSigilo ? '<p style="font-size:.8rem; color:var(--muted); margin:0 0 10px;"><strong>🔒 Acesso ao sigilo</strong> — marque quem pode ver, lançar e alterar os recibos dos tipos marcados como <strong>sigilosos</strong> (salário, férias, 13º). O usuário <strong>principal</strong> sempre tem acesso. Quem não está marcado não recebe esses recibos, nem os valores deles — mesmo sendo administrador do Staff. Só o principal altera esta lista.</p>' : '') + todosUsuariosUnidade.map(u => `
       <div class="usuario-papel-row" data-user-id="${u.user_id}">
         <span class="email">${u.email}</span>
         ${u.eh_principal ? '<span class="tag-principal">Principal</span>' : ''}
+        ${mostraSigilo ? `<label style="display:flex; align-items:center; gap:4px; font-size:.78rem; white-space:nowrap; cursor:pointer;" title="${u.eh_principal ? 'O principal sempre vê o sigilo' : 'Pode ver os recibos sigilosos'}"><input type="checkbox" class="chk-sigilo-usuario" ${(u.eh_principal || u.sigilo) ? 'checked' : ''} ${u.eh_principal ? 'disabled' : ''}> 🔒 Vê o sigilo</label>` : ''}
         <select class="select-papel-usuario">
           <option value="">Sem acesso explícito</option>
           <option value="administrador" ${u.papel === 'administrador' ? 'selected' : ''}>Administrador</option>
@@ -7117,6 +7175,17 @@ Contratada: _______________________________`;
     `).join('');
 
     lista.querySelectorAll('.usuario-papel-row').forEach(row => {
+      const chkSig = row.querySelector('.chk-sigilo-usuario');
+      if(chkSig && !chkSig.disabled) chkSig.addEventListener('change', async () => {
+        const userId = row.dataset.userId, uSig = todosUsuariosUnidade.find(x => x.user_id === userId), quer = chkSig.checked;
+        chkSig.disabled = true;
+        const { error } = quer
+          ? await sb.from('staff_sigilo_autorizados').upsert({ unidade_negocio_id: agenciaId, user_id: userId }, { onConflict: 'unidade_negocio_id,user_id' })
+          : await sb.from('staff_sigilo_autorizados').delete().eq('unidade_negocio_id', agenciaId).eq('user_id', userId);
+        if(error){ alert('Não consegui alterar o acesso ao sigilo: ' + error.message); chkSig.checked = !quer; chkSig.disabled = false; return; }
+        await registrarSentinelaStaff('staff_sigilo_acesso_alterado', `${quer ? 'LIBEROU' : 'REVOGOU'} o acesso aos recibos sigilosos de ${uSig ? uSig.email : userId}`, userId);
+        await carregarUsuariosPapeis();
+      });
       row.querySelector('.select-papel-usuario').addEventListener('change', async (e) => {
         const userId = row.dataset.userId;
         const papel = e.target.value;
