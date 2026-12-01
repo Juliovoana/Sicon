@@ -839,7 +839,10 @@
                   <option value="fechado">Fechado</option>
                 </select>
               </div>
-              <button class="btn-novo" id="btnNovoRecibo">+ Novo recibo</button>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn-novo" id="btnImportarCsv" style="display:none; background:var(--surface); color:var(--brand-2); border:1.5px solid var(--brand-2);" title="Importa de um arquivo CSV (gerado pelo aplicativo de ordens de serviço) os lançamentos de um recibo novo">📥 Importar CSV</button>
+                <button class="btn-novo" id="btnNovoRecibo">+ Novo recibo</button>
+              </div>
             </div>
             <div class="lista-cadastro" id="listaRecibos"></div>
           </div>
@@ -1898,6 +1901,7 @@
           valor, alimentação, transporte, descontos e líquido de cada lançamento, com <strong>subtotal por profissional</strong> e total; enquanto o recibo está aberto, os valores
           podem ser <strong>editados direto na linha</strong> (útil na folha mensal: troque o provisionado pelo real).</li>
           <li>Enquanto o lançamento <strong>não foi enviado ao Financeiro</strong>, ele pode ser editado livremente (valores, empresa, plano de contas e observação). Depois de enviado, fica travado até o protocolo ser cancelado.</li>
+          <li><strong>📥 Importar CSV</strong> (botão no alto da lista de recibos): importa de um arquivo CSV — gerado pelo aplicativo de ordens de serviço — os serviços do dia (motoristas, guias, atendentes) e cria <strong>um recibo novo</strong>, com um lançamento por linha. O arquivo tem as colunas da tabela do Sicon (<code>Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO;ID_OS;ID_PESSOA_OS;NOME_OS</code>). A pessoa do Financeiro é achada pelo <strong>vínculo</strong> da pessoa da OS (ID_PESSOA_OS) — na 1ª vez, o quadro «🔗 Ligar a pessoa da OS a uma pessoa do Financeiro» pede para você escolher (há sugestões pelo nome) e o vínculo fica salvo para as próximas importações; se o arquivo trouxer COD_FINANCEIRO e não houver vínculo, vale o código. Com a pessoa, o sistema acha o profissional do Staff ligado e usa a <strong>função principal</strong> dele (quem for uma empresa favorecida, sem profissional, entra como terceirizado — ou, se for um colaborador do Staff que ainda não está ligado à pessoa do Financeiro, use o quadro «👤 Ligar a pessoa do Financeiro a um profissional do Staff»: escolha o profissional uma vez e a linha passa a usar o profissional e a função principal dele); a coluna <strong>OBS</strong> vira a observação do lançamento. O botão <strong>☁ Buscar do Drive</strong> baixa sozinho o arquivo <code>staff_recibos_os.csv</code> da pasta do Google Drive onde o coletor grava (usa o mesmo script do Painel Financeiro; o endereço e o token — o ⚙ — são informados uma vez em cada navegador, e depois a janela já busca o arquivo ao abrir); também dá para escolher um arquivo do computador. O <strong>período a importar</strong> (de/até, pela Data_inicio) filtra o arquivo — ao abrir já vem de <strong>3 dias atrás até hoje</strong>; apagando as datas, vale o arquivo todo. Antes de gravar, mostra todas as linhas com a conferência (✔ ok, ⚠ aviso, ✖ erro — linhas com erro não entram) e você pode desmarcar linhas. Quem não tem profissional no Staff só entra se você marcar «lançar como terceirizado». Se o arquivo traz a coluna <strong>ID_OS</strong> (número único do serviço na OS), cada ID só entra uma vez: reimportar o mesmo período não duplica — as linhas já importadas aparecem como «já importada(s) antes» e não entram (exige o <code>staff-rpas-os-id-externo.sql</code>). Sem ID_OS, linhas que parecem já lançadas antes (mesma pessoa, data, valor e observação) vêm desmarcadas. Depois é só enviar ao Financeiro como qualquer recibo.</li>
           <li><strong>Botão «✏️ Lançamentos» na lista de recibos</strong>: abre direto a janela de lançamentos do recibo (lançar, alterar, marcar quem vai e enviar ao Financeiro), sem precisar abrir o recibo antes. Embaixo do nome de cada lançamento aparece, em letra pequena e cinza, <strong>quem lançou aquele valor e quando</strong> («lançado por fulano · 30/11 10:32»; o nome é o começo do e-mail do usuário, e o e-mail completo aparece ao parar o mouse). Lançamentos importados de outro sistema ou criados antes dessa informação existir ficam sem essa linha.</li>
           <li><strong>Observação do lançamento</strong> (campo «Observação» ao lançar, e editável na linha): use para registrar a peculiaridade daquele pagamento — diferença de diária, diferença de comissão, comissão antecipada etc. Ela aparece no PDF do recibo, no popup de envio, no detalhe do protocolo e na observação do título a pagar no Financeiro. A <em>observação do recibo</em> (seção Pagamento) é a geral, que vai em todos os títulos.</li>
           <li><strong>Fechar recibo</strong> é definitivo: depois de fechado, não dá mais pra editar os
@@ -2135,6 +2139,7 @@
     const podeGerenciarPagamentos = papelStaffAtual === 'administrador' || papelStaffAtual === 'financeiro';
     document.getElementById('btnNovoRecibo').style.display = podeGerenciarPagamentos ? '' : 'none';
     document.getElementById('btnPagamentoAvulso').style.display = podeGerenciarPagamentos ? '' : 'none';
+    document.getElementById('btnImportarCsv').style.display = podeGerenciarPagamentos ? '' : 'none';
   }
 
   function podeGerenciarEventosAgora(){
@@ -3305,8 +3310,9 @@
     renderListaProfissionais();
   }
   async function vinGravarLink(p, pessoa, origem){
-    const { error } = await sb.from('staff_profissionais').update({ pessoa_id: pessoa ? pessoa.id : null }).eq('id', p.id).eq('unidade_negocio_id', agenciaId);
+    const { data: gravados, error } = await sb.from('staff_profissionais').update({ pessoa_id: pessoa ? pessoa.id : null }).eq('id', p.id).eq('unidade_negocio_id', agenciaId).select('id');
     if(error){ alert('Não consegui gravar o vínculo: ' + error.message); return false; }
+    if(!gravados || !gravados.length){ alert('O banco não gravou o vínculo de «' + p.nome_completo + '»: o seu usuário precisa ser administrador do Staff para ligar profissional a pessoa do Financeiro.'); return false; }
     p.pessoa_id = pessoa ? pessoa.id : null;
     if(pessoa) pessoasVinculo.set(pessoa.id, pessoa);
     await registrarSentinelaStaff(pessoa ? 'staff_vinculo_pessoa' : 'staff_vinculo_pessoa_desfeito', `${pessoa ? 'Vinculou' : 'Desfez o vínculo de'} o profissional "${p.nome_completo}"${pessoa ? ' à pessoa #' + (pessoa.codigo ?? pessoa.id) + ' "' + pessoa.nome + '"' : ''}${origem ? ' (' + origem + ')' : ''}`);
@@ -3367,7 +3373,7 @@
   async function pagCarregarCatalogos(){
     if(pagCat.carregado) return;
     const q = (t, sel, ord) => sb.from(t).select(sel).eq('unidade_negocio_id', agenciaId).eq('ativo', true).order(ord);
-    const [c, e, st, pl] = await Promise.all([q('financeiro_contas_correntes', 'id, nome', 'nome'), q('empresas', 'id, nome', 'nome'), q('unidade_setores', 'id, codigo, nome', 'nome'), q('unidade_plano_de_contas', 'id, codigo, descricao', 'codigo')]);
+    const [c, e, st, pl] = await Promise.all([q('financeiro_contas_correntes', 'id, nome', 'nome'), q('empresas', 'id, codigo, nome', 'nome'), q('unidade_setores', 'id, codigo, nome', 'nome'), q('unidade_plano_de_contas', 'id, codigo, descricao', 'codigo')]);
     pagCat.contas = c.data || []; pagCat.empresas = e.data || []; pagCat.setores = st.data || []; pagCat.planos = pl.data || [];
     await ordCarregarEventosFin();
     pagCat.carregado = true;
@@ -6172,6 +6178,418 @@
     finally { btn.disabled = false; }
   }
   document.getElementById('btnPagamentoAvulso').addEventListener('click', abrirPagamentoAvulso);
+
+  // =================================================================
+  // IMPORTAR RECIBO POR CSV (30/11/2026) — o aplicativo de ordens de serviço gera um CSV com os serviços do dia (motoristas, guias,
+  // atendentes) e o Staff cria um RECIBO NOVO com um lançamento por linha. Layout = o da tabela do Sicon (recibo_supabase) + COD_FINANCEIRO:
+  //   Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO
+  // COD_FINANCEIRO = pessoa.codigo (Financeiro) -> o profissional do Staff ligado a essa pessoa -> FUNÇÃO PRINCIPAL dele; OBS vira a observação do lançamento.
+  // =================================================================
+  const imp = { linhas: [], arquivo: '', tipoNome: '', erroGeral: '', picks: new Map(), trocar: new Set(), sugestoes: new Map(), semTabelaVinculo: false };
+  const impNf = (s) => pgNorm(s).replace(/\s+/g, ' ').trim();
+  const impNormCab = (s) => pgNorm(s).replace(/[^a-z0-9]/g, '');
+  const IMP_COLUNAS = { recibo: 'recibo', tipoextra: 'tipo', tipo: 'tipo', nomefuncionario: 'nome', nome: 'nome', funcao: 'funcao', evento: 'evento', setor: 'setor', empresa: 'empresa',
+    datainicio: 'ini', datafim: 'fim', vlrdiaria: 'valor', valor: 'valor', qtd: 'qtd', quantidade: 'qtd', codcta: 'plano', plano: 'plano', obs: 'obs', observacao: 'obs',
+    codfinanceiro: 'cod', codigofinanceiro: 'cod', descfuncao: 'descfuncao',
+    idos: 'osid', osid: 'osid', idservico: 'osid', idexterno: 'osid',
+    idpessoaos: 'osp', idpessoa: 'osp', ospessoaid: 'osp', nomeos: 'nomeos' };   // ID_PESSOA_OS = id da pessoa no app da OS (vínculo com a pessoa do Financeiro); NOME_OS = nome na OS   // ID único do serviço na OS: impede importar a mesma linha duas vezes
+  function impCsvParse(texto){
+    texto = String(texto || '').replace(/^﻿/, '');
+    const prim = texto.split(/\r?\n/, 1)[0], cont = (c) => prim.split(c).length - 1;
+    const delim = [';', ',', '\t'].sort((a, b) => cont(b) - cont(a))[0];
+    const rows = []; let row = [], cel = '', aspas = false;
+    const fecha = () => { row.push(cel); cel = ''; if(row.some(c => String(c).trim() !== '')) rows.push(row); row = []; };
+    for(let i = 0; i < texto.length; i++){
+      const ch = texto[i];
+      if(aspas){ if(ch === '"'){ if(texto[i + 1] === '"'){ cel += '"'; i++; } else aspas = false; } else cel += ch; }
+      else if(ch === '"') aspas = true;
+      else if(ch === delim){ row.push(cel); cel = ''; }
+      else if(ch === '\n' || ch === '\r'){ if(ch === '\r' && texto[i + 1] === '\n') i++; fecha(); }
+      else cel += ch;
+    }
+    if(cel !== '' || row.length) fecha();
+    return rows;
+  }
+  function impNum(v){
+    let s = String(v ?? '').trim().replace(/[R$\s]/g, ''); if(!s) return null;
+    const vir = s.lastIndexOf(','), pto = s.lastIndexOf('.');
+    if(vir >= 0 && pto >= 0) s = vir > pto ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    else if(vir >= 0) s = s.replace(',', '.');
+    const n = Number(s); return isFinite(n) ? n : NaN;
+  }
+  function impData(v){
+    const s = String(v || '').trim(); if(!s) return null;
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/), a, me, d;
+    if(m){ a = +m[1]; me = +m[2]; d = +m[3]; }
+    else { m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(!m) return NaN; d = +m[1]; me = +m[2]; a = +m[3]; }
+    const t = new Date(Date.UTC(a, me - 1, d)); if(t.getUTCFullYear() !== a || t.getUTCMonth() !== me - 1 || t.getUTCDate() !== d) return NaN;
+    return `${String(a).padStart(4, '0')}-${String(me).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  const impMaisComum = (arr) => { const c = new Map(); arr.filter(x => x !== null && x !== undefined && x !== '').forEach(x => c.set(x, (c.get(x) || 0) + 1)); return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
+
+  async function impAnalisar(rows){
+    imp.erroGeral = ''; imp.linhas = [];
+    if(rows.length < 2){ imp.erroGeral = 'O arquivo não tem linhas de dados (a 1ª linha deve ser o cabeçalho).'; return; }
+    const idx = {}; rows[0].forEach((c, i) => { const k = IMP_COLUNAS[impNormCab(c)]; if(k && idx[k] === undefined) idx[k] = i; });
+    const faltam = ['ini', 'valor'].filter(k => idx[k] === undefined).map(k => ({ ini: 'Data_inicio', valor: 'Vlr_diaria' })[k]);
+    if(idx.cod === undefined && idx.osp === undefined) faltam.push('COD_FINANCEIRO ou ID_PESSOA_OS');
+    if(faltam.length){ imp.erroGeral = 'Faltam colunas obrigatórias no cabeçalho: ' + faltam.join(', ') + '. Colunas lidas: ' + rows[0].map(c => String(c).trim()).join(' | '); return; }
+    const get = (r, k) => idx[k] === undefined ? '' : String(r[idx[k]] ?? '').trim();
+    await pagCarregarCatalogos();
+    try{ await ordCarregarEventosFin(); } catch(e){}
+    // PERÍODO a importar (filtra pela Data_inicio de cada linha; vazio = tudo). Data inválida passa, para o erro aparecer na conferência.
+    const de = (document.getElementById('imp_de') || {}).value || '', ate = (document.getElementById('imp_ate') || {}).value || '';
+    const todasAsLinhas = rows.slice(1).map((r, i) => ({ r, n: i + 2 }));
+    const dados = todasAsLinhas.filter(x => { if(!de && !ate) return true; const d = impData(get(x.r, 'ini')); if(!d || Number.isNaN(d)) return true; return !((de && d < de) || (ate && d > ate)); });
+    imp.foraPeriodo = todasAsLinhas.length - dados.length; imp.totalArquivo = todasAsLinhas.length;
+    // vínculos já criados: pessoa do app da OS (ID_PESSOA_OS) -> pessoa do Financeiro
+    const vinc = new Map(); imp.semTabelaVinculo = false;
+    { const { data, error } = await sb.from('staff_os_pessoas').select('os_pessoa_id, pessoa_id').eq('unidade_negocio_id', agenciaId);
+      if(error) imp.semTabelaVinculo = true; else (data || []).forEach(v => vinc.set(String(v.os_pessoa_id), v.pessoa_id)); }
+    const codigos = [...new Set(dados.map(x => Number(get(x.r, 'cod'))).filter(n => Number.isInteger(n) && n > 0))];
+    const pessoasPorCod = new Map(), pessoasPorId = new Map();
+    for(let i = 0; i < codigos.length; i += 200){
+      const { data, error } = await sb.from('pessoa').select('id, codigo, nome, documento').eq('unidade_negocio_id', agenciaId).in('codigo', codigos.slice(i, i + 200));
+      if(error){ imp.erroGeral = 'Não consegui consultar as pessoas do Financeiro: ' + error.message; return; }
+      (data || []).forEach(p => pessoasPorCod.set(Number(p.codigo), p));
+    }
+    const idsVinc = [...new Set([...vinc.values()])];
+    for(let i = 0; i < idsVinc.length; i += 200){
+      const { data, error } = await sb.from('pessoa').select('id, codigo, nome, documento').eq('unidade_negocio_id', agenciaId).in('id', idsVinc.slice(i, i + 200));
+      if(error){ imp.erroGeral = 'Não consegui consultar as pessoas ligadas: ' + error.message; return; }
+      (data || []).forEach(p => pessoasPorId.set(Number(p.id), p));
+    }
+    const nf = impNf;
+    const achaCodigo = (lista, campo, cod) => { if(!cod) return null; const a = pgAlnum(cod); return lista.find(x => String(x[campo]) === String(cod)) || lista.find(x => pgAlnum(x[campo]) === a) || null; };
+    // ID_OS: confere no banco quais já foram importados (e repetidos dentro do próprio arquivo)
+    const jaImportados = new Map(), vistosNoArquivo = new Map();
+    const idsArq = [...new Set(dados.map(x => get(x.r, 'osid')).filter(Boolean))];
+    for(let i = 0; i < idsArq.length; i += 200){
+      const { data, error } = await sb.from('staff_rpas').select('os_id_externo, numero_recibo').eq('unidade_negocio_id', agenciaId).in('os_id_externo', idsArq.slice(i, i + 200));
+      if(error){ imp.erroGeral = /os_id_externo|column|schema cache/i.test(error.message) ? 'O arquivo tem a coluna ID_OS, mas o banco ainda não tem esse campo: rode o arquivo staff-rpas-os-id-externo.sql no Supabase e tente de novo. (' + error.message + ')' : 'Não consegui conferir os IDs já importados: ' + error.message; return; }
+      (data || []).forEach(d => jaImportados.set(String(d.os_id_externo), d.numero_recibo));
+    }
+    dados.forEach((x) => {
+      const r = x.r, L = { n: x.n, eBase: [], aBase: [], erros: [], avisos: [], incluir: true };
+      L.nomeCsv = get(r, 'nome'); L.nomeOs = get(r, 'nomeos'); L.osp = get(r, 'osp'); L.cod = Number(get(r, 'cod')); L.obs = get(r, 'obs').slice(0, 300);
+      L.osId = get(r, 'osid').slice(0, 120);
+      if(L.osId){
+        if(jaImportados.has(L.osId)){ L.jaImportado = jaImportados.get(L.osId); L.eBase.push('ID_OS ' + L.osId + ' já importado no recibo Nº ' + L.jaImportado); }
+        else if(vistosNoArquivo.has(L.osId)) L.eBase.push('ID_OS ' + L.osId + ' repetido no arquivo (linha ' + vistosNoArquivo.get(L.osId) + ')');
+        else vistosNoArquivo.set(L.osId, x.n);
+      }
+      L.tipoCsv = get(r, 'tipo'); L.funcaoTxt = get(r, 'descfuncao') || get(r, 'funcao');
+      L.ini = impData(get(r, 'ini')); L.fim = impData(get(r, 'fim')); L.vlr = impNum(get(r, 'valor')); const q = impNum(get(r, 'qtd')); L.qtd = (q === null || q === 0) ? 1 : q;
+      if(!L.ini) L.eBase.push('Data_inicio vazia'); else if(Number.isNaN(L.ini)) L.eBase.push('Data_inicio inválida («' + get(r, 'ini') + '»)');
+      if(Number.isNaN(L.fim)) L.eBase.push('Data_fim inválida («' + get(r, 'fim') + '»)');
+      if(L.vlr === null || Number.isNaN(L.vlr) || L.vlr < 0) L.eBase.push('Vlr_diaria vazio ou inválido');
+      if(Number.isNaN(L.qtd) || L.qtd <= 0) L.eBase.push('Qtd inválida');
+      L.bruto = (L.vlr > 0 || L.vlr === 0) && L.qtd > 0 ? Math.round(L.vlr * L.qtd * 100) / 100 : 0;
+      // empresa / setor / plano / evento: código informado e inexistente = erro; vazio = vale o padrão do recibo
+      const cEmp = get(r, 'empresa'), cSet = get(r, 'setor'), cPla = get(r, 'plano'), cEv = get(r, 'evento');
+      if(cEmp){ const e = achaCodigo(pagCat.empresas, 'codigo', cEmp); if(e) L.empId = e.id, L.empRot = e.nome; else L.eBase.push('empresa ' + cEmp + ' não encontrada'); }
+      if(cSet){ const s = achaCodigo(pagCat.setores, 'codigo', cSet); if(s) L.setId = s.id, L.setRot = s.nome; else L.eBase.push('setor ' + cSet + ' não encontrado'); }
+      if(cPla){ const p = achaCodigo(pagCat.planos, 'codigo', cPla); if(p) L.plaId = p.id, L.plaRot = (p.codigo ?? '') + ''; else L.eBase.push('plano de contas ' + cPla + ' não encontrado'); } else L.aBase.push('sem plano de contas (CODCTA)');
+      if(cEv){ const ev = ordCodigoEvento(cEv); if(ev) L.evento = ev; else L.eBase.push('evento ' + cEv + ' não encontrado no Financeiro'); }
+      // PESSOA do Financeiro: 1) escolha feita agora na tela  2) vínculo já salvo (ID_PESSOA_OS)  3) COD_FINANCEIRO do arquivo
+      let pes = null; L.msgSemPessoa = ''; L.via = '';
+      if(L.osp && imp.picks.has(L.osp)){ pes = imp.picks.get(L.osp); L.via = 'novo vínculo'; }
+      else if(L.osp && vinc.has(L.osp)){ pes = pessoasPorId.get(Number(vinc.get(L.osp))) || null; if(pes) L.via = 'vínculo'; }
+      if(!pes && Number.isInteger(L.cod) && L.cod > 0){ pes = pessoasPorCod.get(L.cod) || null; if(pes) L.via = 'código'; else L.msgSemPessoa = 'código ' + L.cod + ' não existe como pessoa no Financeiro'; }
+      if(!pes && !L.msgSemPessoa) L.msgSemPessoa = L.osp ? 'sem vínculo — escolha a pessoa do Financeiro no quadro acima' : 'sem COD_FINANCEIRO nem ID_PESSOA_OS';
+      impAplicarPessoa(L, pes);
+      imp.linhas.push(L);
+    });
+    imp.tipoNome = impMaisComum(imp.linhas.map(l => l.tipoCsv)) || '';
+  }
+  // tudo o que depende da pessoa do Financeiro escolhida: profissional ligado, função principal, avisos e possível duplicado
+  function impAplicarPessoa(L, pessoa){
+    const nf = impNf;
+    L.pessoa = pessoa || null; L.prof = null; L.terceiro = false; L.dup = undefined; L.ePessoa = []; L.aPessoa = [];
+    if(!L.pessoa){ if(L.msgSemPessoa) L.ePessoa.push(L.msgSemPessoa); L.semPessoa = true; }
+    else {
+      L.semPessoa = false;
+      const profs = todosProfissionais.filter(p => String(p.pessoa_id) === String(L.pessoa.id));
+      if(profs.length > 1) L.ePessoa.push('mais de um profissional do Staff ligado a esta pessoa (ver à mão)');
+      else if(profs.length === 1){ L.prof = profs[0]; if(L.prof.ativo === false) L.aPessoa.push('profissional inativo no Staff'); }
+      else L.terceiro = true;
+      const nomeRef = nf(L.pessoa.nome), nomeArq = nf(L.nomeOs || L.nomeCsv);
+      if(nomeArq && nomeRef && !(nomeRef.includes(nomeArq) || nomeArq.includes(nomeRef))) L.aPessoa.push('nome na OS: «' + (L.nomeOs || L.nomeCsv) + '»');
+    }
+    L.funcaoId = L.prof && L.prof.funcao_principal_id ? L.prof.funcao_principal_id : null;
+    if(!L.funcaoId && L.funcaoTxt){ const f = todasFuncoes.find(x => nf(x.nome) === nf(L.funcaoTxt)); if(f) L.funcaoId = f.id; }
+    if(L.pessoa && !L.funcaoId) L.aPessoa.push('sem função (o profissional não tem função principal)');
+    L.funcaoNome = L.funcaoId ? (todasFuncoes.find(x => x.id === L.funcaoId) || {}).nome : '';
+    // possível duplicado: mesmo favorecido, período, valor e observação já lançados (só quando a linha não traz ID_OS: com ID_OS, o ID manda)
+    if(!L.osId && L.pessoa && L.ini && !Number.isNaN(L.ini)){
+      const dup = (todosLancamentosRpa || []).find(h => (L.prof ? h.profissional_id === L.prof.id : (h.pessoa_id && String(h.pessoa_id) === String(L.pessoa.id))) && String(h.periodo_inicio || h.data || '').slice(0, 10) === L.ini
+        && Math.abs(Number(h.valor_liquido) - L.bruto) < 0.005 && nf(h.observacao || h.servico_prestado || '') === nf(L.obs));
+      if(dup){ L.dup = dup.numero_recibo; L.aPessoa.push('já existe lançamento igual no recibo Nº ' + dup.numero_recibo); }
+    }
+    L.erros = [...L.eBase, ...L.ePessoa]; L.avisos = [...L.aBase, ...L.aPessoa];
+    L.incluir = !L.erros.length && !L.dup;
+  }
+  async function impBuscarPessoas(termo){
+    termo = String(termo || '').trim(); if(!termo) return [];
+    let q = sb.from('pessoa').select('id, codigo, nome, documento').eq('unidade_negocio_id', agenciaId).neq('ativo', false).limit(8);
+    q = /^\d+$/.test(termo) ? q.eq('codigo', Number(termo)) : q.ilike('nome', '%' + termo.replace(/[%_,]/g, ' ') + '%');
+    const { data, error } = await q.order('nome'); return error ? [] : (data || []);
+  }
+  // liga o PROFISSIONAL do Staff à pessoa do Financeiro (staff_profissionais.pessoa_id) e refaz as linhas dessa pessoa: passam a usar o profissional e a função principal
+  async function impLigarProfissional(pessoa, prof){
+    if(!prof) return;
+    if(prof.pessoa_id && String(prof.pessoa_id) !== String(pessoa.id) && !confirm(`${prof.nome_completo} já está ligado a OUTRA pessoa do Financeiro. Trocar para #${pessoa.codigo ?? pessoa.id} — ${pessoa.nome}?`)) return;
+    if(!confirm(`Ligar o profissional «${prof.nome_completo}» à pessoa #${pessoa.codigo ?? pessoa.id} — ${pessoa.nome} do Financeiro?`)) return;
+    if(!(await vinGravarLink(prof, pessoa, 'importação da OS'))) return;
+    imp.linhas.forEach(L => { if(L.pessoa && String(L.pessoa.id) === String(pessoa.id)) impAplicarPessoa(L, L.pessoa); });
+    impRender();
+    const m = document.getElementById('imp_drive_msg'); if(m){ m.style.color = 'var(--brand-2)'; m.textContent = '👤 Profissional ligado: ' + prof.nome_completo + ' ↔ ' + pessoa.nome + '.'; }
+  }
+  function impEscolher(osp, pessoa){
+    imp.picks.set(osp, pessoa); imp.trocar.delete(osp);
+    const nomeOs = (imp.linhas.find(L => L.osp === osp) || {}).nomeOs || (imp.linhas.find(L => L.osp === osp) || {}).nomeCsv || '';
+    imp.linhas.forEach(L => { if(L.osp === osp){ L.via = 'novo vínculo'; L.msgSemPessoa = ''; impAplicarPessoa(L, pessoa); } });
+    impRender();
+    impSalvarVinculo(osp, nomeOs, pessoa);   // salva NA HORA, ao escolher (não espera criar o recibo)
+  }
+  async function impSalvarVinculo(osp, nomeOs, pessoa){
+    const msg = document.getElementById('imp_drive_msg'); if(!msg) return;
+    if(imp.semTabelaVinculo){ msg.style.color = 'var(--danger)'; msg.textContent = '⚠ O vínculo NÃO foi salvo: a tabela staff_os_pessoas não existe (rode o arquivo staff-os-pessoas.sql no Supabase).'; return; }
+    const { error } = await sb.from('staff_os_pessoas').upsert({ unidade_negocio_id: agenciaId, os_pessoa_id: Number(osp), nome_os: String(nomeOs || '').slice(0, 200), pessoa_id: pessoa.id }, { onConflict: 'unidade_negocio_id,os_pessoa_id' });
+    if(error){ msg.style.color = 'var(--danger)'; msg.textContent = '⚠ O vínculo NÃO foi salvo (' + error.message + '). ' + (/row-level|policy|permission/i.test(error.message) ? 'Seu usuário precisa ser administrador/financeiro do Staff.' : ''); return; }
+    const marca = imp.linhas.find(L => L.osp === osp); if(marca) marca.viaSalvo = true;
+    msg.style.color = 'var(--brand-2)'; msg.textContent = '🔗 Vínculo salvo: ' + (nomeOs || 'OS #' + osp) + ' → ' + pessoa.nome + '. Nas próximas importações já vem pronto.';
+  }
+  const impAceitaTerceiro = () => { const c = document.getElementById('imp_terc'); return !!(c && c.checked); };
+  function impRecalcular(){
+    imp.linhas.forEach(L => {
+      L.erros = L.erros.filter(e => e !== 'sem profissional no Staff (marque «lançar como terceirizado» para incluir)');
+      if(L.terceiro && !impAceitaTerceiro()) L.erros.push('sem profissional no Staff (marque «lançar como terceirizado» para incluir)');
+      if(L.erros.length) L.incluir = false;
+    });
+  }
+  function impRender(){
+    const box = document.getElementById('imp_corpo'); if(!box) return;
+    if(imp.erroGeral){ box.innerHTML = `<p style="color:var(--danger); font-size:.86rem;">⚠️ ${vinEsc(imp.erroGeral)}</p>`; return; }
+    impRecalcular();
+    const inc = imp.linhas.filter(l => l.incluir && !l.erros.length), total = inc.reduce((a, l) => a + l.bruto, 0), pessoas = new Set(inc.map(l => l.pessoa && l.pessoa.id)).size;
+    const tipoExistente = todosTiposRecibo.find(t => t.ativo && pgNorm(t.descricao).trim() === pgNorm(imp.tipoNome).trim());
+    const optTipos = todosTiposRecibo.filter(t => t.ativo).map(t => `<option value="${t.id}" ${tipoExistente && tipoExistente.id === t.id ? 'selected' : ''}>${vinEsc(t.descricao)}</option>`).join('');
+    const semTipo = imp.tipoNome && !tipoExistente;
+    const nJa = imp.linhas.filter(l => l.jaImportado).length;
+    const nErr = imp.linhas.filter(l => !l.jaImportado && !l.semPessoa && l.erros.some(e => !/sem profissional no Staff/.test(e))).length;
+    const nSem = imp.linhas.filter(l => l.semPessoa).length;
+    const gProf = new Map();
+    imp.linhas.forEach(L => { if(L.terceiro && L.pessoa && !L.semPessoa){ const g = gProf.get(L.pessoa.id) || { id: L.pessoa.id, nome: L.pessoa.nome, codigo: L.pessoa.codigo ?? L.pessoa.id, nomeOs: L.nomeOs || L.nomeCsv, n: 0, pessoa: L.pessoa }; g.n++; gProf.set(L.pessoa.id, g); } });
+    const grupos = new Map();
+    imp.linhas.forEach(L => { if(!L.osp) return; if(L.semPessoa || imp.trocar.has(L.osp)){ const g = grupos.get(L.osp) || { osp: L.osp, nome: L.nomeOs || L.nomeCsv, n: 0, total: 0, atual: L.pessoa }; g.n++; g.total += L.bruto || 0; grupos.set(L.osp, g); } });
+    box.innerHTML = `
+      <div class="field-row" style="margin-bottom:8px; align-items:end;">
+        <div class="field-group"><label>Tipo de recibo ${imp.tipoNome ? `<span style="font-weight:400;">(no CSV: «${vinEsc(imp.tipoNome)}»)</span>` : ''}</label>
+          <select id="imp_tipo"><option value="">— escolha —</option>${semTipo ? `<option value="__novo__" selected>➕ Criar o tipo «${vinEsc(imp.tipoNome)}»</option>` : ''}${optTipos}</select></div>
+        <label style="display:flex; gap:6px; align-items:center; font-size:.8rem; cursor:pointer;"><input type="checkbox" id="imp_terc" ${terceirizadoOk ? '' : 'disabled'} ${impAceitaTerceiro() ? 'checked' : ''}> Lançar como <strong>terceirizado</strong> quem não tem profissional no Staff</label>
+      </div>
+      <p style="font-size:.8rem; margin:0 0 8px;"><strong>${imp.linhas.length}</strong> linha(s) no período${imp.foraPeriodo ? ` (<strong>${imp.foraPeriodo}</strong> de ${imp.totalArquivo} do arquivo «${vinEsc(imp.arquivo)}» ficaram fora do período)` : ` do arquivo «${vinEsc(imp.arquivo)}»`} ·<strong style="color:var(--brand-2);">${inc.length}</strong> serão lançadas (${pessoas} pessoa(s), <strong>${formatarMoeda(total)}</strong>)${nJa ? ` · <strong style="color:#a15c00;">${nJa} já importada(s) antes</strong> (ID_OS repetido, não entram)` : ''}${nSem ? ` · <strong style="color:#a15c00;">${nSem} sem vínculo</strong> (ligue acima para entrarem)` : ''}${nErr ? ` · <strong style="color:var(--danger);">${nErr} com erro</strong> (não entram)` : ''}</p>
+      ${imp.semTabelaVinculo ? '<p style="font-size:.78rem; color:#a15c00; margin:0 0 8px;">⚠ A tabela de vínculos (pessoa da OS → pessoa do Financeiro) ainda não existe: rode o arquivo <strong>staff-os-pessoas.sql</strong> no Supabase. Sem ela, só vale o COD_FINANCEIRO do arquivo e os vínculos não são salvos.</p>' : ''}
+      ${grupos.size ? `<div style="border:1.5px solid var(--brand-2); border-radius:10px; padding:10px 12px; margin:0 0 10px; background:var(--brand-soft);"><div style="font-size:.82rem; font-weight:700; margin-bottom:6px;">🔗 Ligar a pessoa da OS a uma pessoa do Financeiro (${grupos.size}) <span style="font-weight:400; color:var(--muted);">— feito uma vez; nas próximas importações o vínculo já vem pronto.</span></div>${[...grupos.values()].map(g => `<div class="imp-grupo" data-imp-g="${vinEsc(g.osp)}" style="padding:6px 0; border-top:1px dashed var(--border);"><div style="font-size:.8rem;"><strong>${vinEsc(g.nome || ('OS #' + g.osp))}</strong> <small style="color:var(--muted);">OS #${vinEsc(g.osp)} · ${g.n} linha(s) · ${formatarMoeda(g.total)}${g.atual ? ' · hoje ligada a: ' + vinEsc(g.atual.nome) : ''}</small></div><div class="imp-sug" data-imp-sug="${vinEsc(g.osp)}" style="display:flex; gap:6px; flex-wrap:wrap; margin:4px 0;"></div><div style="position:relative;"><input type="text" class="imp-busca" data-osp="${vinEsc(g.osp)}" placeholder="Buscar a pessoa do Financeiro (parte do nome ou código)…" autocomplete="off" style="width:100%;"><div class="lista-sugestoes-autocomplete imp-lista" data-imp-lista="${vinEsc(g.osp)}"></div></div></div>`).join('')}</div>` : ''}
+      ${gProf.size ? `<div style="border:1.5px solid var(--brand-2); border-radius:10px; padding:10px 12px; margin:0 0 10px;"><div style="font-size:.82rem; font-weight:700; margin-bottom:6px;">👤 Ligar a pessoa do Financeiro a um profissional do Staff (${gProf.size}) <span style="font-weight:400; color:var(--muted);">— sem isso a linha entra como terceirizado (sem função principal). Feito uma vez; fica no cadastro do profissional.</span></div>${[...gProf.values()].map(g => `<div class="imp-gprof" data-imp-gp="${vinEsc(g.id)}" style="padding:6px 0; border-top:1px dashed var(--border);"><div style="font-size:.8rem;"><strong>${vinEsc(g.nome)}</strong> <small style="color:var(--muted);">#${vinEsc(g.codigo)} · ${g.n} linha(s)${g.nomeOs ? ' · na OS: ' + vinEsc(g.nomeOs) : ''}</small></div><div class="imp-psug" style="display:flex; gap:6px; flex-wrap:wrap; margin:4px 0;"></div><div style="position:relative;"><input type="text" class="imp-pbusca" placeholder="Buscar o profissional do Staff pelo nome…" autocomplete="off" style="width:100%;"><div class="lista-sugestoes-autocomplete imp-plista"></div></div></div>`).join('')}</div>` : ''}
+      <div style="max-height:46vh; overflow:auto; border:1px solid var(--border); border-radius:8px;"><table class="vin-tabela" style="font-size:.76rem;"><thead><tr><th></th><th>Lin.</th><th>Pessoa / função</th><th>Período</th><th style="text-align:right;">Valor</th><th>Classificação</th><th>Observação</th><th>Situação</th></tr></thead><tbody>
+      ${imp.linhas.map((L, i) => {
+        const podeMarcar = !L.erros.length;
+        const sit = [...L.erros.map(e => `<span style="color:var(--danger);">✖ ${vinEsc(e)}</span>`), ...L.avisos.map(a => `<span style="color:#a15c00;">⚠ ${vinEsc(a)}</span>`)].join('<br>') || '<span style="color:var(--brand-2);">✔ ok</span>';
+        const per = L.ini && !Number.isNaN(L.ini) ? formatarDataSemFuso(L.ini) + (L.fim && !Number.isNaN(L.fim) && L.fim > L.ini ? ' a ' + formatarDataSemFuso(L.fim) : '') : '—';
+        const clas = [L.empRot && 'emp: ' + L.empRot, L.setRot && 'setor: ' + L.setRot, L.plaRot && 'plano: ' + L.plaRot, L.evento !== undefined && 'evento: ' + L.evento].filter(Boolean).join(' · ') || '<em style="color:var(--muted);">padrão do recibo</em>';
+        return `<tr style="${L.incluir ? '' : 'opacity:.62;'}"><td><input type="checkbox" data-imp-i="${i}" ${L.incluir ? 'checked' : ''} ${podeMarcar ? '' : 'disabled'}></td><td>${L.n}</td>
+          <td><strong>${vinEsc(L.pessoa ? L.pessoa.nome : (L.nomeOs || L.nomeCsv || '—'))}</strong> <small style="color:var(--muted);">${L.pessoa ? '#' + vinEsc(L.pessoa.codigo ?? L.pessoa.id) : ''}</small>${L.terceiro ? ' <span class="tag-vinc ok">terceirizado</span>' : ''}${L.via ? ` <small style="color:var(--muted);" title="Como a pessoa foi achada">(${vinEsc(L.via)})</small>` : ''}${L.osp && L.pessoa ? ` <button type="button" data-imp-trocar="${vinEsc(L.osp)}" title="Trocar a pessoa do Financeiro ligada a esta pessoa da OS" style="border:0; background:none; cursor:pointer; font-size:.8rem;">✎</button>` : ''}<br><small style="color:var(--muted);">${vinEsc(L.funcaoNome || '—')}</small></td>
+          <td style="white-space:nowrap;">${per}</td><td style="text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;">${L.qtd !== 1 ? L.qtd + ' × ' + formatarMoeda(L.vlr) + '<br>' : ''}<strong>${formatarMoeda(L.bruto)}</strong></td>
+          <td><small>${clas}</small></td><td><small>${vinEsc(L.obs)}</small></td><td><small>${sit}</small></td></tr>`;
+      }).join('')}</tbody></table></div>
+      <div style="display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:12px; flex-wrap:wrap;">
+        <span id="imp_msg" style="font-size:.8rem; flex:1;"></span>
+        <button type="button" class="btn-novo" id="btnImpGravar" ${inc.length ? '' : 'disabled'}>📥 Criar recibo novo com ${inc.length} lançamento(s)</button>
+      </div>`;
+    box.querySelectorAll('[data-imp-i]').forEach(c => c.addEventListener('change', () => { imp.linhas[Number(c.dataset.impI)].incluir = c.checked; impRender(); }));
+    const t = document.getElementById('imp_terc'); if(t) t.addEventListener('change', () => { impRecalcular(); imp.linhas.forEach(L => { if(L.terceiro && !L.erros.length && !L.dup) L.incluir = true; }); impRender(); });
+    document.getElementById('btnImpGravar').addEventListener('click', impGravar);
+    box.querySelectorAll('[data-imp-trocar]').forEach(bt => bt.addEventListener('click', () => { imp.trocar.add(bt.dataset.impTrocar); impRender(); }));
+    box.querySelectorAll('.imp-gprof').forEach(grp => {
+      const g = gProf.get(Number(grp.dataset.impGp)) || gProf.get(grp.dataset.impGp); if(!g) return;
+      const inp = grp.querySelector('.imp-pbusca'), lista = grp.querySelector('.imp-plista'), sug = grp.querySelector('.imp-psug');
+      const rot = (p) => `${vinEsc(p.nome_completo)} <small style="color:var(--muted);">${vinEsc(p.staff_funcoes?.nome || '')}${p.pessoa_id ? ' · já ligado a outra pessoa' : ''}${p.ativo === false ? ' · inativo' : ''}</small>`;
+      let achados = [], sugeridos = [];
+      const palavras = new Set(impNf(g.nome + ' ' + (g.nomeOs || '')).split(' ').filter(w => w.length >= 4));
+      sugeridos = todosProfissionais.filter(p => impNf(p.nome_completo + ' ' + (p.apelido || '')).split(' ').some(w => palavras.has(w))).slice(0, 8);
+      sug.innerHTML = sugeridos.map((p, k) => `<button type="button" class="btn-upload-imagem" data-k="${k}" style="padding:3px 8px; font-size:.74rem;">${rot(p)}</button>`).join('');
+      sug.addEventListener('click', (e) => { const el = e.target.closest('[data-k]'); if(el) impLigarProfissional(g.pessoa, sugeridos[Number(el.dataset.k)]); });
+      lista.addEventListener('mousedown', (e) => { const el = e.target.closest('[data-k]'); if(!el) return; e.preventDefault(); impLigarProfissional(g.pessoa, achados[Number(el.dataset.k)]); });
+      inp.addEventListener('input', () => {
+        achados = inp.value.trim().length < 2 ? [] : todosProfissionais.filter(p => profCasaBusca(p, inp.value)).slice(0, 8);
+        lista.innerHTML = achados.length ? achados.map((p, k) => `<div class="sugestao-autocomplete" data-k="${k}">${rot(p)}</div>`).join('') : '<div class="sugestao-autocomplete-vazia">Nenhum profissional encontrado.</div>';
+        lista.classList.toggle('show', inp.value.trim().length >= 2);
+      });
+      inp.addEventListener('blur', () => setTimeout(() => lista.classList.remove('show'), 150));
+    });
+    box.querySelectorAll('.imp-grupo').forEach(grp => {
+      const osp = grp.dataset.impG, inp = grp.querySelector('.imp-busca'), lista = grp.querySelector('.imp-lista'), sug = grp.querySelector('.imp-sug');
+      const desenha = (arr, alvo, chips) => { alvo.innerHTML = arr.length ? arr.map((x, k) => chips ? `<button type="button" class="btn-upload-imagem" data-k="${k}" style="padding:3px 8px; font-size:.74rem;">${vinEsc(x.nome)} <small>#${vinEsc(x.codigo ?? x.id)}</small></button>` : `<div class="sugestao-autocomplete" data-k="${k}">${vinEsc(x.nome)} <small style="color:var(--muted);">#${vinEsc(x.codigo ?? x.id)}${x.documento ? ' · ' + vinEsc(x.documento) : ''}</small></div>`).join('') : (chips ? '' : '<div class="sugestao-autocomplete-vazia">Nenhuma pessoa encontrada. Cadastre em Financeiro → Cadastros → Pessoas.</div>'); };
+      let achados = [], sugeridos = [], t = null;
+      lista.addEventListener('mousedown', (e) => { const el = e.target.closest('[data-k]'); if(!el) return; e.preventDefault(); impEscolher(osp, achados[Number(el.dataset.k)]); });
+      sug.addEventListener('click', (e) => { const el = e.target.closest('[data-k]'); if(el) impEscolher(osp, sugeridos[Number(el.dataset.k)]); });
+      inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => { achados = await impBuscarPessoas(inp.value); desenha(achados, lista, false); lista.classList.toggle('show', !!inp.value.trim()); }, 250); });
+      inp.addEventListener('blur', () => setTimeout(() => lista.classList.remove('show'), 150));
+      // sugestões automáticas pelo nome na OS (a palavra mais longa do nome)
+      const nomeOs = (grp.querySelector('strong') || {}).textContent || '';
+      const palavras = impNf(nomeOs).split(' ').filter(w => w.length >= 4).sort((a, b) => b.length - a.length).slice(0, 3);
+      const usa = (arr) => { sugeridos = arr; desenha(arr, sug, true); };
+      if(imp.sugestoes.has(osp)) usa(imp.sugestoes.get(osp));
+      else if(palavras.length) Promise.all(palavras.map(impBuscarPessoas)).then(listas => {
+        const vistos = new Set(), arr = []; listas.flat().forEach(p => { if(!vistos.has(p.id)){ vistos.add(p.id); arr.push(p); } });
+        imp.sugestoes.set(osp, arr.slice(0, 8)); if(document.body.contains(grp)) usa(arr.slice(0, 8));
+      });
+    });
+  }
+  async function impGravar(){
+    const sel = imp.linhas.filter(l => l.incluir && !l.erros.length), msg = document.getElementById('imp_msg'), btn = document.getElementById('btnImpGravar');
+    if(!sel.length) return;
+    let tipoId = document.getElementById('imp_tipo').value;
+    if(!tipoId){ msg.style.color = 'var(--danger)'; msg.textContent = 'Escolha o tipo do recibo.'; return; }
+    const dups = sel.filter(l => l.dup).length;
+    if(!confirm(`Criar um recibo NOVO com ${sel.length} lançamento(s), total ${formatarMoeda(sel.reduce((a, l) => a + l.bruto, 0))}?` + (dups ? `\n\n⚠ ${dups} deles parecem já ter sido lançados antes (você os marcou).` : ''))) return;
+    btn.disabled = true; btn.textContent = 'Importando…'; msg.style.color = ''; msg.textContent = '';
+    try{
+      if(tipoId === '__novo__'){
+        const { data: t, error: et } = await sb.from('staff_tipos_recibo').insert({ descricao: imp.tipoNome, unidade_negocio_id: agenciaId }).select('id').single();
+        if(et) throw new Error('Não consegui criar o tipo de recibo: ' + msgErroTipoRecibo(et));
+        tipoId = t.id; await registrarSentinelaStaff('staff_tipo_recibo_criado', `Criou o tipo de recibo "${imp.tipoNome}" (importação de CSV)`);
+      }
+      const { data: numero, error: en } = await sb.rpc('fn_proximo_numero_recibo', { p_unidade_negocio_id: agenciaId });
+      if(en) throw new Error(en.message);
+      const hoje = new Date().toISOString().slice(0, 10);
+      const payload = sel.map(L => ({
+        unidade_negocio_id: agenciaId, profissional_id: L.prof ? L.prof.id : null, ...(L.prof ? {} : { pessoa_id: L.pessoa.id }), funcao_id: L.funcaoId || null,
+        tipo_recibo_id: tipoId, numero_recibo: numero, status: 'aberto', tipo_diaria: 'Outro', data: L.ini,
+        quantidade: L.qtd, valor_unitario: L.vlr, periodo_inicio: L.ini, periodo_fim: L.fim && L.fim > L.ini ? L.fim : null,
+        valor_bruto: L.bruto, valor_descontos: 0, valor_alimentacao: 0, valor_transporte: 0, valor_liquido: L.bruto, data_emissao: hoje,
+        ...(L.obs ? { observacao: L.obs, servico_prestado: L.obs } : {}), ...(L.empId ? { empresa_id: L.empId } : {}), ...(L.plaId ? { plano_de_contas_id: L.plaId } : {}),
+        ...(L.setId ? { setor_id: L.setId } : {}), ...(L.evento !== undefined ? { evento_codigo: L.evento } : {}), ...(L.osId ? { os_id_externo: L.osId } : {})
+      }));
+      const { error } = await sb.from('staff_rpas').insert(payload);
+      if(error) throw new Error(/os_id_externo.*(column|schema cache)|(column|schema cache).*os_id_externo/i.test(error.message) ? 'Falta rodar o arquivo staff-rpas-os-id-externo.sql no Supabase. (' + error.message + ')' : /duplicate key|23505|os_id_externo/i.test(error.message) ? 'Alguma linha deste arquivo já foi importada por outra pessoa agora há pouco (ID_OS repetido). Nada foi gravado: escolha o arquivo de novo para refazer a conferência. (' + error.message + ')' : /pessoa_id|favorecido/i.test(error.message) ? 'Falta rodar o arquivo staff-terceirizados.sql no Supabase. (' + error.message + ')' : /evento_codigo/i.test(error.message) ? 'Falta rodar o arquivo staff-recibo-evento-por-lancamento.sql no Supabase. (' + error.message + ')' : error.message);
+      // dados de pagamento do recibo (padrões = o mais comum entre os lançamentos); conta e vencimento são escolhidos no envio
+      const reg = { unidade_negocio_id: agenciaId, numero_recibo: numero, competencia: sel.map(l => l.ini).sort()[0].slice(0, 7) + '-01', empresa_id: impMaisComum(sel.map(l => l.empId)), setor_id: impMaisComum(sel.map(l => l.setId)),
+        plano_de_contas_id: impMaisComum(sel.map(l => l.plaId)), evento_codigo: impMaisComum(sel.map(l => l.evento)), updated_at: new Date().toISOString() };
+      const { error: eh } = await sb.from('staff_recibos_pagamento').upsert(reg, { onConflict: 'unidade_negocio_id,numero_recibo' });
+      if(eh) console.warn('Recibo criado, mas os dados de pagamento não foram gravados:', eh.message);
+      // vínculos novos (pessoa da OS -> pessoa do Financeiro): as próximas importações já vêm resolvidas
+      let msgVinc = '';
+      if(!imp.semTabelaVinculo){
+        const vincs = new Map(); sel.forEach(L => { if(L.osp && L.pessoa && L.via !== 'vínculo') vincs.set(L.osp, { unidade_negocio_id: agenciaId, os_pessoa_id: Number(L.osp), nome_os: String(L.nomeOs || L.nomeCsv || '').slice(0, 200), pessoa_id: L.pessoa.id }); });
+        if(vincs.size){
+          const { error: ev } = await sb.from('staff_os_pessoas').upsert([...vincs.values()], { onConflict: 'unidade_negocio_id,os_pessoa_id' });
+          msgVinc = ev ? `\n\n⚠ Os vínculos NÃO foram salvos: ${ev.message}` : `\n\n🔗 ${vincs.size} vínculo(s) pessoa da OS → pessoa do Financeiro salvo(s) para as próximas importações.`;
+        }
+      }
+      await registrarSentinelaStaff('staff_recibo_importado', `Importou o CSV «${imp.arquivo}» no recibo Nº ${numero}: ${sel.length} lançamento(s), ${formatarMoeda(sel.reduce((a, l) => a + l.bruto, 0))}`, null, numero);
+      document.getElementById('modalImportarCsv').classList.remove('show');
+      await carregarRecibos();
+      alert(`Recibo Nº ${numero} criado com ${sel.length} lançamento(s). Confira e envie ao Financeiro na janela que vai abrir.` + msgVinc);
+      abrirLancamentosDireto(numero);
+    } catch(e){ msg.style.color = 'var(--danger)'; msg.textContent = '⚠️ ' + e.message; btn.disabled = false; btn.textContent = '📥 Criar recibo novo'; }
+  }
+  async function impProcessarTexto(txt, nomeExibido){
+    const box = document.getElementById('imp_corpo'); box.innerHTML = '<p style="font-size:.84rem; color:var(--muted);">Conferindo o arquivo…</p>';
+    try{ imp.arquivo = nomeExibido; imp.rowsBrutas = impCsvParse(txt); await impAnalisar(imp.rowsBrutas); impRender(); }
+    catch(e){ imp.erroGeral = 'Não consegui ler o arquivo: ' + e.message; impRender(); }
+  }
+  async function impLerArquivo(file){
+    const box = document.getElementById('imp_corpo'); box.innerHTML = '<p style="font-size:.84rem; color:var(--muted);">Lendo o arquivo…</p>';
+    try{
+      const buf = await file.arrayBuffer();
+      let txt = new TextDecoder('utf-8').decode(buf); if(txt.includes('\uFFFD')) txt = new TextDecoder('windows-1252').decode(buf);
+      await impProcessarTexto(txt, file.name);
+    } catch(e){ imp.erroGeral = 'Não consegui ler o arquivo: ' + e.message; impRender(); }
+  }
+  // ---- DRIVE: o coletor grava o CSV numa pasta do Google Drive e o Apps Script (o mesmo do Painel Financeiro) entrega o texto. Endereço e token ficam neste navegador
+  // (chave compartilhada com os painéis: se o Painel Financeiro/Extratos já abre aqui, o Staff já sabe o endereço).
+  const IMP_DRIVE_CHAVE = 'fechamento_caixas_config_v1', IMP_DRIVE_ARQ = 'staff_recibos_os.csv', IMP_URL_OK = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+  const impDriveCfg = () => { try { const c = JSON.parse(localStorage.getItem(IMP_DRIVE_CHAVE) || '{}'); return { url: IMP_URL_OK.test(c.url || '') ? c.url : '', token: c.token || '' }; } catch(e){ return { url: '', token: '' }; } };
+  function impDriveSalvar(url, token){ try { const a = JSON.parse(localStorage.getItem(IMP_DRIVE_CHAVE) || '{}'); localStorage.setItem(IMP_DRIVE_CHAVE, JSON.stringify(Object.assign(a, { url, token }))); return true; } catch(e){ return false; } }
+  function impJsonp(url){
+    return new Promise((resolve, reject) => {
+      const cb = 'impdrv_' + Date.now() + '_' + Math.floor(Math.random() * 1e6), s = document.createElement('script'); let fim = false;
+      const limpar = () => { delete window[cb]; s.remove(); clearTimeout(t); };
+      const t = setTimeout(() => { if(!fim){ fim = true; limpar(); reject(new Error('Tempo esgotado ao falar com o script do Google.')); } }, 90000);
+      window[cb] = (d) => { if(fim) return; fim = true; limpar(); resolve(d); };
+      s.onerror = () => { if(fim) return; fim = true; limpar(); reject(new Error('Não consegui falar com o script do Google (confira o endereço).')); };
+      s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb; document.body.appendChild(s);
+    });
+  }
+  async function impBuscarDrive(){
+    const cfg = impDriveCfg(), msg = document.getElementById('imp_drive_msg'), box = document.getElementById('imp_corpo');
+    if(!cfg.url || !cfg.token){ document.getElementById('imp_drive_cfg').style.display = ''; msg.style.color = 'var(--danger)'; msg.textContent = 'Informe o endereço do script e o token (uma vez só neste navegador).'; return; }
+    msg.style.color = ''; msg.textContent = 'Buscando no Drive…'; box.innerHTML = '';
+    try{
+      const q = (extra) => impJsonp(cfg.url + '?token=' + encodeURIComponent(cfg.token) + extra).then(r => { if(!r || !r.ok) throw new Error((r && r.erro) || 'resposta inesperada do script'); return r; });
+      const r = await q('&acao=ler&arquivos=' + encodeURIComponent(IMP_DRIVE_ARQ)), a = (r.arquivos || {})[IMP_DRIVE_ARQ];
+      if(!a) throw new Error('o script não devolveu o arquivo');
+      let texto = a.texto, atualizado = a.atualizado;
+      if(a.erro && a.grande){   // arquivo grande: lê em partes
+        texto = ''; let ini = 0;
+        for(let k = 0; k < 40; k++){ const pr = await q('&acao=parte&arquivo=' + encodeURIComponent(IMP_DRIVE_ARQ) + '&inicio=' + ini); texto += pr.texto; atualizado = pr.atualizado; if(pr.proximo >= pr.total) break; ini = pr.proximo; }
+      } else if(a.erro) throw new Error(a.erro === 'arquivo não encontrado' ? 'o arquivo «' + IMP_DRIVE_ARQ + '» não está na pasta do Drive que o script lê (o coletor já rodou e gravou nessa pasta?)' : a.erro);
+      const quando = atualizado ? new Date(atualizado).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      msg.style.color = 'var(--brand-2)'; msg.textContent = '✔ Arquivo do Drive' + (quando ? ' (atualizado em ' + quando + ')' : '') + ' carregado.';
+      await impProcessarTexto(texto, IMP_DRIVE_ARQ + ' (Drive' + (quando ? ', ' + quando : '') + ')');
+    } catch(e){ msg.style.color = 'var(--danger)'; msg.textContent = '⚠ ' + e.message; }
+  }
+  async function abrirImportarCsv(){
+    if(!podeGerenciarPagamentosAgora()){ alert('Só quem gerencia os pagamentos pode importar recibos.'); return; }
+    let ov = document.getElementById('modalImportarCsv');
+    if(!ov){
+      ov = document.createElement('div'); ov.id = 'modalImportarCsv'; ov.className = 'modal-lista-overlay'; ov.style.zIndex = '90';
+      ov.innerHTML = `<div class="modal-lista" style="max-width:1100px; width:96vw; max-height:94vh;"><div class="modal-lista-head"><h3>Importar recibo por CSV</h3><button class="drawer-close" id="btnImpFechar">✕ Fechar</button></div>
+        <div class="modal-lista-body">
+          <p style="font-size:.8rem; color:var(--muted); margin:0 0 8px;">Escolha o arquivo CSV gerado pelo aplicativo de ordens de serviço. O sistema confere cada linha e cria <strong>um recibo novo</strong> (aberto), com um lançamento por linha: o profissional vem do <strong>código do Financeiro</strong> (COD_FINANCEIRO), a <strong>função</strong> é a função principal dele e a <strong>observação</strong> vem da coluna OBS. Nada é gravado até você confirmar.<br>
+          Colunas: <code style="white-space:normal; word-break:break-all;">Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO;ID_OS;ID_PESSOA_OS;NOME_OS</code> (separador «;» ou «,»; obrigatórias: Data_inicio, Vlr_diaria e COD_FINANCEIRO <em>ou</em> ID_PESSOA_OS). Quem não tiver vínculo aparece no quadro «Ligar a pessoa da OS…»: escolha a pessoa do Financeiro uma vez e o vínculo fica salvo.</p>
+          <div style="display:flex; gap:10px; align-items:end; flex-wrap:wrap; margin-bottom:10px;">
+            <div><button type="button" class="btn-novo" id="btnImpDrive" title="Busca o arquivo staff_recibos_os.csv na pasta do Google Drive onde o coletor grava">☁ Buscar do Drive</button> <button type="button" id="btnImpDriveCfg" title="Endereço do script e token do Drive" style="border:0; background:none; cursor:pointer; font-size:1rem;">⚙</button></div>
+            <div><input type="file" id="imp_arquivo" accept=".csv,.txt,text/csv" title="ou escolha um arquivo do computador"></div>
+            <div class="field-group" style="margin:0;"><label>Período a importar — de <span style="font-weight:400;">(Data_inicio)</span></label><input type="date" id="imp_de"></div>
+            <div class="field-group" style="margin:0;"><label>até</label><input type="date" id="imp_ate"></div>
+            <span style="font-size:.74rem; color:var(--muted); flex:1; min-width:200px;">Só as linhas com Data_inicio dentro do período entram. Padrão: de 3 dias atrás até hoje; apague as datas para ver o arquivo todo.</span>
+          </div>
+          <div id="imp_drive_cfg" style="display:none; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-bottom:8px; font-size:.8rem;">
+            <div class="field-row" style="align-items:end;"><div class="field-group"><label>Endereço do script do Google (termina em /exec)</label><input type="text" id="imp_drive_url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div>
+            <div class="field-group"><label>Token</label><input type="password" id="imp_drive_token" autocomplete="off"></div>
+            <button type="button" class="btn-upload-imagem" id="btnImpDriveSalvar">Salvar neste navegador</button></div>
+            <small style="color:var(--muted);">É o mesmo endereço e token do coletor (url_script/token) e do Painel Financeiro. Fica guardado só neste navegador.</small>
+          </div>
+          <div id="imp_drive_msg" style="font-size:.8rem; margin:0 0 8px; min-height:1.1em;"></div>
+          <div id="imp_corpo"></div>
+        </div></div>`;
+      document.body.appendChild(ov);
+      document.getElementById('btnImpFechar').addEventListener('click', () => ov.classList.remove('show'));
+      document.getElementById('imp_arquivo').addEventListener('change', (e) => { if(e.target.files[0]) impLerArquivo(e.target.files[0]); });
+      document.getElementById('btnImpDrive').addEventListener('click', impBuscarDrive);
+      document.getElementById('btnImpDriveCfg').addEventListener('click', () => { const d = document.getElementById('imp_drive_cfg'), c = impDriveCfg(); document.getElementById('imp_drive_url').value = c.url; document.getElementById('imp_drive_token').value = c.token; d.style.display = d.style.display === 'none' ? '' : 'none'; });
+      document.getElementById('btnImpDriveSalvar').addEventListener('click', () => {
+        const u = document.getElementById('imp_drive_url').value.trim(), t = document.getElementById('imp_drive_token').value.trim(), m = document.getElementById('imp_drive_msg');
+        if(!IMP_URL_OK.test(u) || !t){ m.style.color = 'var(--danger)'; m.textContent = 'Endereço inválido (deve ser https://script.google.com/macros/s/…/exec) ou token vazio.'; return; }
+        impDriveSalvar(u, t); document.getElementById('imp_drive_cfg').style.display = 'none'; m.style.color = 'var(--brand-2)'; m.textContent = 'Salvo neste navegador.'; impBuscarDrive();
+      });
+      ['imp_de', 'imp_ate'].forEach(id => document.getElementById(id).addEventListener('change', async () => { if(imp.rowsBrutas && imp.rowsBrutas.length){ document.getElementById('imp_corpo').innerHTML = '<p style="font-size:.84rem; color:var(--muted);">Conferindo o período…</p>'; await impAnalisar(imp.rowsBrutas); impRender(); } }));
+    }
+    document.getElementById('imp_arquivo').value = ''; document.getElementById('imp_corpo').innerHTML = '';
+    imp.linhas = []; imp.erroGeral = ''; imp.picks = new Map(); imp.trocar = new Set(); imp.sugestoes = new Map(); imp.rowsBrutas = null;
+    document.getElementById('imp_drive_msg').textContent = ''; document.getElementById('imp_drive_cfg').style.display = 'none';
+    // período padrão: de 3 dias atrás até hoje (data local); dá para mudar ou apagar (em branco = arquivo todo)
+    const fmtLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const hojeLocal = new Date(), tresAtras = new Date(hojeLocal.getFullYear(), hojeLocal.getMonth(), hojeLocal.getDate() - 3);
+    document.getElementById('imp_de').value = fmtLocal(tresAtras); document.getElementById('imp_ate').value = fmtLocal(hojeLocal);
+    ov.classList.add('show');
+    const dcfg = impDriveCfg(); if(dcfg.url && dcfg.token) impBuscarDrive();   // já configurado neste navegador: baixa o arquivo do Drive sem precisar localizar
+  }
+  document.getElementById('btnImportarCsv').addEventListener('click', abrirImportarCsv);
 
   // BOTÕES NA JANELA DE LANÇAMENTOS (30/11/2026): «Duplicar recibo» e «Relatórios» (menu com os 3 PDFs)
   document.getElementById('btnDuplicarNoLancamento').addEventListener('click', () => {
