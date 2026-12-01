@@ -1076,7 +1076,7 @@ function toggleMenuMobile(){
    ══════════════════════════════════════════════════════════════════ */
 const AJUDA_CHECKLIST = {
   titulo: 'Checklist Equipamentos',
-  ultimaRevisao: '16/10/2026',
+  ultimaRevisao: '01/12/2026',
   secoes: [
     { id: 'geral', titulo: 'Visão geral', corpo: `
       <p>Esse app registra o checklist diário de veículos/equipamentos (carro, gerador,
@@ -1177,6 +1177,10 @@ const AJUDA_CHECKLIST = {
       junto e aparecem como miniaturas tanto na lista quanto no popup "Atender" — clique numa
       foto pra ver em tamanho maior. Solicitação criada manualmente (Nova solicitação) não tem
       foto.</p>
+      <p>No popup <strong>Atender</strong> (manutenção corretiva), além do valor e da quantidade do
+      serviço, você registra os <strong>Serviços realizados</strong> (o que foi feito) e as <strong>Peças usadas</strong>
+      (peça, quantidade e valor — com o total em peças). Em <strong>Atendidas</strong>, o card mostra o serviço
+      realizado e as peças. As peças são só um registro da manutenção: não dão baixa no estoque.</p>
     ` },
   ]
 };
@@ -3193,6 +3197,12 @@ async function carregarSolicitacoes(tipo, aba, statusFiltro){
   if (error) { lista.innerHTML = '<div class="empty">Erro ao buscar: ' + escapeHtml(error.message) + '</div>'; return; }
   if (!data || !data.length) { lista.innerHTML = '<div class="empty"><i class="ti ti-inbox"></i>Nenhuma solicitação ' + LABEL_STATUS_REQ[statusFiltro].toLowerCase() + '.</div>'; return; }
 
+  // peças usadas das solicitações atendidas (manutenção corretiva); sem a tabela/SQL, simplesmente não mostra
+  const pecasPorReq = {};
+  if (statusFiltro === 'atendida' && tipo !== 'servico_abastecimento') {
+    const { data: pc } = await sb.from('estoque_requisicoes_rapidas_pecas').select('*').in('requisicao_id', data.map(r => r.id));
+    (pc || []).forEach(p => { (pecasPorReq[p.requisicao_id] = pecasPorReq[p.requisicao_id] || []).push(p); });
+  }
   lista.innerHTML = data.map(req => {
     const item = (req.estoque_requisicoes_rapidas_itens || [])[0] || {};
     const equipamento = frota.find(v => v.id === item.equipamento_veiculo_id);
@@ -3226,6 +3236,10 @@ async function carregarSolicitacoes(tipo, aba, statusFiltro){
     const infoAtendimento = statusFiltro === 'atendida'
       ? `<div class="fisb" style="margin-top:2px;color:var(--ok)">Atendido em ${req.aprovado_em ? new Date(req.aprovado_em).toLocaleDateString('pt-BR') : ''}</div>`
       : '';
+    const pcs = pecasPorReq[req.id] || [];
+    const infoRealizacao = (req.servico_realizado || pcs.length)
+      ? `<div class="fisb" style="margin-top:4px"><strong>Serviço realizado:</strong> ${escapeHtml(req.servico_realizado || '—')}</div>`
+        + (pcs.length ? `<div class="fisb" style="margin-top:2px"><strong>Peças:</strong> ${pcs.map(p => escapeHtml(p.produto) + ' (' + Number(p.quantidade).toLocaleString('pt-BR') + ' × R$ ' + Number(p.valor_unitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ')').join(' · ')}</div>` : '') : '';
     const infoReprovacao = statusFiltro === 'reprovada' && req.motivo_reprovacao
       ? `<div class="fisb" style="margin-top:2px;color:var(--nk)">Motivo: ${escapeHtml(req.motivo_reprovacao)}</div>` : '';
     const infoObservacao = item.observacao
@@ -3248,7 +3262,7 @@ async function carregarSolicitacoes(tipo, aba, statusFiltro){
             <div class="fisb" style="margin-top:2px">Solicitado por ${escapeHtml(req.solicitante)} · ${new Date(req.created_at).toLocaleDateString('pt-BR')}</div>
             ${infoObservacao}
             ${blocoFotos}
-            ${infoAtendimento}${infoReprovacao}
+            ${infoAtendimento}${infoRealizacao}${infoReprovacao}
           </div>
           ${botaoExcluir ? `<div class="fi-actions">${botaoExcluir}</div>` : ''}
         </div>
@@ -3653,18 +3667,63 @@ function abrirFormAtender(itemId, requisicaoId, tipo){
       <div class="man-field"><label>Próxima troca (se aplicável)</label><input class="inp" type="date" id="at-proxima"></div>
     </div>
     <div class="field-group" style="margin-top:8px"><label>Observação</label><input class="inp" type="text" id="at-obs"></div>
+    ${ehAbastecimento ? '' : `
+    <div class="field-group" style="margin-top:8px"><label>Serviços realizados</label><textarea class="inp" id="at-servico" rows="3" style="width:100%;resize:vertical" placeholder="O que foi feito (ex.: trocada a correia e regulado o motor)"></textarea></div>
+    <div class="field-group" style="margin-top:8px"><label>Peças usadas</label>
+      <div id="at-pecas"></div>
+      <button type="button" class="btn-buscar" id="at-addpeca" style="background:var(--tx3);padding:6px 12px;margin-top:2px"><i class="ti ti-plus"></i> Adicionar peça</button>
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--tx2);margin-top:6px"><span>Total em peças</span><b id="at-totpecas">R$ 0,00</b></div>
+    </div>`}
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="btn-buscar" onclick="confirmarAtendimento(${itemId}, '${requisicaoId}', '${tipo}')"><i class="ti ti-check"></i> Confirmar atendimento</button>
       <button class="btn-buscar" style="background:var(--tx3)" onclick="document.getElementById('modal-atender-solicitacao').classList.remove('on')">Cancelar</button>
     </div>`;
   form.querySelectorAll('.foto-evidencia-os').forEach(img => img.addEventListener('click', () => abrirFoto(img.dataset.fotoUrl)));
+  if (!ehAbastecimento) ligarPecasAtendimento();
   document.getElementById('modal-atender-solicitacao').classList.add('on');
+}
+
+/* ── Peças usadas + serviços realizados (popup «Atender» da manutenção corretiva; staff checklist-os-realizacao.sql) ── */
+function ligarPecasAtendimento(){
+  const box = document.getElementById('at-pecas'); if (!box) return;
+  const total = () => lerPecasAtendimento().reduce((a, p) => a + p.quantidade * p.valorUnitario, 0);
+  const atualiza = () => { document.getElementById('at-totpecas').textContent = 'R$ ' + total().toLocaleString('pt-BR', { minimumFractionDigits: 2 }); };
+  box.addEventListener('input', atualiza);
+  box.addEventListener('click', e => { const b = e.target.closest('.ap-del'); if (b) { b.closest('.at-peca').remove(); atualiza(); } });
+  document.getElementById('at-addpeca').onclick = () => {
+    const d = document.createElement('div'); d.className = 'at-peca'; d.style.cssText = 'display:grid;grid-template-columns:1fr 64px 90px 30px;gap:6px;margin-bottom:6px';
+    d.innerHTML = '<input class="inp ap-prod" placeholder="Peça / produto"><input class="inp ap-qtd" type="number" step="0.01" min="0" value="1"><input class="inp ap-val" type="number" step="0.01" min="0" placeholder="R$ unit."><button type="button" class="btn-buscar ap-del" title="Remover" style="background:var(--tx3);padding:0;justify-content:center">✕</button>';
+    box.appendChild(d); d.querySelector('.ap-prod').focus(); atualiza();
+  };
+}
+function lerPecasAtendimento(){
+  return [...document.querySelectorAll('#at-pecas .at-peca')].map(r => ({
+    produto: r.querySelector('.ap-prod').value.trim(), quantidade: parseFloat(r.querySelector('.ap-qtd').value) || 0, valorUnitario: parseFloat(r.querySelector('.ap-val').value) || 0
+  })).filter(p => p.produto);
+}
+// depois do atendimento gravado: serviços realizados (na requisição) + peças. Falha aqui NÃO desfaz o atendimento (só avisa).
+async function salvarRealizacaoAtendimento(requisicaoId){
+  const servico = (document.getElementById('at-servico') || { value: '' }).value.trim(), pecas = lerPecasAtendimento();
+  if (!servico && !pecas.length) return true;
+  try {
+    const { error: e1 } = await sb.from('estoque_requisicoes_rapidas').update({ servico_realizado: servico || null, servico_realizado_por: meuPerfil.nomeOperador || null, servico_realizado_em: new Date().toISOString() }).eq('id', requisicaoId);
+    if (e1) throw e1;
+    if (pecas.length) {
+      const { error: e2 } = await sb.from('estoque_requisicoes_rapidas_pecas').insert(pecas.map(p => ({ unidade_negocio_id: meuPerfil.unidadeId, requisicao_id: requisicaoId, produto: p.produto, quantidade: p.quantidade, valor_unitario: p.valorUnitario })));
+      if (e2) throw e2;
+    }
+    return true;
+  } catch (e) {
+    toast('Atendida, mas os serviços/peças NÃO foram salvos: ' + (e.message || e) + ' — rode o arquivo checklist-os-realizacao.sql no Supabase.');
+    return false;
+  }
 }
 
 async function confirmarAtendimento(itemId, requisicaoId, tipo){
   const qtd = document.getElementById('at-qtd').value;
   const valor = document.getElementById('at-valor').value;
   if (!qtd || !valor) { toast('Preencha quantidade e valor'); return; }
+  if (tipo !== 'servico_abastecimento' && lerPecasAtendimento().some(p => !(p.quantidade > 0))) { toast('Informe a quantidade de cada peça'); return; }
   const kmRegistrado = document.getElementById('at-km').value ? Number(document.getElementById('at-km').value) : null;
   const dataProxima = document.getElementById('at-proxima').value || null;
 
@@ -3705,7 +3764,8 @@ async function confirmarAtendimento(itemId, requisicaoId, tipo){
     }).eq('id', requisicaoId);
     if (errReq) throw errReq;
 
-    toast('✓ Solicitação atendida.');
+    const realizacaoOk = tipo === 'servico_abastecimento' ? true : await salvarRealizacaoAtendimento(requisicaoId);
+    if (realizacaoOk) toast('✓ Solicitação atendida.');
     document.getElementById('modal-atender-solicitacao').classList.remove('on');
     carregarSolicitacoes(tipo, tipo === 'servico_abastecimento' ? 'abast' : 'corr', 'pendente');
   } catch (erro) {
