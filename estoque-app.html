@@ -2122,7 +2122,8 @@
                             <input type="checkbox" id="notaItemAvulso" style="width:auto;"> Item avulso (sem cadastro de produto)
                         </label>
                     </div>
-                    <div class="campo"><label>Qtd</label><input type="number" step="0.01" id="notaItemQtd" value="1"></div>
+                    <div class="campo"><label>Qtd</label><input type="number" step="0.01" id="notaItemQtd" value="1">
+                        <label style="display:flex; align-items:center; gap:6px; font-size:0.78em; cursor:pointer; margin-top:4px; font-weight:400;" title="Em vez de 1 lançamento com a quantidade, cria 1 lançamento POR UNIDADE, cada um com seu valor — ex.: 4 compressores (um por veículo) ou 13 lavagens com valores diferentes."><input type="checkbox" id="notaItemDestrinchar" style="width:auto;"> ✂ Destrinchar (1 por linha)</label></div>
                     <div class="campo"><label>Valor unit. (R$)</label><input type="number" step="0.01" id="notaItemValor"></div>
                 </div>
                 <div class="grade col4" style="margin-top:8px;">
@@ -4139,7 +4140,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque & Projetos',
-    ultimaRevisao: '26/11/2026',   // SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '02/12/2026',   // Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p>O Estoque controla o material físico da unidade (contêiner/esquadria): o que entra
@@ -4415,6 +4416,7 @@ const AJUDA_ESTOQUE = {
                 da saída somem e ela repete a da entrada). A entrada e a nota continuam com a classificação original;
                 só os movimentos de <strong>saída</strong> usam a da saída. Isso só vale pra Baixa Direta: em "Entrada em
                 Estoque" não há saída, então os campos da saída são ignorados.</li>
+                <li><strong>✂ Destrinchar (1 por linha)</strong> — para quando a nota traz uma quantidade que você precisa tratar unidade a unidade (ex.: <strong>4 compressores</strong>, um para cada veículo; <strong>13 lavagens de veículo</strong> com valores diferentes). Na <strong>importação de XML</strong>, cada item com quantidade inteira tem o botão «✂ Destrinchar em N linhas»: vira N linhas de 1 (cada uma com seu valor, almoxarifado e produto; nas avulsas dá para escrever um complemento, ex.: a placa) e «↩ Juntar» desfaz. Produto novo destrinchado é criado uma vez só. Na <strong>nota manual</strong>, marque «✂ Destrinchar (1 por linha)» ao adicionar o item: abre uma janela com uma linha por unidade (valor e complemento) antes de gravar. Depois, na baixa direta, a janela «Revisar baixa direta» mostra uma linha para cada unidade — escolha o veículo de cada uma ali.</li>
                 <li><strong>Revisar a baixa direta</strong>: depois de <strong>qualquer baixa direta</strong> (importação de XML,
                 baixa direta da nota manual, "Baixar itens dessa nota" e "Baixa direta (sem projeto)") o sistema pergunta
                 <strong>"Deseja revisar?"</strong>. Respondendo que sim, abre a janela <strong>🔎 Revisar baixa direta</strong> com as
@@ -6484,7 +6486,7 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
 
         nfePedidosAgregados = [];     // outro XML carregado: a escolha de notas de pedido anterior não vale mais
         renderizarPedidosAgregadosNFe();
-        nfeItensParseados = nfe.itens.map(it => {
+        nfeItensParseados = nfe.itens.map((it, origIdx) => {
             const produtoIdMapeado = mapaCodigoParaProdutoId.get(it.cProd);
             const match = produtoIdMapeado ? produtos.find(p => p.id === produtoIdMapeado) : encontrarProdutoCorrespondenteNFe(it);
             // aplica direto o desconto/frete/outras despesas lançados nesse
@@ -6494,6 +6496,7 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
             const valorTotalComAjusteProprio = (it.qCom * it.vUnCom) + ajusteProprioItem;
             const valorUnitComAjusteProprio = it.qCom > 0 ? Math.round((valorTotalComAjusteProprio / it.qCom) * 100) / 100 : it.vUnCom;
             return {
+                origIdx,   // posição do item no XML (usada nos dados fiscais mesmo depois de destrinchar)
                 cProd: it.cProd,
                 cEan: it.cEan,
                 ncm: it.fiscal ? it.fiscal.ncm : null, cest: it.fiscal ? it.fiscal.cest : null,
@@ -6563,6 +6566,24 @@ document.getElementById('btnRemoverRateioNFe').addEventListener('click', () => {
     renderizarTabelaNFe();
 });
 
+// ---------- DESTRINCHAR (1 por linha): item com quantidade inteira vira várias linhas de 1, cada uma com seu valor (e complemento, no avulso).
+// Facilita a baixa direta: cada linha gera a sua entrada/saída e, na «Revisar baixa direta», dá para escolher um veículo por linha.
+const podeDestrinchar = (qtd) => Number.isInteger(Number(qtd)) && Number(qtd) >= 2 && Number(qtd) <= 200;
+function nfeDestrinchar(idx) {
+    const it = nfeItensParseados[idx];
+    if (!it || !podeDestrinchar(it.qtd) || it.notasParciaisVinculadas.length) return;
+    const n = Number(it.qtd), chave = 'sp' + Date.now() + '_' + idx;
+    nfeItensParseados.splice(idx, 1, ...Array.from({ length: n }, (_, i) => ({ ...it, qtd: 1, grupoSplit: chave, parte: i + 1, partes: n, complemento: '', notasParciaisVinculadas: [], qtdJaCoberta: 0 })));
+    renderizarTabelaNFe();
+}
+function nfeJuntar(idx) {
+    const chave = nfeItensParseados[idx] && nfeItensParseados[idx].grupoSplit; if (!chave) return;
+    const grupo = nfeItensParseados.filter(x => x.grupoSplit === chave), primeiro = nfeItensParseados.findIndex(x => x.grupoSplit === chave);
+    const qtd = grupo.reduce((a, x) => a + Number(x.qtd), 0), total = grupo.reduce((a, x) => a + Number(x.qtd) * Number(x.valorUnit), 0);
+    nfeItensParseados.splice(primeiro, grupo.length, { ...grupo[0], qtd, valorUnit: qtd ? Math.round((total / qtd) * 100) / 100 : grupo[0].valorUnit, grupoSplit: null, parte: null, partes: null, complemento: '' });
+    renderizarTabelaNFe();
+}
+
 function renderizarTabelaNFe() {
     const corpo = document.getElementById('corpoTabelaNFe');
     corpo.innerHTML = '';
@@ -6571,7 +6592,9 @@ function renderizarTabelaNFe() {
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td>${escapeHtml(item.cProd)}</td>
-            <td>${escapeHtml(item.xProdOriginal)}</td>
+            <td>${escapeHtml(item.xProdOriginal)}${item.grupoSplit
+                ? `<div style="font-size:0.75em; color:#1565c0; margin-top:2px;">✂ parte ${item.parte}/${item.partes} <button type="button" class="btn btn-cinza btn-pequeno" data-nfe-juntar="${idx}" title="Juntar de novo numa linha só">↩ Juntar</button></div>${item.avulso ? `<input type="text" class="input-qtd-pedida" data-nfe-compl="${idx}" value="${escapeHtml(item.complemento || '')}" placeholder="complemento (ex.: placa)" style="width:100%; max-width:230px; margin-top:3px; text-align:left;">` : ''}`
+                : (podeDestrinchar(item.qtd) && !item.notasParciaisVinculadas.length ? `<div><button type="button" class="btn btn-cinza btn-pequeno" data-nfe-split="${idx}" style="margin-top:3px;" title="Separa em linhas de 1 (ex.: 4 compressores viram 4 linhas) — facilita a baixa direta: na revisão você escolhe o veículo de cada um">✂ Destrinchar em ${item.qtd} linhas</button></div>` : '')}</td>
             <td><input type="text" class="input-qtd-pedida" value="${escapeHtml(item.un)}" data-nfe-unidade="${idx}" style="width:70px;"></td>
             <td class="num">
                 <input type="number" step="0.01" class="input-qtd-pedida" value="${item.qtd}" data-nfe-qtd="${idx}">
@@ -6607,6 +6630,9 @@ function renderizarTabelaNFe() {
         `;
         corpo.appendChild(tr);
     });
+    corpo.querySelectorAll('[data-nfe-split]').forEach(btn => btn.addEventListener('click', () => nfeDestrinchar(Number(btn.dataset.nfeSplit))));
+    corpo.querySelectorAll('[data-nfe-juntar]').forEach(btn => btn.addEventListener('click', () => nfeJuntar(Number(btn.dataset.nfeJuntar))));
+    corpo.querySelectorAll('[data-nfe-compl]').forEach(inp => inp.addEventListener('input', () => { nfeItensParseados[Number(inp.dataset.nfeCompl)].complemento = inp.value.trim(); }));
     corpo.querySelectorAll('[data-nfe-avulso]').forEach(chk => {
         chk.addEventListener('change', () => {
             nfeItensParseados[Number(chk.dataset.nfeAvulso)].avulso = chk.checked;
@@ -7130,7 +7156,7 @@ async function processarImportacaoNFe(tipo) {
             });
             estoqueNotaId = notaCriada.id;
             // dados fiscais por item (NCM, CFOP, CST, impostos): um problema aqui NÃO impede a importação (avisa no fim)
-            try { await gravarFiscalNota(estoqueNotaId, nfeDadosNota.itens, nfeItensParseados.map(it => (!it.avulso && !it.criarNovo && it.produtoVinculadoId) ? it.produtoVinculadoId : null)); }
+            try { await gravarFiscalNota(estoqueNotaId, nfeDadosNota.itens, nfeDadosNota.itens.map((_, i) => { const it = nfeItensParseados.find(x => x.origIdx === i); return (it && !it.avulso && !it.criarNovo && it.produtoVinculadoId) ? it.produtoVinculadoId : null; })); }
             catch (eFiscal) { console.warn('Dados fiscais da nota não gravados:', eFiscal); avisoFiscalImportacao = ' ⚠️ Os dados fiscais por item não foram gravados' + (/estoque_notas_itens_fiscais/i.test((eFiscal && eFiscal.message) || '') ? ' (rode o SQL estoque-notas-itens-fiscais.sql no Supabase e use «Dados fiscais das notas antigas»).' : ': ' + ((eFiscal && eFiscal.message) || eFiscal)); }
         }
 
@@ -7160,7 +7186,7 @@ async function processarImportacaoNFe(tipo) {
                 // evento/plano de contas) já informada pro resto da nota
                 // -- não fica pendente à toa, porque a informação já
                 // existe (evento/setor são obrigatórios pra nota inteira).
-                const descricaoItemAvulso = (item.xProdOriginal || ('ITEM NF ' + item.cProd)).toUpperCase();
+                const descricaoItemAvulso = ((item.xProdOriginal || ('ITEM NF ' + item.cProd)) + (item.complemento ? ' - ' + item.complemento : '')).toUpperCase();
                 const entradaGerada = await chamarPost('registrarMovimentacao', {
                     movimentacao: {
                         data, descricaoAvulsa: descricaoItemAvulso, qtd: item.qtd, valorUnit: item.valorUnit,
@@ -7211,6 +7237,9 @@ async function processarImportacaoNFe(tipo) {
                 });
                 await carregarProdutos();
                 produtoId = criado.id;
+                // linhas destrinchadas do mesmo item: usam o MESMO produto novo (não cria um produto por linha)
+                if (item.grupoSplit) nfeItensParseados.forEach(x => { if (x.grupoSplit === item.grupoSplit && x.criarNovo && !x.avulso) { x.criarNovo = false; x.produtoVinculadoId = criado.id; } });
+                item.criarNovo = false; item.produtoVinculadoId = criado.id;
             } else {
                 // produto já cadastrado, ainda sem NCM: aproveita o NCM deste item (nunca sobrescreve um NCM existente)
                 const pr = produtos.find(x => x.id === produtoId), ncmItem = normalizarNcm(item.ncm);
@@ -14436,6 +14465,34 @@ document.getElementById('notaItemProdutoBusca').addEventListener('input', () => 
     });
 });
 
+// janela do «Destrinchar» da nota manual: uma linha por unidade (valor e complemento); devolve [{qtd:1,valorUnit,complemento}] ou null (fechou)
+function abrirDestrincharNota(n, valor, nome, avulso) {
+    return new Promise((resolve) => {
+        let ov = document.getElementById('modalDestrinchar');
+        if (ov) ov.remove();
+        ov = document.createElement('div'); ov.id = 'modalDestrinchar'; ov.className = 'modal-overlay aberto'; ov.style.zIndex = '1250';
+        ov.innerHTML = `<div class="modal-caixa" style="max-width:620px;">
+            <h4 style="margin:0 0 4px;">✂ Destrinchar: ${n} × ${escapeHtml(nome.toUpperCase())}</h4>
+            <p class="subtitulo" style="margin:0 0 8px;">Cada linha vira um lançamento de quantidade 1. Ajuste o valor de cada uma${avulso ? ' e, se quiser, um complemento (ex.: placa do veículo) que entra na descrição' : ' (o complemento vai na observação)'}. O veículo de cada uma você escolhe depois, na baixa direta (janela «Revisar baixa direta»).</p>
+            <div style="max-height:48vh; overflow:auto;"><table class="tabela" style="font-size:0.86em;"><thead><tr><th>#</th><th>Valor unit. (R$)</th><th>Complemento (opcional)</th></tr></thead><tbody>
+            ${Array.from({ length: n }, (_, i) => `<tr><td>${i + 1}</td><td><input type="number" step="0.01" min="0" class="dt-valor" value="${valor}" style="width:120px;"></td><td><input type="text" class="dt-compl" placeholder="ex.: ABC1D23" style="width:100%; text-transform:uppercase;"></td></tr>`).join('')}
+            </tbody></table></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:10px; flex-wrap:wrap;"><span class="subtitulo" id="dtTotal"></span>
+              <span style="display:flex; gap:8px;"><button type="button" class="btn btn-cinza" id="dtFechar">Fechar</button><button type="button" class="btn btn-verde" id="dtConfirmar">Lançar ${n} itens</button></span></div></div>`;
+        document.body.appendChild(ov);
+        const valores = () => [...ov.querySelectorAll('.dt-valor')].map(x => parseFloat(x.value));
+        const atualiza = () => { const t = valores().reduce((a, v) => a + (isNaN(v) ? 0 : v), 0); ov.querySelector('#dtTotal').innerHTML = `Total das linhas: <strong>${formatarMoeda(t)}</strong>${Math.abs(t - n * valor) > 0.009 ? ` (a quantidade × valor digitados dava ${formatarMoeda(n * valor)})` : ''}`; };
+        ov.addEventListener('input', atualiza); atualiza();
+        const fim = (r) => { ov.remove(); resolve(r); };
+        ov.querySelector('#dtFechar').addEventListener('click', () => fim(null));
+        ov.querySelector('#dtConfirmar').addEventListener('click', () => {
+            const v = valores(), c = [...ov.querySelectorAll('.dt-compl')].map(x => x.value.trim().toUpperCase());
+            if (v.some(x => isNaN(x) || x < 0)) { alert('Confira o valor de todas as linhas.'); return; }
+            fim(v.map((x, i) => ({ qtd: 1, valorUnit: x, complemento: c[i] })));
+        });
+    });
+}
+
 document.getElementById('btnAdicionarItemNota').addEventListener('click', async () => {
     if (!notaEmEdicaoId) { alert('Salve o cabeçalho da nota primeiro.'); return; }
     const qtd = parseFloat(document.getElementById('notaItemQtd').value);
@@ -14456,6 +14513,15 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
     if (!setorId) { alert('Selecione o setor.'); document.getElementById('notaItemSetorBusca').focus(); return; }
     if (!eventoSelecionadoNotaItem) { alert('Informe o evento.'); document.getElementById('notaItemEventoBusca').focus(); return; }
     if (!planoContasSelecionadoNotaItem) { alert('Informe o plano de contas.'); document.getElementById('notaItemPlanoContasBusca').focus(); return; }
+
+    // «Destrinchar»: uma linha por unidade, com valor (e complemento) de cada uma — escolhidos antes de gravar
+    let linhasSeparadas = null;
+    if (document.getElementById('notaItemDestrinchar').checked) {
+        if (!podeDestrinchar(qtd)) { alert('Para destrinchar, a quantidade precisa ser um número inteiro de 2 a 200.'); document.getElementById('notaItemQtd').focus(); return; }
+        if (notaItemParciais.ids.length) { alert('Não dá para destrinchar um item ligado a notas parciais. Desmarque as notas parciais ou desmarque «Destrinchar».'); return; }
+        linhasSeparadas = await abrirDestrincharNota(Number(qtd), valorUnit, nomeDigitado, ehAvulso);
+        if (!linhasSeparadas) return;   // fechou a janela: nada é gravado
+    }
 
     const btn = document.getElementById('btnAdicionarItemNota');
     btn.disabled = true;
@@ -14490,22 +14556,32 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
                 `Vinculou ${notaItemParciais.ids.length} nota(s) parcial(is) do produto #${produtoId} à nota ${document.getElementById('notaNumeroNf').value || '#' + notaEmEdicaoId} (item a item, preço corrigido pro oficial)`);
         }
 
-        if (qtdALancar > 0) {
-        await chamarPost('registrarMovimentacao', {
-            movimentacao: {
-                data: document.getElementById('notaDataEntrada').value, qtd: qtdALancar, valorUnit, tipo: notaTipoEmEdicao,
-                ...(ehAvulso ? { descricaoAvulsa: nomeDigitado.toUpperCase() } : { produtoId }),
-                almoxarifadoId: Number(almoxarifadoId),
-                setorId: Number(setorId), evento: eventoSelecionadoNotaItem.codigo, planoContasId: planoContasSelecionadoNotaItem.id,
-                tag: document.getElementById('notaItemTag').value.trim(),
-                observacao: `${notaTipoEmEdicao === 'saida' ? 'Saída' : 'Entrada direta'} — NF ${document.getElementById('notaNumeroNf').value || ''}`.trim(),
-                responsavel: document.getElementById('notaResponsavel').value.trim().toUpperCase(),
-                fornecedorCnpj: document.getElementById('notaFornecedorCnpj').value.trim(),
-                fornecedorNome: document.getElementById('notaFornecedorNome').value.trim(),
-                estoqueNotaId: notaEmEdicaoId
+        const aGravar = linhasSeparadas || (qtdALancar > 0 ? [{ qtd: qtdALancar, valorUnit, complemento: '' }] : []);
+        const observacaoBaseItem = `${notaTipoEmEdicao === 'saida' ? 'Saída' : 'Entrada direta'} — NF ${document.getElementById('notaNumeroNf').value || ''}`.trim();
+        for (let k = 0; k < aGravar.length; k++) {
+            const li = aGravar[k];
+            if (linhasSeparadas) { const st = document.getElementById('statusNotaEntrada'); st.className = ''; st.textContent = `Gravando item ${k + 1} de ${aGravar.length}…`; }
+            try {
+                await chamarPost('registrarMovimentacao', {
+                    movimentacao: {
+                        data: document.getElementById('notaDataEntrada').value, qtd: li.qtd, valorUnit: li.valorUnit, tipo: notaTipoEmEdicao,
+                        ...(ehAvulso ? { descricaoAvulsa: (nomeDigitado + (li.complemento ? ' - ' + li.complemento : '')).toUpperCase() } : { produtoId }),
+                        almoxarifadoId: Number(almoxarifadoId),
+                        setorId: Number(setorId), evento: eventoSelecionadoNotaItem.codigo, planoContasId: planoContasSelecionadoNotaItem.id,
+                        tag: document.getElementById('notaItemTag').value.trim(),
+                        observacao: observacaoBaseItem + (!ehAvulso && li.complemento ? ' · ' + li.complemento : ''),
+                        responsavel: document.getElementById('notaResponsavel').value.trim().toUpperCase(),
+                        fornecedorCnpj: document.getElementById('notaFornecedorCnpj').value.trim(),
+                        fornecedorNome: document.getElementById('notaFornecedorNome').value.trim(),
+                        estoqueNotaId: notaEmEdicaoId
+                    }
+                });
+            } catch (e) {
+                if (linhasSeparadas && k > 0) throw new Error(`Foram gravados ${k} de ${aGravar.length} itens; o restante falhou: ${e.message || e}. Confira os itens da nota antes de tentar de novo.`);
+                throw e;
             }
-        });
         }
+        if (linhasSeparadas) { const st = document.getElementById('statusNotaEntrada'); st.className = 'status-msg sucesso'; st.textContent = `✂ ${aGravar.length} itens lançados, um por linha.`; document.getElementById('notaItemDestrinchar').checked = false; }
         salvarUltimaClassificacaoEntrada(setorId, eventoSelecionadoNotaItem.codigo, planoContasSelecionadoNotaItem.id);
         if (usaParciais) {
             const st = document.getElementById('statusNotaEntrada');
