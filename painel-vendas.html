@@ -385,7 +385,7 @@
   const at = (r, i) => i < 0 ? '' : (r[i] == null ? '' : r[i]);
   // ===================== configuração =====================
   const CHAVE = 'fechamento_caixas_config_v1';
-  const ARQ = { vendas: 'analise_vendas.csv', entradas: 'analise_entradas.csv', pagamentos: 'analise_pagamentos_loja.csv', recebimentos: 'analise_recebimentos_loja.csv', estoque: 'analise_fluxo_estoque.csv', status: '_status.json' };
+  const ARQ = { vendas: 'analise_vendas.csv', entradas: 'analise_entradas.csv', pagamentos: 'analise_pagamentos_loja.csv', recebimentos: 'analise_recebimentos_loja.csv', estoque: 'analise_fluxo_estoque.csv', vendedores: 'vendedores.csv', status: '_status.json' };
   let cfg = { url: '', token: '' };
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(CHAVE) || '{}')); } catch(e){}
   if(cfg.url && !URL_SCRIPT_OK.test(cfg.url)) cfg.url = '';
@@ -420,7 +420,7 @@
 
   // ===================== dados =====================
   let VEN = [], VENcanc = 0, ENT = [], PAG = [], REC = [], EST = [];
-  const qual = { vendas: null, entradas: null, pagamentos: null, recebimentos: null, estoque: null };
+  const qual = { vendas: null, entradas: null, pagamentos: null, recebimentos: null, estoque: null, vendedores: null };
   const EMP0 = 'Empresa', SEM_VEND = '(sem vendedor)', SEM_FORMA = '(sem forma)', SEM_CENTRO = '(sem centro de custo)';
   const ehVerdade = (s) => /^(s|sim|-1|1|true|verdadeiro|v)$/i.test(String(s || '').trim());
   // cabeçalho real do arquivo (para as mensagens de erro dizerem QUE arquivo é esse)
@@ -433,16 +433,34 @@
   function tabela(texto, defs){ const { idx, linhas } = lerCsvTabela(texto), c = {}; Object.keys(defs).forEach(k => { c[k] = colDe(idx, ...defs[k]); }); return { c, linhas, cols: Object.keys(idx) }; }
   const EMPR = ['empresa', 'empresa_nome', 'emp', 'filial'];
 
+  // ---- vendedores pelo CPF: a venda traz o CPF (VEN_CPF) e a tabela vendedores.csv (CPF;NOME) diz o nome real ----
+  let VENDEDORES = new Map();
+  function docChave(s){   // só dígitos; completa o zero à esquerda que o Excel tira; "" para vazio ou número repetido (000.000.000-00)
+    let d = String(s || '').replace(/\D/g, ''); if(d.length < 3 || d.length > 14) return '';
+    d = d.padStart(d.length <= 11 ? 11 : 14, '0'); return /^(\d)\1+$/.test(d) ? '' : d;
+  }
+  const fmtDoc = (d) => d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  function aplicarVendedores(){ VEN.forEach(x => { x.ven = x.doc ? (VENDEDORES.get(x.doc) || fmtDoc(x.doc)) : x.venOrig; }); }
+  function montarVendedores(texto){
+    const { c, linhas, cols } = tabela(texto, { doc: ['cpf', 'ven_cpf', 'cpf_cnpj', 'documento'], nome: ['nome', 'nome_real', 'vendedor', 'ven_nome'] });
+    if(c.doc < 0 || c.nome < 0) throw new Error('A tabela de vendedores precisa das colunas CPF e NOME.' + listaCols(texto));
+    const m = new Map(); let ruins = 0;
+    for(const r of linhas){ const d = docChave(at(r, c.doc)), n = nomeProprio(at(r, c.nome)); if(d && n) m.set(d, n); else ruins++; }
+    VENDEDORES = m; qual.vendedores = { cols, total: linhas.length, nomes: m.size, ruins };
+    aplicarVendedores();
+  }
+
   function montarVendas(texto){
-    const { c, linhas, cols } = tabela(texto, { data: ['sai_data', 'data', 'dt_emissao', 'data_venda', 'emissao'], emp: EMPR, ven: ['ven_nome', 'vendedor', 'vendedor_nome'], cli: ['cli_nome', 'cliente', 'cliente_nome'], val: ['total_notas_sai', 'sai_total', 'valor', 'total'], desc: ['descontos', 'desconto', 'sai_desc'], acre: ['acre', 'acrescimo', 'acrescimos'], ped: ['sai_ped', 'pedido', 'numero', 'nota'], canc: ['cancelado'] });
+    const { c, linhas, cols } = tabela(texto, { data: ['sai_data', 'data', 'dt_emissao', 'data_venda', 'emissao'], emp: EMPR, ven: ['ven_nome', 'vendedor', 'vendedor_nome'], doc: ['ven_cpf', 'cpf_vendedor', 'vendedor_cpf'], cli: ['cli_nome', 'cliente', 'cliente_nome'], val: ['total_notas_sai', 'sai_total', 'valor', 'total'], desc: ['descontos', 'desconto', 'sai_desc'], acre: ['acre', 'acrescimo', 'acrescimos'], ped: ['sai_ped', 'pedido', 'numero', 'nota'], canc: ['cancelado'] });
     if(c.data < 0 || c.val < 0) throw new Error('O arquivo de vendas não tem as colunas de data (SAI_DATA) e de valor (TOTAL_NOTAS_SAI). Confira se é o ' + ARQ.vendas + '.' + listaCols(texto));
     const out = []; let semData = 0, canc = 0;
     for(const r of linhas){
       const d = isoData(at(r, c.data)); if(!d){ semData++; continue; }
       if(c.canc >= 0 && ehVerdade(at(r, c.canc))){ canc++; continue; }
-      out.push({ d, emp: nomeProprio(at(r, c.emp)) || EMP0, ven: nomeProprio(at(r, c.ven)) || SEM_VEND, cli: nomeProprio(at(r, c.cli)), v: num(at(r, c.val)), desc: num(at(r, c.desc)), acre: num(at(r, c.acre)), ped: String(at(r, c.ped)).trim() });
+      out.push({ d, emp: nomeProprio(at(r, c.emp)) || EMP0, venOrig: nomeProprio(at(r, c.ven)) || SEM_VEND, doc: docChave(at(r, c.doc)), cli: nomeProprio(at(r, c.cli)), v: num(at(r, c.val)), desc: num(at(r, c.desc)), acre: num(at(r, c.acre)), ped: String(at(r, c.ped)).trim() });
     }
     VEN = out; qual.vendas = { cols, total: linhas.length, semData, canc, cli: c.cli >= 0 };
+    aplicarVendedores();
   }
   function montarEntradas(texto){
     const { c, linhas, cols } = tabela(texto, { data: ['ent_data', 'ent_dt', 'data', 'dt_entrada', 'emissao'], emp: EMPR, val: ['ent_tot', 'valor', 'total'], desc: ['ent_descon', 'desconto', 'descontos'], forn: ['for_cod', 'fornecedor'] });
@@ -914,6 +932,8 @@
     const ul = $('dadosLista'); ul.replaceChildren(); const li = (t) => ul.appendChild(el('li', '', t)); const n = (x) => (x || 0).toLocaleString('pt-BR');
     const linha = (rot, q, arq, extra) => li(q ? rot + ' (' + arq + '): ' + n(q.total) + ' linhas' + (q.semData ? ', ' + n(q.semData) + ' sem data válida ficaram de fora' : '') + (extra || '') + '. Colunas: ' + (q.cols || []).slice(0, 8).join(', ') + ((q.cols || []).length > 8 ? ', …' : '') + '.' : rot + ': arquivo ' + arq + ' não carregado.');
     linha('Vendas', qual.vendas, ARQ.vendas, qual.vendas && qual.vendas.canc ? ', ' + n(qual.vendas.canc) + ' canceladas ignoradas' : ''); linha('Compras', qual.entradas, ARQ.entradas); linha('Pagamentos', qual.pagamentos, ARQ.pagamentos); linha('Recebimentos', qual.recebimentos, ARQ.recebimentos); linha('Estoque', qual.estoque, ARQ.estoque);
+    const docs = new Set(VEN.filter(x => x.doc).map(x => x.doc)), semNome = [...docs].filter(d => !VENDEDORES.has(d));
+    if(docs.size || qual.vendedores) li('Vendedores (' + ARQ.vendedores + '): ' + (qual.vendedores ? n(qual.vendedores.nomes) + ' nomes' + (qual.vendedores.ruins ? ', ' + n(qual.vendedores.ruins) + ' linha(s) sem CPF ou sem nome' : '') : 'arquivo não carregado') + (semNome.length ? '. ' + n(semNome.length) + ' CPF(s) com venda ainda sem nome (aparecem pelo CPF): ' + semNome.map(fmtDoc).join(', ') : '') + '.');
     li('Vendas = soma de TOTAL_NOTAS_SAI das notas de saída (canceladas ficam de fora). O percentual dos gráficos é a parte de cada barra no total do período.');
   }
   function desenharFiltroMes(){
@@ -1009,7 +1029,8 @@
     try {
       if(!bd) bd = await abrirBd();
       const lista = await chamar('&acao=listar'); const quando = {}, tamanho = {}; lista.arquivos.forEach(a => { quando[a.arquivo] = a.atualizado; tamanho[a.arquivo] = a.bytes; });
-      const nomes = [ARQ.vendas, ARQ.entradas, ARQ.pagamentos, ARQ.recebimentos, ARQ.estoque, ARQ.status];
+      const nomes = [ARQ.vendas, ARQ.entradas, ARQ.pagamentos, ARQ.recebimentos, ARQ.estoque, ARQ.vendedores, ARQ.status];
+      if(!quando[ARQ.vendedores]){ VENDEDORES = new Map(); qual.vendedores = null; }
       if(!quando[ARQ.vendas]) throw new Error('O arquivo ' + ARQ.vendas + ' não está na pasta do Drive.');
       const textos = {};
       for(const n of nomes.filter(n => quando[n])){
@@ -1019,7 +1040,7 @@
       }
       $('rodape').textContent = ''; const falhas = [];
       const tenta = (n, fn) => { if(textos[n]){ try { fn(textos[n]); } catch(e){ falhas.push(e.message); } } };
-      tenta(ARQ.vendas, montarVendas); tenta(ARQ.entradas, montarEntradas); tenta(ARQ.pagamentos, montarPagamentos); tenta(ARQ.recebimentos, montarRecebimentos); tenta(ARQ.estoque, montarEstoque);
+      tenta(ARQ.vendedores, montarVendedores); tenta(ARQ.vendas, montarVendas); tenta(ARQ.entradas, montarEntradas); tenta(ARQ.pagamentos, montarPagamentos); tenta(ARQ.recebimentos, montarRecebimentos); tenta(ARQ.estoque, montarEstoque);
       if(!qual.vendas) throw new Error(falhas.join(' ') || 'Não consegui ler o arquivo de vendas.');
       aplicar();
       $('rodape').textContent = 'Dados do Drive — ' + nomes.filter(n => quando[n] && n !== ARQ.status).map(n => n + ' ' + new Date(quando[n]).toLocaleString('pt-BR')).join(' · ');
@@ -1052,12 +1073,13 @@
         else if(cab.includes('rec_val') || cab.includes('rec_dpag')) montarRecebimentos(texto);
         else if(cab.includes('total_notas_sai') || cab.includes('sai_data')) montarVendas(texto);
         else if(cab.includes('evolucao') || cab.includes('ult_valor')) montarEstoque(texto);
+        else if((cab.includes('cpf') && cab.includes('nome')) || nome.includes('vendedores')) montarVendedores(texto);
         else if(nome.includes('entrada')) montarEntradas(texto);
         else if(nome.includes('pagament')) montarPagamentos(texto);
         else if(nome.includes('recebim')) montarRecebimentos(texto);
         else if(nome.includes('estoque')) montarEstoque(texto);
         else if(nome.includes('venda')) montarVendas(texto);
-        else throw new Error('Não reconheci o arquivo ' + f.name + ' (esperado: analise_vendas, analise_entradas, analise_pagamentos_loja, analise_recebimentos_loja ou analise_fluxo_estoque).');
+        else throw new Error('Não reconheci o arquivo ' + f.name + ' (esperado: analise_vendas, analise_entradas, analise_pagamentos_loja, analise_recebimentos_loja, analise_fluxo_estoque ou vendedores).');
       }
       aplicar(); aviso('', ''); $('rodape').textContent = 'Arquivo(s) aberto(s) neste computador: ' + arqs.map(f => f.name).join(', ');
     } catch(err){ aviso('erro', err.message); }
@@ -1118,7 +1140,7 @@
       aoPronto: (cred, ctx) => {
         cfg.url = cred.url; cfg.token = cred.token; cacheUn = ctx.unidade.id + ':'; nomeUnidade = (ctx.unidade && (ctx.unidade.nome || ctx.unidade.nome_fantasia)) || '';
         const a = cred.arquivos || {};
-        if(a.vendas) ARQ.vendas = a.vendas; if(a.entradas) ARQ.entradas = a.entradas; if(a.pagamentos_loja) ARQ.pagamentos = a.pagamentos_loja; if(a.recebimentos_loja) ARQ.recebimentos = a.recebimentos_loja; if(a.fluxo_estoque) ARQ.estoque = a.fluxo_estoque;
+        if(a.vendas) ARQ.vendas = a.vendas; if(a.entradas) ARQ.entradas = a.entradas; if(a.pagamentos_loja) ARQ.pagamentos = a.pagamentos_loja; if(a.recebimentos_loja) ARQ.recebimentos = a.recebimentos_loja; if(a.fluxo_estoque) ARQ.estoque = a.fluxo_estoque; if(a.vendedores) ARQ.vendedores = a.vendedores;
         carregar();
       }
     });
