@@ -433,12 +433,18 @@
   .esc-tab .esc-nome{ text-align:left; min-width:150px; max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; position:sticky; left:0; background:var(--surface); z-index:1; font-weight:600; }
   .esc-tab thead .esc-nome{ background:var(--brand-soft); z-index:2; }
   .esc-tab .esc-dom{ background:#e8e8e8; }
+  .esc-tab th[data-escdia]{ cursor:pointer; }
+  .esc-tab th.esc-full{ background:#ffe08a; color:#5d4300; }
   .esc-tab td.esc-t{ background:#e7f3ea; color:#1b5e20; font-weight:700; cursor:pointer; }
   .esc-tab td.esc-f{ background:#d9d9d9; color:#555; cursor:pointer; }
   .esc-tab td.esc-v{ color:#bbb; cursor:pointer; }
   .esc-tab td.esc-ed{ box-shadow: inset 0 0 0 2px #e0a800; }
   .esc-tab .esc-hor{ font-weight:700; background:var(--brand-soft); }
   .esc-tab tr.esc-cob td{ background:#f5f5f5; font-size:.72rem; color:var(--muted); }
+  .esc-tab .esc-nome small.esc-func{ display:block; font-weight:400; font-size:.66rem; color:var(--muted); line-height:1.15; overflow:hidden; text-overflow:ellipsis; }
+  .esc-tab tr.esc-bloco td{ background:var(--brand-soft); color:var(--brand); font-weight:700; font-size:.74rem; border-top:2px solid var(--brand-2); }
+  .esc-tab tr.esc-bloco td.esc-nome{ background:var(--brand-soft); text-transform:uppercase; }
+  .esc-tab tr.esc-bloco td.esc-zero{ background:#fdecea; color:var(--danger); }
 </style>
 <script>
 /* Aviso padrão quando o banco recusa a ação por falta de permissão (RLS) */
@@ -1786,7 +1792,7 @@
   // =================================================================
   const AJUDA_STAFF = {
     titulo: 'Staff — Equipe, Escalas, Ponto e Pagamentos',
-    ultimaRevisao: '30/11/2026',   // RECIBOS EM SIGILO (30/11/2026) + TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
+    ultimaRevisao: '02/12/2026',   // escala em blocos por função (02/12/2026); RECIBOS EM SIGILO (30/11/2026) + TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
     secoes: [
       { id: 'geral', titulo: 'Visão geral', corpo: `
         <p>O Staff é onde a unidade organiza <strong>quem trabalha</strong> pra ela (equipe fixa ou freelancer),
@@ -1948,6 +1954,8 @@
         <p>A aba <strong>Escala</strong> aparece nas unidades que usam escala de trabalho (hoje: <strong>HS Ferragens</strong>, comércio). Só entra na escala quem é <strong>CLT</strong> — no cadastro do profissional, campo <strong>Contrato</strong> (CLT, PJ ou Terceirizado). PJ e terceirizado continuam sendo pagos por recibo.</p>
         <ul>
           <li><strong>Regras do comércio</strong>: loja de segunda a sábado, <strong>8h24 por dia</strong> trabalhado, <strong>5 dias por semana</strong> (42 h), <strong>domingo sempre de folga</strong> e mais um dia de folga na semana, que gira em <strong>rodízio</strong> entre os funcionários (a cada semana o dia de folga de cada um avança), para a loja nunca ficar descoberta.</li>
+          <li><strong>Blocos por função</strong>: na tela, no PDF e nos parâmetros os funcionários aparecem agrupados pela <strong>função principal</strong> do cadastro (quem não tem fica em «Sem função»). Na grade, a função também aparece em letra pequena abaixo de cada nome. A faixa de cada bloco mostra <strong>quantos daquela função trabalham em cada dia</strong>; em vermelho quando não há nenhum num dia de loja aberta. O <strong>rodízio segue os blocos</strong>: colegas da mesma função folgam em dias diferentes. Quando a função tem <strong>uma só pessoa</strong>, no dia da folga dela a função fica sem ninguém (aparece em vermelho).</li>
+          <li><strong>⭐ Dia full (opcional)</strong>: dia em que <strong>todos trabalham</strong> (véspera de data comemorativa, promoção, inventário…). Na grade, <strong>clique no número do dia</strong> para marcar (com motivo opcional) ou remover. A semana daquele dia é refeita: quem folgaria nele passa a folgar em outro dia da mesma semana, mantendo os dias de trabalho por semana; o que foi ajustado à mão é mantido. Não é trava: dá para lançar folga numa célula do dia full (a Conferência avisa). Marcado num dia em que a loja não abre (ex.: domingo), cada um ganha mais uma folga na semana. Se a semana tiver dias full demais para caber as folgas, a Conferência avisa o excesso.</li>
           <li><strong>🔄 Gerar escala do mês</strong>: monta a grade (T = trabalha, F = folga). Os dias que você ajustou à mão (borda amarela) são mantidos.</li>
           <li><strong>Clicar numa célula</strong> ajusta aquele dia (trabalha/folga, entrada, saída, intervalo) e mostra a jornada do dia; «Voltar ao automático» desfaz o ajuste.</li>
           <li><strong>⚙ Parâmetros e horários</strong>: jornada, dias por semana, dias em que a loja funciona e o <strong>horário base</strong> (ex.: 07:30 às 17:54 com 2 h de intervalo = 8h24). Cada funcionário pode ter entrada, saída e intervalo próprios — se você muda só a entrada, a saída é calculada para fechar as 8h24.</li>
@@ -6692,12 +6700,19 @@
     const iniI = escMin(o.intervalo_inicio) !== null ? escMin(o.intervalo_inicio) : ent + 240;
     return { entrada: ent, saida: sai, intervalo_inicio: iniI, intervalo_min: intMin };
   }
-  // dia de folga automático (rodízio): dos dias de funcionamento, cada semana a posição de folga de cada funcionário avança 1
+  // DIAS FULL (02/12/2026): datas em que todos trabalham (opcional; marcadas clicando no dia, na grade). staff-escala-dias-full.sql
+  const escDataFull = (iso) => (Array.isArray(esc.config.datas_full) ? esc.config.datas_full : []).find(x => x.data === iso) || null;
+  const escAberto = (iso) => esc.config.dias_funcionamento.includes(escDow(iso)) || !!escDataFull(iso);   // dia full em dia fechado (ex.: domingo) abre a loja
+  const escSemanaDias = (iso) => { const seg = escSomaDias(iso, -((escDow(iso) + 6) % 7)); return Array.from({ length: 7 }, (_, k) => escSomaDias(seg, k)); };   // segunda..domingo
+  // posição de cada um no rodízio: em sequência DENTRO da função, para colegas da mesma função folgarem em dias diferentes
+  const escOrdemRodizio = () => escBlocos(esc.profs).flatMap(b => b.profs);
+  // dia de folga automático (rodízio): cada semana a posição de folga de cada funcionário avança 1; dia full nunca é folga (ela vai para outro dia da semana)
   function escTipoAuto(i, iso){
-    const c = esc.config, dow = escDow(iso), D = [...c.dias_funcionamento].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));   // segunda..sábado(..domingo)
-    if(!D.includes(dow)) return 'folga';
-    const nFolgas = Math.max(0, D.length - c.dias_trabalho_semana), w = escSemana(iso);
-    for(let k = 0; k < nFolgas; k++){ if(D[(((i + w + k) % D.length) + D.length) % D.length] === dow) return 'folga'; }
+    if(!escAberto(iso)) return 'folga';
+    if(escDataFull(iso)) return 'trabalho';
+    const abertos = escSemanaDias(iso).filter(escAberto), livres = abertos.filter(d => !escDataFull(d));
+    const nFolgas = Math.min(livres.length, Math.max(0, abertos.length - esc.config.dias_trabalho_semana)), w = escSemana(iso);
+    for(let k = 0; k < nFolgas; k++){ if(livres[(((i * nFolgas + w + k) % livres.length) + livres.length) % livres.length] === iso) return 'folga'; }
     return 'trabalho';
   }
   function escLinhaAuto(p, i, iso){
@@ -6732,14 +6747,24 @@
     escCarregar();
   }
 
+  // BLOCOS POR FUNÇÃO (02/12/2026): pela função principal; vale para a tela, o PDF, os parâmetros e a ordem do rodízio (escOrdemRodizio)
+  const escNomeFuncao = (p) => (p.staff_funcoes && p.staff_funcoes.nome) || (todasFuncoes.find(f => f.id === p.funcao_principal_id) || {}).nome || '';
+  function escBlocos(lista){
+    const mapa = new Map();
+    lista.forEach(p => { const k = escNomeFuncao(p).trim(); if(!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(p); });
+    return [...mapa.entries()].sort((a, b) => (!a[0]) - (!b[0]) || a[0].localeCompare(b[0], 'pt-BR')).map(([nome, profs]) => ({ nome: nome || 'Sem função', profs }));
+  }
+  const escQtdTrabalhando = (lista, iso) => lista.filter(p => { const r = esc.dias.get(p.id + '|' + iso); return r && r.tipo === 'trabalho'; }).length;
+  const escTemDia = (lista, iso) => lista.some(p => esc.dias.get(p.id + '|' + iso));
+
   // ---------- geração do mês
   async function escGerar(){
     if(!escPodeEditar()) return;
     if(!esc.profs.length){ alert('Nenhum funcionário CLT na escala. No cadastro do profissional, escolha Contrato = CLT.'); return; }
     const dias = escDiasDoMes(esc.mes), novas = [];
-    esc.profs.forEach((p, i) => dias.forEach(iso => { const ex = esc.dias.get(p.id + '|' + iso); if(ex && ex.editado) return; novas.push(escLinhaAuto(p, i, iso)); }));
+    escOrdemRodizio().forEach((p, i) => dias.forEach(iso => { const ex = esc.dias.get(p.id + '|' + iso); if(ex && ex.editado) return; novas.push(escLinhaAuto(p, i, iso)); }));
     const editados = [...esc.dias.values()].filter(x => x.editado && String(x.data).slice(0, 7) === esc.mes).length;
-    if(!confirm(`Gerar a escala de ${esc.mes.slice(5, 7)}/${esc.mes.slice(0, 4)} para ${esc.profs.length} funcionário(s) CLT, com rodízio semanal de folga?` + (editados ? `\n\n${editados} dia(s) ajustados à mão serão mantidos.` : '') + `\n\nOs demais dias do mês serão refeitos.`)) return;
+    if(!confirm(`Gerar a escala de ${esc.mes.slice(5, 7)}/${esc.mes.slice(0, 4)} para ${esc.profs.length} funcionário(s) CLT, com rodízio semanal de folga dentro de cada função?` + (dias.some(escDataFull) ? `\n\nDia(s) full no mês (todos trabalham): ${dias.filter(escDataFull).map(d => d.slice(8, 10) + '/' + d.slice(5, 7)).join(', ')}.` : '') + (editados ? `\n\n${editados} dia(s) ajustados à mão serão mantidos.` : '') + `\n\nOs demais dias do mês serão refeitos.`)) return;
     const btn = document.getElementById('escBtnGerar'); btn.disabled = true; btn.textContent = 'Gerando…';
     try{
       for(let k = 0; k < novas.length; k += 400){
@@ -6750,6 +6775,60 @@
       await escCarregar();
     } catch(e){ alert('Não consegui gerar a escala: ' + e.message); }
     finally { btn.disabled = false; btn.textContent = '🔄 Gerar escala do mês'; }
+  }
+
+  // ---------- dia full: marcar/desmarcar pela grade; só a semana daquele dia é refeita (ajustes à mão são mantidos)
+  async function escRefazerSemana(iso){
+    const novas = [];
+    escOrdemRodizio().forEach((p, i) => escSemanaDias(iso).forEach(d => { const ex = esc.dias.get(p.id + '|' + d); if(ex && !ex.editado) novas.push(escLinhaAuto(p, i, d)); }));
+    if(novas.length){ const { error } = await sb.from('staff_escala_dias').upsert(novas, { onConflict: 'profissional_id,data' }); if(error) throw new Error(error.message); }
+    return novas.length;
+  }
+  async function escSalvarDiaFull(iso, marcar, motivo){
+    const atual = await sb.from('staff_escala_config').select('datas_full').eq('unidade_negocio_id', agenciaId).maybeSingle();   // lê de novo: outra pessoa pode ter marcado outro dia
+    if(atual.error) throw new Error(atual.error.message);
+    const lista = ((atual.data && atual.data.datas_full) || []).filter(x => x.data !== iso);
+    if(marcar) lista.push({ data: iso, motivo });
+    lista.sort((a, b) => a.data.localeCompare(b.data));
+    const { data, error } = await sb.from('staff_escala_config').update({ datas_full: lista }).eq('unidade_negocio_id', agenciaId).select('unidade_negocio_id');
+    if(error || !data || !data.length) throw new Error(error ? error.message : 'sem permissão para alterar a escala.');
+    esc.config.datas_full = lista;
+    const br = iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+    await registrarSentinelaStaff('staff_escala_dia_full', `${marcar ? 'Marcou' : 'Removeu'} o dia full ${br}${marcar && motivo ? ' (' + motivo + ')' : ''} na escala`);
+    try{ await escRefazerSemana(iso); }
+    catch(e){ throw new Error('o dia full foi salvo, mas a semana não foi refeita (' + e.message + '). Use «Gerar escala do mês».'); }
+    finally { await escCarregar(); }
+  }
+  function escAbrirDia(iso){
+    if(!escPodeEditar()) return;
+    let ov = document.getElementById('modalEscalaFull');
+    if(!ov){
+      ov = document.createElement('div'); ov.id = 'modalEscalaFull'; ov.className = 'modal-lista-overlay'; ov.style.zIndex = '90';
+      ov.innerHTML = `<div class="modal-lista" style="max-width:460px;"><div class="modal-lista-head"><h3 id="efTitulo">Dia</h3><button class="drawer-close" id="btnEfFechar">✕ Fechar</button></div>
+        <div class="modal-lista-body"><div id="efCorpo"></div></div></div>`;
+      document.body.appendChild(ov);
+      document.getElementById('btnEfFechar').addEventListener('click', () => ov.classList.remove('show'));
+    }
+    const full = escDataFull(iso), br = iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+    document.getElementById('efTitulo').textContent = `${ESC_SEM[escDow(iso)]} ${br}${full ? ' — ⭐ dia full' : ''}`;
+    const corpo = document.getElementById('efCorpo');
+    if(!('datas_full' in esc.config)){
+      corpo.innerHTML = '<p style="font-size:.84rem;">Para usar o dia full, falta rodar o arquivo <strong>staff-escala-dias-full.sql</strong> no Supabase.</p>';
+    } else {
+      const trab = escQtdTrabalhando(esc.profs, iso);
+      corpo.innerHTML = `
+        <p style="font-size:.82rem; margin:0 0 8px;">${escTemDia(esc.profs, iso) ? `Hoje na grade: <strong>${trab}</strong> de ${esc.profs.length} trabalham neste dia.` : 'A escala deste dia ainda não foi gerada.'}</p>
+        <p style="font-size:.8rem; color:var(--muted); margin:0 0 10px;">${full ? 'Ao remover, a semana volta ao rodízio normal.' : 'No dia full <strong>todos trabalham</strong>; quem folgaria nele passa a folgar em outro dia da mesma semana.' + (esc.config.dias_funcionamento.includes(escDow(iso)) ? '' : ' Este é um dia em que a loja normalmente não abre: cada um ganha mais uma folga na semana.')} A semana é refeita; o que você ajustou à mão é mantido.</p>
+        ${full ? (full.motivo ? `<p style="font-size:.84rem;">Motivo: <strong>${vinEsc(full.motivo)}</strong></p>` : '') : '<div class="field-row"><div class="field-group"><label>Motivo (opcional)</label><input type="text" id="ef_motivo" maxlength="60" placeholder="Ex.: véspera de Natal"></div></div>'}
+        <div style="display:flex; gap:8px; margin-top:10px;"><button type="button" class="btn-novo" id="btnEfOk" style="flex:1;">${full ? 'Remover dia full' : '⭐ Marcar como dia full'}</button></div>`;
+      document.getElementById('btnEfOk').onclick = async () => {
+        const bt = document.getElementById('btnEfOk'), motivo = full ? '' : document.getElementById('ef_motivo').value.trim();
+        bt.disabled = true; bt.textContent = 'Salvando…';
+        try{ await escSalvarDiaFull(iso, !full, motivo); ov.classList.remove('show'); }
+        catch(e){ bt.disabled = false; bt.textContent = full ? 'Remover dia full' : '⭐ Marcar como dia full'; alert('Atenção: ' + e.message); }
+      };
+    }
+    ov.classList.add('show');
   }
 
   // ---------- conferência das regras
@@ -6767,9 +6846,11 @@
         const sem = Array.from({ length: 7 }, (_, k) => escSomaDias(s, k)), rs = sem.map(get);
         if(rs.some(r => !r)) continue;   // semana incompleta (mês vizinho ainda sem escala): não confere
         const trab = rs.filter(r => r.tipo === 'trabalho'), min = trab.reduce((a, r) => a + (escLiquido(escMin(r.entrada), escMin(r.saida), r.intervalo_min) || 0), 0);
-        if(trab.length !== c.dias_trabalho_semana) av.push({ nivel: 'aviso', txt: `${nome(p)}: semana de ${fm(s)} com ${trab.length} dia(s) de trabalho (o esperado são ${c.dias_trabalho_semana}).` });
+        const nFull = sem.filter(escDataFull).length;
+        if(trab.length !== c.dias_trabalho_semana) av.push({ nivel: 'aviso', txt: `${nome(p)}: semana de ${fm(s)} com ${trab.length} dia(s) de trabalho (o esperado são ${c.dias_trabalho_semana})${nFull ? ` — a semana tem ${nFull} dia(s) full` : ''}.` });
         else if(min !== c.dias_trabalho_semana * c.jornada_min) av.push({ nivel: 'aviso', txt: `${nome(p)}: semana de ${fm(s)} com ${escHM(min)} h (o esperado são ${escHM(c.dias_trabalho_semana * c.jornada_min)} h).` });
       }
+      dias.forEach(iso => { const r = get(iso); if(r && r.tipo === 'folga' && escDataFull(iso)) av.push({ nivel: 'aviso', txt: `${nome(p)}: folga em ${fm(iso)}, que é dia full.` }); });
       // dia a dia
       let seq = 0, maxSeq = 0, ant = null;
       todas.forEach(iso => {
@@ -6777,7 +6858,7 @@
         if(r.tipo !== 'trabalho'){ seq = 0; ant = null; return; }
         seq++; maxSeq = Math.max(maxSeq, seq);
         const e = escMin(r.entrada), sd = escMin(r.saida), liq = escLiquido(e, sd, r.intervalo_min);
-        if(!c.dias_funcionamento.includes(escDow(iso))) av.push({ nivel: 'aviso', txt: `${nome(p)}: escalado para trabalhar em ${ESC_SEM[escDow(iso)]} ${fm(iso)} (a loja não funciona / é o descanso semanal).` });
+        if(!escAberto(iso)) av.push({ nivel: 'aviso', txt: `${nome(p)}: escalado para trabalhar em ${ESC_SEM[escDow(iso)]} ${fm(iso)} (a loja não funciona / é o descanso semanal).` });
         if(liq !== null && liq !== c.jornada_min) av.push({ nivel: 'aviso', txt: `${nome(p)}: ${fm(iso)} com jornada de ${escHM(liq)} (o padrão é ${escHM(c.jornada_min)}).` });
         if(r.intervalo_min !== null && liq !== null && liq > 360 && r.intervalo_min < 60) av.push({ nivel: 'erro', txt: `${nome(p)}: ${fm(iso)} com intervalo de ${r.intervalo_min} min (mínimo de 1 h para jornada acima de 6 h).` });
         if(r.intervalo_min > 120) av.push({ nivel: 'aviso', txt: `${nome(p)}: ${fm(iso)} com intervalo de ${escHM(r.intervalo_min)} (acima de 2 h só com acordo).` });
@@ -6788,7 +6869,7 @@
     });
     // cobertura da loja
     dias.forEach(iso => {
-      if(!c.dias_funcionamento.includes(escDow(iso))) return;
+      if(!escAberto(iso)) return;
       const alguem = esc.profs.some(p => esc.dias.get(p.id + '|' + iso));
       if(!alguem) return;
       const n = esc.profs.filter(p => { const r = esc.dias.get(p.id + '|' + iso); return r && r.tipo === 'trabalho'; }).length;
@@ -6800,11 +6881,15 @@
   // ---------- tela
   function escRender(){
     const c = esc.config, dias = escDiasDoMes(esc.mes), grade = document.getElementById('escGrade');
-    document.getElementById('escRegras').innerHTML = `<strong>${vinEsc(c.nome)}</strong> · ${c.dias_trabalho_semana} dias de trabalho por semana de ${escHM(c.jornada_min)} h (${escHM(c.dias_trabalho_semana * c.jornada_min)} h na semana) · loja ${c.dias_funcionamento.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => ESC_SEM[d]).join(', ')} · horário base ${escHM(escMin(c.entrada_base))}–${escHM(escMin(c.saida_base))}, intervalo ${escHM(c.intervalo_min)} · domingo de folga e <strong>rodízio semanal</strong> do outro dia de folga`;
+    document.getElementById('escRegras').innerHTML = `<strong>${vinEsc(c.nome)}</strong> · ${c.dias_trabalho_semana} dias de trabalho por semana de ${escHM(c.jornada_min)} h (${escHM(c.dias_trabalho_semana * c.jornada_min)} h na semana) · loja ${c.dias_funcionamento.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => ESC_SEM[d]).join(', ')} · horário base ${escHM(escMin(c.entrada_base))}–${escHM(escMin(c.saida_base))}, intervalo ${escHM(c.intervalo_min)} · domingo de folga e <strong>rodízio semanal</strong> do outro dia de folga, dentro de cada função${dias.some(escDataFull) ? ` · <strong>⭐ dia(s) full:</strong> ${dias.filter(escDataFull).map(d => d.slice(8, 10) + '/' + d.slice(5, 7) + (escDataFull(d).motivo ? ' (' + vinEsc(escDataFull(d).motivo) + ')' : '')).join(', ')}` : ''}${escPodeEditar() ? ' · para marcar um dia full (todos trabalham), clique no número do dia' : ''}`;
     if(!esc.profs.length){ grade.innerHTML = '<div class="vazio">Nenhum funcionário CLT nesta escala. No cadastro do profissional, escolha <strong>Contrato = CLT</strong> (e confira em ⚙ Parâmetros quem está na escala).</div>'; document.getElementById('escConferencia').innerHTML = ''; document.getElementById('escResumo').textContent = ''; return; }
     const pode = escPodeEditar();
-    let h = `<table class="esc-tab"><thead><tr><th class="esc-nome">Funcionário</th>${dias.map(iso => `<th class="${escDow(iso) === 0 ? 'esc-dom' : ''}">${iso.slice(8, 10)}<br><small>${ESC_SEM[escDow(iso)]}</small></th>`).join('')}<th>Horas</th></tr></thead><tbody>`;
-    esc.profs.forEach(p => {
+    let h = `<table class="esc-tab"><thead><tr><th class="esc-nome">Funcionário</th>${dias.map(iso => { const f = escDataFull(iso); return `<th class="${f ? 'esc-full' : escDow(iso) === 0 ? 'esc-dom' : ''}" ${pode ? `data-escdia="${iso}"` : ''} title="${f ? 'Dia full' + (f.motivo ? ': ' + vinEsc(f.motivo) : '') : (pode ? 'Clique para marcar como dia full' : '')}">${f ? '★' : ''}${iso.slice(8, 10)}<br><small>${ESC_SEM[escDow(iso)]}</small></th>`; }).join('')}<th>Horas</th></tr></thead><tbody>`;
+    escBlocos(esc.profs).forEach(bl => {
+    h += `<tr class="esc-bloco"><td class="esc-nome" title="${vinEsc(bl.nome)}: ${bl.profs.length} funcionário(s); os números são quantos trabalham no dia">${vinEsc(bl.nome)} (${bl.profs.length})</td>${dias.map(iso => {
+      const n = escQtdTrabalhando(bl.profs, iso), tem = escTemDia(bl.profs, iso), zero = tem && !n && escAberto(iso);
+      return `<td class="${zero ? 'esc-zero' : ''}"${zero ? ' title="Ninguém desta função neste dia"' : ''}>${tem && escAberto(iso) ? n : ''}</td>`; }).join('')}<td></td></tr>`;
+    bl.profs.forEach(p => {
       let total = 0;
       const tds = dias.map(iso => {
         const r = esc.dias.get(p.id + '|' + iso), dom = escDow(iso) === 0 ? ' esc-dom' : '', ed = r && r.editado ? ' esc-ed' : '';
@@ -6814,10 +6899,12 @@
         return `<td class="esc-t${dom}${ed}" title="${escHM(escMin(r.entrada))}–${escHM(escMin(r.saida))} · intervalo ${escHM(escMin(r.intervalo_inicio))} (${escHM(r.intervalo_min)}) · ${escHM(liq)} h${r.editado ? ' · ajustado' : ''}" ${pode ? `data-esc="${p.id}|${iso}"` : ''}>T</td>`;
       }).join('');
       // soma só dos dias do mês (a coluna Horas é do mês)
-      h += `<tr><td class="esc-nome" title="${vinEsc(p.nome_completo)}">${vinEsc(p.apelido || p.nome_completo)}</td>${tds}<td class="esc-hor">${escHM(total)}</td></tr>`;
+      h += `<tr><td class="esc-nome" title="${vinEsc(p.nome_completo)}">${vinEsc(p.apelido || p.nome_completo)}${escNomeFuncao(p) ? `<small class="esc-func">${vinEsc(escNomeFuncao(p))}</small>` : ''}</td>${tds}<td class="esc-hor">${escHM(total)}</td></tr>`;
+    });
     });
     h += `<tr class="esc-cob"><td class="esc-nome">Trabalhando</td>${dias.map(iso => { const n = esc.profs.filter(p => { const r = esc.dias.get(p.id + '|' + iso); return r && r.tipo === 'trabalho'; }).length, tem = esc.profs.some(p => esc.dias.get(p.id + '|' + iso)); return `<td class="${escDow(iso) === 0 ? 'esc-dom' : ''}">${tem ? n : ''}</td>`; }).join('')}<td></td></tr></tbody></table>`;
     grade.innerHTML = h;
+    if(pode) grade.querySelectorAll('th[data-escdia]').forEach(th => th.addEventListener('click', () => escAbrirDia(th.dataset.escdia)));
     if(pode) grade.querySelectorAll('[data-esc]').forEach(td => td.addEventListener('click', () => { const [pid, iso] = td.dataset.esc.split('|'); escEditarDia(pid, iso); }));
     const av = escConferir(), erros = av.filter(a => a.nivel === 'erro').length, avisos = av.filter(a => a.nivel === 'aviso').length;
     document.getElementById('escResumo').innerHTML = `${esc.profs.length} funcionário(s) CLT · ` + (erros || avisos ? `<strong style="color:${erros ? 'var(--danger)' : '#a15c00'};">${erros} erro(s) e ${avisos} aviso(s)</strong> na conferência` : '<strong style="color:var(--brand-2);">✔ conferência sem problemas</strong>');
@@ -6826,7 +6913,7 @@
 
   // ---------- ajuste de um dia
   function escEditarDia(profId, iso){
-    const p = todosProfissionais.find(x => x.id === profId), r = esc.dias.get(profId + '|' + iso), idx = esc.profs.findIndex(x => x.id === profId), par = escParams(profId);
+    const p = todosProfissionais.find(x => x.id === profId), r = esc.dias.get(profId + '|' + iso), idx = escOrdemRodizio().findIndex(x => x.id === profId), par = escParams(profId);
     let ov = document.getElementById('modalEscalaDia');
     if(!ov){
       ov = document.createElement('div'); ov.id = 'modalEscalaDia'; ov.className = 'modal-lista-overlay'; ov.style.zIndex = '90';
@@ -6842,7 +6929,7 @@
       document.getElementById('btnEdFechar').addEventListener('click', () => ov.classList.remove('show'));
     }
     const g = (id) => document.getElementById(id), hh = (m) => (m === null || m === undefined) ? '' : escHM(m);
-    g('edTitulo').textContent = `${p ? (p.apelido || p.nome_completo) : ''} — ${ESC_SEM[escDow(iso)]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+    g('edTitulo').textContent = `${p ? (p.apelido || p.nome_completo) + (escNomeFuncao(p) ? ' (' + escNomeFuncao(p) + ')' : '') : ''} — ${ESC_SEM[escDow(iso)]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}${escDataFull(iso) ? ' · ⭐ dia full' : ''}`;
     g('ed_tipo').value = r ? r.tipo : escTipoAuto(idx, iso);
     g('ed_ent').value = hh(r && r.entrada ? escMin(r.entrada) : par.entrada); g('ed_sai').value = hh(r && r.saida ? escMin(r.saida) : par.saida);
     g('ed_ii').value = hh(r && r.intervalo_inicio ? escMin(r.intervalo_inicio) : par.intervalo_inicio); g('ed_im').value = r && r.intervalo_min !== null && r.intervalo_min !== undefined ? r.intervalo_min : par.intervalo_min;
@@ -6883,7 +6970,7 @@
     const clt = todosProfissionais.filter(p => p.tipo_vinculo === 'clt' && p.ativo !== false).sort((a, b) => String(a.nome_completo).localeCompare(String(b.nome_completo), 'pt-BR'));
     const dsel = (d) => `<label style="display:inline-flex; gap:3px; align-items:center; margin-right:8px;"><input type="checkbox" class="ep-dia" value="${d}" ${c.dias_funcionamento.includes(d) ? 'checked' : ''}> ${ESC_SEM[d]}</label>`;
     document.getElementById('epCorpo').innerHTML = `
-      <p style="font-size:.8rem; color:var(--muted); margin:0 0 8px;">Regras da escala do comércio. A jornada diária e os dias por semana valem para todos; o <strong>horário base</strong> vale para quem não tem ajuste. A escala é gerada com <strong>domingo de folga</strong> e rodízio semanal do outro dia de folga.</p>
+      <p style="font-size:.8rem; color:var(--muted); margin:0 0 8px;">Regras da escala do comércio. A jornada diária e os dias por semana valem para todos; o <strong>horário base</strong> vale para quem não tem ajuste. A escala é gerada com <strong>domingo de folga</strong> e rodízio semanal do outro dia de folga, dentro de cada função. O dia full é marcado na própria grade (clique no número do dia).</p>
       <div class="field-row"><div class="field-group"><label>Nome da escala</label><input type="text" id="ep_nome" value="${vinEsc(c.nome)}"></div>
         <div class="field-group"><label>Jornada por dia (h:min)</label><input type="text" id="ep_jor" value="${escHM(c.jornada_min)}" placeholder="08:24"></div>
         <div class="field-group"><label>Dias de trabalho por semana</label><input type="number" id="ep_dias" min="1" max="6" value="${c.dias_trabalho_semana}"></div></div>
@@ -6893,9 +6980,9 @@
       <div style="font-size:.82rem; margin:4px 0 10px;"><strong>A loja funciona:</strong> ${[1, 2, 3, 4, 5, 6, 0].map(dsel).join('')}</div>
       <div style="font-weight:700; font-size:.86rem; margin-bottom:4px;">Funcionários CLT e horários <span style="font-weight:400; color:var(--muted);">(vazio = horário base; entrada diferente sem saída: a saída é calculada para fechar a jornada)</span></div>
       <div style="max-height:40vh; overflow:auto; border:1px solid var(--border); border-radius:8px;"><table class="vin-tabela" style="font-size:.78rem;"><thead><tr><th>Funcionário</th><th>Na escala</th><th>Entrada</th><th>Saída</th><th>Início do intervalo</th><th>Intervalo (min)</th><th>Jornada</th></tr></thead><tbody>
-      ${clt.length ? clt.map((p, i) => { const o = esc.ovr.get(p.id) || {}; return `<tr data-ep="${p.id}"><td>${vinEsc(p.nome_completo)}</td><td><input type="checkbox" class="ep-na" ${o.na_escala === false ? '' : 'checked'}></td>
+      ${clt.length ? escBlocos(clt).map(bl => `<tr><td colspan="7" style="background:var(--brand-soft); font-weight:700; text-transform:uppercase;">${vinEsc(bl.nome)} (${bl.profs.length})</td></tr>` + bl.profs.map(p => { const o = esc.ovr.get(p.id) || {}; return `<tr data-ep="${p.id}"><td>${vinEsc(p.nome_completo)}</td><td><input type="checkbox" class="ep-na" ${o.na_escala === false ? '' : 'checked'}></td>
         <td><input type="time" class="ep-e" value="${o.entrada ? escHM(escMin(o.entrada)) : ''}"></td><td><input type="time" class="ep-s" value="${o.saida ? escHM(escMin(o.saida)) : ''}"></td><td><input type="time" class="ep-ii" value="${o.intervalo_inicio ? escHM(escMin(o.intervalo_inicio)) : ''}"></td>
-        <td><input type="number" class="ep-im" min="0" step="5" style="width:80px;" value="${o.intervalo_min !== null && o.intervalo_min !== undefined ? o.intervalo_min : ''}" placeholder="${c.intervalo_min}"></td><td class="ep-jor-l"></td></tr>`; }).join('') : '<tr><td colspan="7"><em style="color:var(--muted);">Nenhum profissional CLT. No cadastro do profissional, escolha Contrato = CLT.</em></td></tr>'}
+        <td><input type="number" class="ep-im" min="0" step="5" style="width:80px;" value="${o.intervalo_min !== null && o.intervalo_min !== undefined ? o.intervalo_min : ''}" placeholder="${c.intervalo_min}"></td><td class="ep-jor-l"></td></tr>`; }).join('')).join('') : '<tr><td colspan="7"><em style="color:var(--muted);">Nenhum profissional CLT. No cadastro do profissional, escolha Contrato = CLT.</em></td></tr>'}
       </tbody></table></div>
       <div style="display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:12px;"><span id="ep_msg" style="font-size:.8rem; flex:1;"></span><button type="button" class="btn-novo" id="btnEpSalvar">Salvar parâmetros</button></div>`;
     const calc = () => {
@@ -6914,8 +7001,9 @@
       const nDias = Number(document.getElementById('ep_dias').value) || 5;
       if(nDias > dias.length){ msg.style.color = 'var(--danger)'; msg.textContent = 'Os dias de trabalho por semana não podem passar dos dias em que a loja funciona.'; return; }
       const cfg = { unidade_negocio_id: agenciaId, nome: document.getElementById('ep_nome').value.trim() || 'Varejo', jornada_min: jor, dias_trabalho_semana: nDias, dias_funcionamento: dias, entrada_base: document.getElementById('ep_ent').value + ':00', saida_base: document.getElementById('ep_sai').value + ':00', intervalo_min: Number(document.getElementById('ep_int').value) || 0, ativo: true };
-      const linhas = [...document.querySelectorAll('#epCorpo tr[data-ep]')].map((tr, i) => ({ unidade_negocio_id: agenciaId, profissional_id: tr.dataset.ep, na_escala: tr.querySelector('.ep-na').checked, entrada: tr.querySelector('.ep-e').value ? tr.querySelector('.ep-e').value + ':00' : null,
-        saida: tr.querySelector('.ep-s').value ? tr.querySelector('.ep-s').value + ':00' : null, intervalo_inicio: tr.querySelector('.ep-ii').value ? tr.querySelector('.ep-ii').value + ':00' : null, intervalo_min: tr.querySelector('.ep-im').value === '' ? null : Number(tr.querySelector('.ep-im').value), ordem: i }));
+      const ordemAlfa = new Map(clt.map((p, i) => [String(p.id), i]));
+      const linhas = [...document.querySelectorAll('#epCorpo tr[data-ep]')].map(tr => ({ unidade_negocio_id: agenciaId, profissional_id: tr.dataset.ep, na_escala: tr.querySelector('.ep-na').checked, entrada: tr.querySelector('.ep-e').value ? tr.querySelector('.ep-e').value + ':00' : null,
+        saida: tr.querySelector('.ep-s').value ? tr.querySelector('.ep-s').value + ':00' : null, intervalo_inicio: tr.querySelector('.ep-ii').value ? tr.querySelector('.ep-ii').value + ':00' : null, intervalo_min: tr.querySelector('.ep-im').value === '' ? null : Number(tr.querySelector('.ep-im').value), ordem: ordemAlfa.get(tr.dataset.ep) }));
       const b = document.getElementById('btnEpSalvar'); b.disabled = true;
       const r1 = await sb.from('staff_escala_config').upsert(cfg, { onConflict: 'unidade_negocio_id' });
       const r2 = linhas.length ? await sb.from('staff_escala_profissional').upsert(linhas, { onConflict: 'unidade_negocio_id,profissional_id' }) : { error: null };
@@ -6937,15 +7025,35 @@
     doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(`Escala de trabalho — ${String(esc.mes).slice(5, 7)}/${String(esc.mes).slice(0, 4)}`, M, y); y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
     doc.text(`${agenciaNome || ''} · ${c.nome} · ${c.dias_trabalho_semana} dias por semana de ${escHM(c.jornada_min)} h (${escHM(c.dias_trabalho_semana * c.jornada_min)} h na semana) · domingo de folga`, M, y); y += 7; doc.setTextColor(0);
-    // cabeçalho dos dias
+    const fulls = dias.filter(escDataFull);
+    if(fulls.length){
+      doc.setFontSize(8.5);
+      const linhasFull = doc.splitTextToSize('Dias full (todos trabalham), em destaque: ' + fulls.map(d => d.slice(8, 10) + '/' + d.slice(5, 7) + (escDataFull(d).motivo ? ' (' + escDataFull(d).motivo + ')' : '')).join(', '), W);
+      doc.text(linhasFull, M, y - 2); y += linhasFull.length * 3.8;
+    }
+    // cabeçalho dos dias (repetido em cada página nova)
+    const cabDias = () => {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setFillColor(235); doc.rect(M, y, W, 9, 'F');
     doc.text('Funcionário', M + 1.5, y + 5.5);
-    dias.forEach((iso, k) => { const x = M + wNome + k * wDia; if(escDow(iso) === 0){ doc.setFillColor(215); doc.rect(x, y, wDia, 9, 'F'); } doc.text(iso.slice(8, 10), x + wDia / 2, y + 4, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.text(ESC_SEM[escDow(iso)].slice(0, 3), x + wDia / 2, y + 7.6, { align: 'center' }); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); });
+    dias.forEach((iso, k) => { const x = M + wNome + k * wDia; if(escDataFull(iso)){ doc.setFillColor(255, 214, 90); doc.rect(x, y, wDia, 9, 'F'); } else if(escDow(iso) === 0){ doc.setFillColor(215); doc.rect(x, y, wDia, 9, 'F'); } doc.text(iso.slice(8, 10), x + wDia / 2, y + 4, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.text(ESC_SEM[escDow(iso)].slice(0, 3), x + wDia / 2, y + 7.6, { align: 'center' }); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); });
     doc.text('Horas', M + W - wHor / 2, y + 5.5, { align: 'center' });
     y += 9;
-    const rowH = 7.2;
-    esc.profs.forEach((p, i) => {
-      if(y + rowH > 195){ doc.addPage(); y = 14; }
+    };
+    cabDias();
+    const rowH = 7.2, blocoH = 5.6, blocos = escBlocos(esc.profs);
+    // faixa do bloco: nome da função e quantos dela trabalham em cada dia
+    const faixaBloco = (bl, continua) => {
+      doc.setFillColor(221, 233, 224); doc.rect(M, y, W, blocoH, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+      doc.text(`${bl.nome.toUpperCase()} (${bl.profs.length})${continua ? ' — continuação' : ''}`.slice(0, 40), M + 1.5, y + 3.9);
+      doc.setFontSize(6.5);
+      dias.forEach((iso, k) => { if(!escTemDia(bl.profs, iso) || !escAberto(iso)) return; doc.text(String(escQtdTrabalhando(bl.profs, iso)), M + wNome + k * wDia + wDia / 2, y + 3.9, { align: 'center' }); });
+      y += blocoH;
+    };
+    blocos.forEach(bl => {
+      if(y + blocoH + rowH > 195){ doc.addPage(); y = 14; cabDias(); }
+      faixaBloco(bl);
+    bl.profs.forEach(p => {
+      if(y + rowH > 195){ doc.addPage(); y = 14; cabDias(); faixaBloco(bl, true); }
       let total = 0;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setDrawColor(200); doc.rect(M, y, W, rowH);
       doc.text(String(p.apelido || p.nome_completo).slice(0, 26), M + 1.5, y + 4.8);
@@ -6958,13 +7066,19 @@
       });
       doc.setFont('helvetica', 'bold'); doc.text(escHM(total), M + W - wHor / 2, y + 4.8, { align: 'center' }); y += rowH;
     });
+    });
     // trabalhando por dia
+    if(y + 6 > 198){ doc.addPage(); y = 14; cabDias(); }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setFillColor(245); doc.rect(M, y, W, 6, 'F'); doc.text('Trabalhando', M + 1.5, y + 4);
     dias.forEach((iso, k) => { const n = esc.profs.filter(p => { const r = esc.dias.get(p.id + '|' + iso); return r && r.tipo === 'trabalho'; }).length; doc.text(String(n), M + wNome + k * wDia + wDia / 2, y + 4, { align: 'center' }); });
     y += 10;
     // horários
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('Horários (T = trabalha · F = folga)', M, y); y += 5; doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
-    esc.profs.forEach(p => { if(y > 198){ doc.addPage(); y = 14; } const par = escParams(p.id); doc.text(`${p.apelido || p.nome_completo}: ${escHM(par.entrada)} às ${escHM(par.saida)} · intervalo ${escHM(par.intervalo_inicio)} (${escHM(par.intervalo_min)}) · ${escHM(escLiquido(par.entrada, par.saida, par.intervalo_min))} por dia`, M, y); y += 4.2; });
+    blocos.forEach(bl => {
+      if(y + 8.4 > 198){ doc.addPage(); y = 14; }
+      doc.setFont('helvetica', 'bold'); doc.text(bl.nome, M, y); y += 4.2; doc.setFont('helvetica', 'normal');
+      bl.profs.forEach(p => { if(y > 198){ doc.addPage(); y = 14; } const par = escParams(p.id); doc.text(`${p.apelido || p.nome_completo}: ${escHM(par.entrada)} às ${escHM(par.saida)} · intervalo ${escHM(par.intervalo_inicio)} (${escHM(par.intervalo_min)}) · ${escHM(escLiquido(par.entrada, par.saida, par.intervalo_min))} por dia`, M + 3, y); y += 4.2; });
+    });
     const av = esc.avisos.filter(a => a.nivel !== 'info');
     doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(110); doc.text(`Emitido em ${new Date().toLocaleDateString('pt-BR')} · ${av.length ? av.length + ' ponto(s) de atenção na conferência' : 'conferência sem problemas'}`, M, 205); doc.setTextColor(0);
     exibirAcoesArquivoPDF(doc.output('blob'), `escala-${esc.mes}.pdf`, 'escAcoesPdf');
