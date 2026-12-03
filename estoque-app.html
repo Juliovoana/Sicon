@@ -830,6 +830,7 @@
                 <button class="btn btn-verde" id="btnNovaNotaEntrada">+ Nova entrada direta</button>
                 <button class="btn btn-cinza" id="btnImportarNFeNotas" type="button">📄 Importar NF-e (XML)</button>
                 <button class="btn btn-azul" id="btnAbrirProtocolo" type="button" title="Agrupar notas já lançadas num número de protocolo (Financeiro)">📮 Protocolo</button>
+                <button class="btn btn-cinza" id="btnUnirBoleto" type="button" title="Fornecedor juntou 2 ou mais notas num boleto: una aqui antes de enviar ao Financeiro">🔗 Unir em boleto</button>
                 <button class="btn btn-cinza" id="btnClassificarNotas" type="button" title="Notas cujo rateio está sem Setor, Plano de contas ou Evento">🧭 Classificar notas</button>
                 <button class="btn btn-cinza" id="btnRecuperarFiscal" type="button" title="Lê o XML das notas já importadas e grava os dados fiscais por item (NCM, CFOP, CST, impostos)">🧾 Dados fiscais das notas antigas</button>
                 <button class="btn btn-verde" id="btnNovaRequisicaoCompleta">+ Nova requisição</button>
@@ -2016,12 +2017,46 @@
 </div>
 
 <!-- ===================== MODAL / POPUP: Nota de Entrada (criar/editar) ===================== -->
+<div class="modal-overlay" id="modalBoletoUnido" style="z-index:1060;">
+    <div class="modal-caixa larga">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <h4 style="margin:0;">🔗 Unir notas em boleto</h4>
+            <button class="btn btn-cinza btn-pequeno" id="btnFecharBoletoUnido" type="button">Fechar</button>
+        </div>
+        <p class="subtitulo" style="margin-bottom:10px;">Use quando o fornecedor junta duas ou mais notas (produto com produto, produto com serviço) no mesmo pagamento. As notas continuam separadas no estoque e no rateio; só o pagamento é um só. Faça antes de o Financeiro aceitar o protocolo.</p>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h4 style="margin:0;" id="uniTituloForm">Nova união</h4>
+            <button class="btn btn-cinza btn-pequeno" id="btnUniNova" type="button" style="display:none;">+ Nova união</button>
+        </div>
+        <div class="campo" style="margin:8px 0;"><label>Buscar nota</label><input type="text" id="uniBusca" placeholder="Fornecedor, CNPJ, nº da NF ou valor..." autocomplete="off"></div>
+        <div id="uniListaNotas" style="max-height:34vh; overflow:auto;"></div>
+        <p class="subtitulo" id="uniDicaSelecao" style="margin:6px 0;"></p>
+        <div id="uniBlocoBoletos" style="display:none; background:#F6F8FB; border:1px solid #d5ddea; border-radius:8px; padding:12px 14px; margin-top:8px;">
+            <div class="campo" style="max-width:520px;"><label>Favorecido do boleto</label><select id="uniFavorecido"></select></div>
+            <p class="subtitulo" id="uniAvisoFornecedor" style="display:none; color:#8A5E12; margin:4px 0;"></p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 8px;">
+                <button class="btn btn-cinza btn-pequeno" id="btnUniUmSo" type="button">Um boleto só (total)</button>
+                <button class="btn btn-cinza btn-pequeno" id="btnUniPorVencimento" type="button" title="Soma as parcelas das notas que têm o mesmo vencimento">Somar parcelas por vencimento</button>
+                <button class="btn btn-cinza btn-pequeno" id="btnUniMais" type="button">+ Boleto</button>
+            </div>
+            <div id="uniBoletos"></div>
+            <p id="uniResumo" style="margin:8px 0;"></p>
+            <div class="campo"><label>Observação (opcional)</label><input type="text" id="uniObs" placeholder="ex.: boleto com juros combinados"></div>
+            <div style="text-align:right; margin-top:10px;"><button class="btn btn-verde" id="btnUniSalvar" type="button">🔗 Unir notas</button></div>
+        </div>
+        <span class="status-msg" id="statusBoletoUnido"></span>
+        <h4 style="margin:16px 0 6px;">Notas já unidas</h4>
+        <div id="uniListaGrupos" style="max-height:30vh; overflow:auto;"></div>
+    </div>
+</div>
+
 <div class="modal-overlay" id="modalNotaEntrada">
     <div class="modal-caixa larga">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
             <h4 style="margin:0;" id="tituloNotaEntrada">Nova entrada direta</h4>
             <div>
                 <button class="btn btn-azul btn-pequeno" id="btnBaixarItensNota" style="display:none;">📤 Baixar itens dessa nota</button>
+                <button class="btn btn-cinza btn-pequeno" id="btnUnirEstaNota" type="button" style="display:none;" title="O fornecedor juntou esta nota com outra no mesmo boleto">🔗 Unir em boleto</button>
                 <button class="btn btn-vermelho btn-pequeno" id="btnRemoverNotaEntrada" style="display:none;">🗑️ Remover nota</button>
                 <button class="btn btn-cinza btn-pequeno" id="btnFecharNotaEntrada">✕ Fechar</button>
             </div>
@@ -2031,6 +2066,12 @@
         <div id="avisoNotaAgregada" style="display:none; background:#FFF8E1; border:1px solid #F2A93B; border-radius:8px; padding:10px 14px; margin-bottom:12px; font-size:0.9em;">
             <span id="avisoNotaAgregadaTexto"></span>
             <button class="btn btn-cinza btn-pequeno" id="btnDesfazerAgregacaoEstaNota" type="button" style="margin-left:8px;">↩️ Desfazer agregação</button>
+        </div>
+
+        <!-- esta nota faz parte de um boleto unido -->
+        <div id="avisoBoletoUnido" style="display:none; background:#EFF6FF; border:1px solid #7FA9E8; border-radius:8px; padding:10px 14px; margin-bottom:12px; font-size:0.9em;">
+            <span id="avisoBoletoUnidoTexto"></span>
+            <button class="btn btn-cinza btn-pequeno" id="btnVerBoletoUnido" type="button" style="margin-left:8px;">Ver / alterar</button>
         </div>
 
         <!-- cabeçalho -->
@@ -2103,7 +2144,8 @@
                 <h4 style="margin:0;" id="tituloRateioNota">📊 Rateio da nota</h4>
                 <p class="subtitulo" style="margin:6px 0 8px 0;">Gerado automaticamente (percentual pelo valor; empresa = padrão do Financeiro). A <strong>compra</strong> rateia 100% do que foi lançado na entrada;
                     a <strong>baixa direta</strong> mostra para onde o material foi destinado (transferência, não é nova despesa). Se houver baixa, a nota fica <strong>bloqueada</strong>
-                    para exclusão e para mudar quantidade/valor dos itens — use <strong>↩️ Desfazer baixa direta</strong> (abaixo) para liberar.</p>
+                    para exclusão e para mudar quantidade/valor dos itens — use <strong>↩️ Desfazer baixa direta</strong> (abaixo) para liberar.
+                    Sem baixa direta, o rateio da compra pode ser dividido à mão em <strong>✏️ Ajustar rateio da compra</strong>.</p>
                 <div id="listaRateioNota"></div>
             </div>
 
@@ -3234,7 +3276,8 @@ async function chamarGet(acao, filtros) {
             if (e2) throw e2;
             titulos = data || [];
         }
-        return { notas: notas || [], titulos };
+        const grupos = await uniCarregarGrupos((notas || []).map(n => n.boleto_grupo_id));
+        return { notas: notas || [], titulos, grupos: [...grupos.values()] };
     }
     throw new Error('ação GET desconhecida: ' + acao);
 }
@@ -3810,6 +3853,9 @@ async function chamarPost(acao, d) {
         return;
     }
     if (acao === 'removerNota') {
+        // nota de boleto unido: desfazer a união antes (a checagem vem antes de apagar qualquer filho)
+        const { data: notaUni } = await sb.from('estoque_notas').select('boleto_grupo_id').eq('id', d.estoqueNotaId).maybeSingle();
+        if (notaUni && notaUni.boleto_grupo_id) throw new Error(`Esta nota está no boleto unido G${notaUni.boleto_grupo_id}. Desfaça a união (Notas → 🔗 Unir em boleto) antes de remover.`);
         await bloquearSeNotaComRateio(d.estoqueNotaId, 'exclusão');
         // notas agregadas a esta (nota_definitiva_id) deixam de estar agregadas -- continuam existindo
         const { error: e0 } = await sb.from('estoque_notas').update({ nota_definitiva_id: null }).eq('nota_definitiva_id', d.estoqueNotaId);
@@ -4140,7 +4186,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque & Projetos',
-    ultimaRevisao: '02/12/2026',   // Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '03/12/2026',   // ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p>O Estoque controla o material físico da unidade (contêiner/esquadria): o que entra
@@ -4385,6 +4431,7 @@ const AJUDA_ESTOQUE = {
                 avisa; o lançamento continua). O rateio aparece no topo da nota e se atualiza sozinho ao incluir, editar ou excluir itens/baixas; excluir a nota
                 apaga o rateio da compra. <strong>A nota de entrada só fica bloqueada</strong> (excluir e mudar quantidade/valor dos itens) <strong>quando existe baixa
                 ligada a ela</strong>; para liberar, abra a nota e use <strong>↩️ Desfazer baixa direta</strong> (bloco Rateio da nota): ele lista as saídas ligadas à nota, pede confirmação, apaga todas, devolve a quantidade ao estoque, recalcula estoque e preço médio, remove o rateio da baixa e registra na auditoria. Item avulso destinado volta a ficar Pendente na guia de avulsos. Depois disso a nota pode ser editada ou removida normalmente.</li>
+                <li><strong>✏️ Ajustar rateio da compra</strong> (na nota de entrada, bloco 📊 Rateio da nota, só em nota <strong>sem baixa direta</strong>): para a compra que precisa ir ao Financeiro dividida em vários planos de contas antes de o material ser movimentado. Em cada linha informe setor, evento, plano de contas e o <strong>valor em reais ou o percentual</strong> (um calcula o outro); a soma precisa fechar com o valor da compra, ou 100% (o rateio é gravado em percentual com duas casas, então pode haver pequena diferença de arredondamento). Produtos e saldo não mudam. O rateio fica marcado como <strong>ajustado à mão</strong> e o sistema não o recalcula mais pelos itens; se o valor da nota mudar, os percentuais são mantidos e aparece um aviso. <strong>↩️ Voltar ao automático</strong> desfaz.</li>
                 <li><strong>🧭 Classificar notas</strong> (botão na guia Notas): lista os rateios de nota — compra e baixa direta — que estão <strong>sem Setor,
                 Plano de contas ou Evento</strong> (comum em notas lançadas antes de esses campos serem obrigatórios). Marque as notas, escolha o que falta e clique
                 em <strong>Aplicar aos marcados</strong>: só os campos <strong>em branco</strong> dos itens da nota são preenchidos (o que já está preenchido não muda)
@@ -4467,6 +4514,17 @@ const AJUDA_ESTOQUE = {
             notas certas e gerar de novo). Só vale enquanto a coluna <strong>No financeiro</strong> estiver "aguardando"; depois
             que o financeiro recebeu o protocolo (✅ com a data — pela sincronização com o Sicon ou pelo <strong>aceite no Financeiro do Servir</strong>), o protocolo não volta mais — nesse caso a correção tem que ser feita
             no próprio financeiro (no Servir: Financeiro → Protocolos do Estoque → Desfazer o aceite, se nenhum título foi pago). Protocolos mais antigos que o último também não podem ser desfeitos.</p>
+            <p><strong>🔗 Boleto unido (várias notas num pagamento)</strong>: quando o fornecedor junta duas ou mais notas (produto com produto, produto
+            com serviço) no mesmo boleto, use <strong>Notas → 🔗 Unir em boleto</strong> (ou o botão de mesmo nome dentro da nota). Marque as notas, escolha o
+            favorecido e informe o(s) boleto(s): um só com o total, ou vários (o sistema sugere somando as parcelas de mesmo vencimento). Se o boleto não
+            fechar com a soma das notas, a diferença vai para o título como <strong>acréscimo</strong> (a mais) ou <strong>desconto</strong> (a menos).</p>
+            <ul>
+                <li>As notas continuam separadas (estoque, itens e rateio); só o pagamento é um. As parcelas lançadas em cada nota deixam de gerar título.</li>
+                <li>Todas as notas do conjunto vão no <strong>mesmo protocolo</strong> (marcar uma marca as outras). Dá para unir notas que já estão no mesmo protocolo, enquanto o Financeiro não aceitou.</li>
+                <li><strong>Alterar</strong> ou <strong>Desfazer</strong> a união: na mesma janela, em "Notas já unidas", antes do aceite.</li>
+                <li>Nota unida não pode ser removida (desfaça a união antes). Mudou o valor de uma nota? Altere o conjunto: o Financeiro recusa o aceite se a soma não for mais a mesma.</li>
+                <li>Não entra nota sem valor nem nota com parcela marcada como paga. A ordem de pagamento de uma nota unida sai pelos boletos do conjunto.</li>
+            </ul>
         ` },
         { id: 'cadastrosgerais', titulo: 'Cadastros', corpo: `
             <p>Listas base usadas nos formulários de estoque e requisição:</p>
@@ -7789,7 +7847,7 @@ function temPermissaoEstoque(permissao) {
 // no console, pra nunca travar o operador por causa de um log
 /* =========================================================================
    RATEIO DA NOTA DE ENTRADA (unidade_operacao + unidade_rateios, as mesmas tabelas do Financeiro)
-   Cada nota de ENTRADA gera até DUAS operações, sempre refeitas "do zero" a partir dos movimentos:
+   Cada nota de ENTRADA gera até DUAS operações, refeitas "do zero" a partir dos movimentos (exceção: compra ajustada à mão, ver AJUSTAR O RATEIO):
    1) COMPRA (origem 'estoque', id_registro_na_origem = id da nota): 100% do que foi lançado na ENTRADA, uma linha por
       Setor + Evento + Plano de contas (do movimento; se faltar, o da nota). É o que vale para o Financeiro/DRE.
    2) DESTINAÇÃO / BAIXA DIRETA (origem 'estoque', id_registro_na_origem = 'baixa:<id da nota>'): as SAÍDAS ligadas à nota
@@ -7927,7 +7985,9 @@ async function sincronizarRateioNotaAgora(notaId) {
     for (const r of resultados) { if (r.error) throw r.error; (r.data || []).forEach(m => saidasPorId.set(m.id, m)); }
     const saidas = [...saidasPorId.values()];
 
+    const manual = await rateioManualValor(notaId);   // rateio da compra ajustado à mão: não é recalculado
     if (!(entradas || []).length && !saidas.length) {
+        if (manual != null) await marcarRateioManual(notaId, null);
         if (opCompra) await apagarRateioDaOperacao(opCompra, nota, 'a nota ficou sem itens', TIPO_RATEIO_COMPRA);
         if (opBaixa) await apagarRateioDaOperacao(opBaixa, nota, 'a nota ficou sem itens', TIPO_RATEIO_BAIXA);
         return;
@@ -7962,7 +8022,10 @@ async function sincronizarRateioNotaAgora(notaId) {
         evento: g.evento, equipamento_veiculo: null, percentual: g.percentual,
         observacao: `${referencia} · entrada em estoque (compra)`
     }));
-    await aplicarOperacaoRateio(TIPO_RATEIO_COMPRA, notaId, opCompra, linhasCompra, nota, 'compra');
+    if (!(manual != null && opCompra && listaCompra.length)) {
+        await aplicarOperacaoRateio(TIPO_RATEIO_COMPRA, notaId, opCompra, linhasCompra, nota, 'compra');
+        if (manual != null) await marcarRateioManual(notaId, null);   // não havia mais o que preservar
+    }
 
     // ---- 2) DESTINAÇÃO / BAIXA DIRETA: por Setor + Evento + Plano + Veículo (percentual pelo valor das saídas)
     const idsVeic = [...new Set(saidas.map(m => m.equipamento_veiculo_id).filter(v => v != null))];
@@ -8007,7 +8070,10 @@ async function atualizarInfoRateioNota(notaId) {
         // saídas ligadas à nota (baixa direta): o botão de desfazer depende delas, não do rateio (que pode não ter sido gerado)
         let qtdSaidas = 0;
         try { qtdSaidas = (await saidasDaNotaDeEntrada(notaId)).length; } catch (e) { console.warn('Saídas da nota:', e); }
-        if (!opCompra && !opBaixa && !qtdSaidas) return;
+        let valorCompra = 0, manual = null;
+        try { valorCompra = await valorCompraDaNota(notaId); } catch (e) { console.warn('Itens da nota:', e); }
+        try { manual = await rateioManualValor(notaId); } catch (e) { console.warn('Rateio manual:', e); }
+        if (!opCompra && !opBaixa && !qtdSaidas && !(valorCompra > 0)) return;
         if (!catalogosBaixa || !catalogosBaixa.setores) { try { catalogosBaixa = await chamarGet('listarCatalogosBaixa'); } catch (e) { /* mostra só os ids */ } }
         const setor = id => { const x = ((catalogosBaixa && catalogosBaixa.setores) || []).find(s => String(s.id) === String(id)); return x ? x.nome : (id ? '#' + id : '—'); };
         const plano = id => { const x = ((catalogosBaixa && catalogosBaixa.planoContas) || []).find(c => String(c.id) === String(id)); return x ? `${x.codigo || ''} ${x.descricao || ''}`.trim() : (id ? '#' + id : '—'); };
@@ -8024,8 +8090,21 @@ async function atualizarInfoRateioNota(notaId) {
                 '</tbody></table>' +
                 (incompleta ? '<div style="margin-top:6px; padding:6px 10px; background:#FDECEA; color:#7A1C14; border-radius:6px; font-size:.85rem;">⚠️ Falta Setor, Plano de contas ou Evento em alguma linha — o Financeiro e a DRE precisam dos três. Informe nos itens da nota (✏️ Editar) ou na classificação da nota e salve: o rateio se refaz sozinho.</div>' : '');
         };
-        document.getElementById('listaRateioNota').innerHTML = (await montar(opCompra, '🛒 Compra (entrada em estoque)')) + (await montar(opBaixa, '📤 Baixa direta (destinação)')) +
+        const podeAjustar = valorCompra > 0 && !opBaixa && !qtdSaidas;
+        const acoesCompra = (manual != null ? '<div style="margin-top:6px; padding:6px 10px; background:#E8F0FE; color:#174EA6; border-radius:6px; font-size:.85rem;">✏️ <strong>Rateio da compra ajustado à mão</strong>: o sistema não o recalcula pelos itens.</div>' : '') +
+            (manual != null && Math.abs(manual - valorCompra) >= 0.01 ? `<div style="margin-top:6px; padding:6px 10px; background:#FFF4D6; color:#7A5200; border-radius:6px; font-size:.85rem;">⚠️ O valor da compra mudou de ${formatarMoeda(manual)} para ${formatarMoeda(valorCompra)} depois do ajuste. Os percentuais foram mantidos: confira.</div>` : '') +
+            (podeAjustar || manual != null ? `<div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">${podeAjustar ? '<button type="button" class="btn btn-azul btn-pequeno" id="btnAjustarRateioCompra">✏️ Ajustar rateio da compra</button>' : ''}${manual != null ? '<button type="button" class="btn btn-pequeno" id="btnRateioAutomatico">↩️ Voltar ao automático</button>' : ''}</div>` : '');
+        document.getElementById('listaRateioNota').innerHTML = (await montar(opCompra, '🛒 Compra (entrada em estoque)')) + acoesCompra + (await montar(opBaixa, '📤 Baixa direta (destinação)')) +
             ((opBaixa || qtdSaidas) ? `<div style="margin-top:10px;">${qtdSaidas && !opBaixa ? '<p class="subtitulo" style="margin:0 0 6px 0;">Esta nota tem ' + qtdSaidas + ' saída(s) ligada(s) (baixa direta), sem rateio de baixa gerado.</p>' : ''}${qtdSaidas ? '<button type="button" class="btn btn-azul btn-pequeno" id="btnRevisarBaixaNota" title="Corrigir Setor, Plano de Contas, Evento, quem solicitou e Tag das saídas desta nota">🔎 Revisar baixa direta</button> ' : ''}<button type="button" class="btn btn-vermelho btn-pequeno" id="btnDesfazerBaixaDireta">↩️ Desfazer baixa direta${qtdSaidas ? ' (' + qtdSaidas + ' saída' + (qtdSaidas > 1 ? 's' : '') + ')' : ''}</button> <span class="subtitulo">apaga as saídas ligadas a esta nota e libera a nota para editar/remover</span></div>` : '');
+        const btnAjustar = document.getElementById('btnAjustarRateioCompra');
+        if (btnAjustar) btnAjustar.addEventListener('click', async () => {
+            btnAjustar.disabled = true;
+            try { await abrirAjusteRateioCompra(Number(notaId)); }
+            catch (err) { alert('Não consegui abrir o rateio: ' + (err.message || err)); }
+            finally { btnAjustar.disabled = false; }
+        });
+        const btnAuto = document.getElementById('btnRateioAutomatico');
+        if (btnAuto) btnAuto.addEventListener('click', () => voltarRateioAutomatico(Number(notaId)));
         const btnDesfazer = document.getElementById('btnDesfazerBaixaDireta');
         if (btnDesfazer) btnDesfazer.addEventListener('click', () => desfazerBaixaDiretaNota(notaId));
         const btnRevisar = document.getElementById('btnRevisarBaixaNota');
@@ -8105,6 +8184,261 @@ async function desfazerBaixaDiretaNota(notaId) {
         const b = document.getElementById('btnDesfazerBaixaDireta');
         if (b) b.disabled = false;
     }
+}
+
+/* =========================================================================
+   AJUSTAR O RATEIO DA COMPRA À MÃO (03/12/2026) — estoque-rateio-manual.sql
+   Para a compra que precisa ir ao Financeiro dividida em vários planos de contas antes de o estoque ser movimentado. Só mexe no rateio da COMPRA
+   (produtos e saldo não mudam). estoque_notas.rateio_compra_manual_valor preenchido = o recálculo automático não toca nas linhas.
+   ========================================================================= */
+async function rateioManualValor(notaId) {
+    const { data, error } = await sb.from('estoque_notas').select('rateio_compra_manual_valor').eq('id', notaId).maybeSingle();
+    if (error) { if (/rateio_compra_manual_valor/.test(error.message || '')) return null; throw error; }   // coluna ainda não criada; outro erro NÃO pode virar "automático"
+    return data && data.rateio_compra_manual_valor != null ? Number(data.rateio_compra_manual_valor) : null;
+}
+async function marcarRateioManual(notaId, valor) {
+    const { data, error } = await sb.from('estoque_notas').update({ rateio_compra_manual_valor: valor }).eq('id', notaId).eq('unidade_negocio_id', meuPerfil.unidadeId).select('id');
+    if (error) throw new Error(/rateio_compra_manual_valor/.test(error.message || '') ? 'falta rodar o arquivo estoque-rateio-manual.sql no Supabase.' : error.message);
+    if (!data || !data.length) throw new Error('sem permissão para alterar esta nota.');
+}
+async function valorCompraDaNota(notaId) {
+    const { data, error } = await sb.from('estoque_movimentacoes').select('qtd, valor_unit').eq('estoque_nota_id', notaId).eq('tipo', 'entrada');
+    if (error) throw error;
+    return Math.round((data || []).reduce((a, m) => a + Number(m.qtd) * Number(m.valor_unit), 0) * 100) / 100;
+}
+const ratAj = { notaId: null, total: 0, linhas: [], nota: null, opId: null, empresaId: null };
+const ratAjCent = (v) => Math.round(v * 100) / 100;
+function ratAjNumero(texto) {
+    let s = String(texto || '').replace(/[R$%\s]/g, '');
+    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    const n = Number(s);
+    return s && isFinite(n) ? ratAjCent(n) : 0;
+}
+const ratAjFmtValor = (v) => v ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+// cada linha tem valor E percentual; um calcula o outro. modo = qual foi informado por último ('valor' ou 'pct')
+const ratAjPct = (valor) => ratAj.total > 0 ? ratAjCent(valor / ratAj.total * 100) : 0;
+const ratAjDoPct = (pct) => ratAjCent(ratAj.total * pct / 100);
+// fecha quando os valores somam a compra, ou quando os percentuais somam 100% e a sobra em reais cabe no arredondamento (0,01% da compra) de uma linha digitada em %
+function ratAjSituacao() {
+    const valor = ratAjCent(ratAj.linhas.reduce((a, l) => a + l.valor, 0)), pct = ratAjCent(ratAj.linhas.reduce((a, l) => a + l.pct, 0));
+    const falta = ratAjCent(ratAj.total - valor);
+    const fecha = Math.abs(falta) < 0.005 || (Math.abs(pct - 100) < 0.005 && ratAj.linhas.some(l => l.modo === 'pct') && Math.abs(falta) <= Math.max(0.01 * ratAj.linhas.length, ratAj.total * 0.0001));
+    return { valor, pct, falta, faltaPct: ratAjCent(100 - pct), fecha };
+}
+const ratAjTxtPct = (v) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+const RAT_AJ_CAMPOS = {
+    setor_id: { rotulo: 'Setor', vazio: 'Nenhum setor encontrado.', lista: () => catalogosBaixa.setores || [], chave: (x) => x.id, texto: (x) => (x.codigo ? x.codigo + ' — ' : '') + x.nome },
+    evento: { rotulo: 'Evento', vazio: 'Nenhum evento encontrado.', lista: () => eventos || [], chave: (x) => String(x.codigo), texto: (x) => x.codigo + ' — ' + x.descricao },
+    plano_de_contas_id: { rotulo: 'Plano de contas', vazio: 'Nenhum plano de contas encontrado.', lista: () => catalogosBaixa.planoContas || [], chave: (x) => x.id, texto: (x) => x.codigo + ' — ' + x.descricao }
+};
+function ratAjTexto(campo, valor) {
+    if (valor == null || valor === '') return '';
+    const c = RAT_AJ_CAMPOS[campo], x = c.lista().find(i => String(c.chave(i)) === String(valor));
+    return x ? c.texto(x) : String(valor);
+}
+function ratAjFecharLista() { const dd = document.getElementById('ddRatAj'); if (dd) dd.style.display = 'none'; }
+// busca de cada célula: 10 resultados, abre sozinha só com o campo vazio, escolhe no mousedown
+function ratAjRenderBusca(input, linha, campo) {
+    const c = RAT_AJ_CAMPOS[campo];
+    let dd = document.getElementById('ddRatAj');
+    if (!dd) {
+        dd = document.createElement('div'); dd.id = 'ddRatAj';
+        dd.style.cssText = 'position:fixed; z-index:1400; background:#fff; border:1px solid #ccc; border-radius:6px; max-height:260px; overflow-y:auto; box-shadow:0 4px 14px rgba(0,0,0,.2); font-size:.85rem;';
+        document.body.appendChild(dd);
+    }
+    const termo = input.value.trim(), achados = c.lista().filter(i => casaBusca(c.texto(i), termo)).slice(0, 10);
+    dd.innerHTML = '';
+    if (!achados.length) { const v = document.createElement('div'); v.className = 'item-resultado'; v.textContent = c.vazio; dd.appendChild(v); }
+    achados.forEach(i => {
+        const op = document.createElement('div'); op.className = 'item-resultado'; op.style.cursor = 'pointer'; op.textContent = c.texto(i);
+        op.addEventListener('mousedown', (e) => { e.preventDefault(); linha[campo] = c.chave(i); input.value = c.texto(i); ratAjFecharLista(); });
+        dd.appendChild(op);
+    });
+    const r = input.getBoundingClientRect();
+    dd._dono = input;
+    dd.style.left = r.left + 'px'; dd.style.top = (r.bottom + 2) + 'px'; dd.style.width = Math.max(r.width, 280) + 'px'; dd.style.display = 'block';
+}
+function ratAjResumo() {
+    const s = ratAjSituacao(), el = document.getElementById('ratAjResumo');
+    el.style.color = s.fecha ? '#1b5e20' : '#B3261E';
+    el.textContent = `Valor da compra: ${formatarMoeda(ratAj.total)} · distribuído: ${formatarMoeda(s.fecha ? ratAj.total : s.valor)} (${ratAjTxtPct(s.fecha ? 100 : s.pct)})` +
+        (s.fecha ? ' ✔' : s.falta > 0 ? ` · falta ${formatarMoeda(s.falta)} (${ratAjTxtPct(Math.max(0, s.faltaPct))})` : ` · passou ${formatarMoeda(-s.falta)} (${ratAjTxtPct(Math.max(0, -s.faltaPct))})`);
+}
+function ratAjRenderLinhas() {
+    const corpo = document.getElementById('ratAjCorpo');
+    corpo.innerHTML = '';
+    ratAjFecharLista();
+    ratAj.linhas.forEach((linha, idx) => {
+        const tr = document.createElement('tr');
+        Object.keys(RAT_AJ_CAMPOS).forEach(campo => {
+            const td = document.createElement('td'), input = document.createElement('input');
+            input.type = 'text'; input.autocomplete = 'off'; input.placeholder = 'Buscar…'; input.dataset.campo = campo;
+            input.setAttribute('aria-label', RAT_AJ_CAMPOS[campo].rotulo);
+            input.style.cssText = 'width:100%; min-width:130px;'; input.value = ratAjTexto(campo, linha[campo]); input.title = input.value;
+            const abrirSeVazio = () => { if (!input.value.trim()) ratAjRenderBusca(input, linha, campo); };
+            input.addEventListener('focus', () => { input.select(); abrirSeVazio(); });
+            input.addEventListener('click', abrirSeVazio);
+            input.addEventListener('input', () => { linha[campo] = null; ratAjRenderBusca(input, linha, campo); });
+            input.addEventListener('blur', () => setTimeout(() => { input.value = ratAjTexto(campo, linha[campo]); input.title = input.value; const dd = document.getElementById('ddRatAj'); if (dd && dd._dono === input && document.activeElement !== input) ratAjFecharLista(); }, 200));
+            td.appendChild(input); tr.appendChild(td);
+        });
+        const celNumero = (classe, rotulo, largura) => {
+            const td = document.createElement('td'), input = document.createElement('input');
+            input.type = 'text'; input.inputMode = 'decimal'; input.className = classe; input.autocomplete = 'off'; input.setAttribute('aria-label', rotulo);
+            input.style.cssText = `width:${largura}px; text-align:right;`;
+            input.addEventListener('focus', () => input.select());
+            td.appendChild(input); tr.appendChild(td);
+            return input;
+        };
+        const valor = celNumero('rataj-valor', 'Valor (R$)', 110), pct = celNumero('rataj-pct', 'Percentual (%)', 80);
+        valor.value = ratAjFmtValor(linha.valor); pct.value = ratAjFmtValor(linha.pct);
+        valor.addEventListener('input', () => { linha.modo = 'valor'; linha.valor = ratAjNumero(valor.value); linha.pct = ratAjPct(linha.valor); pct.value = ratAjFmtValor(linha.pct); ratAjResumo(); });
+        pct.addEventListener('input', () => { linha.modo = 'pct'; linha.pct = ratAjNumero(pct.value); linha.valor = ratAjDoPct(linha.pct); valor.value = ratAjFmtValor(linha.valor); ratAjResumo(); });
+        valor.addEventListener('blur', () => { valor.value = ratAjFmtValor(linha.valor); });
+        pct.addEventListener('blur', () => { pct.value = ratAjFmtValor(linha.pct); });
+        const tdX = document.createElement('td'), x = document.createElement('button');
+        x.type = 'button'; x.className = 'btn btn-vermelho btn-pequeno'; x.textContent = '🗑'; x.title = 'Remover linha'; x.disabled = ratAj.linhas.length === 1;
+        x.addEventListener('click', () => { ratAj.linhas.splice(idx, 1); ratAjRenderLinhas(); });
+        tdX.appendChild(x); tr.appendChild(tdX);
+        corpo.appendChild(tr);
+    });
+    ratAjResumo();
+}
+async function abrirAjusteRateioCompra(notaId) {
+    if (!catalogosBaixa || !(catalogosBaixa.setores || []).length) catalogosBaixa = await chamarGet('listarCatalogosBaixa');
+    if (!(eventos || []).length) await carregarEventos();
+    const { data: nota, error: eN } = await sb.from('estoque_notas').select('*').eq('id', notaId).maybeSingle();
+    if (eN || !nota) throw new Error(eN ? eN.message : 'nota não encontrada.');
+    if (!('rateio_compra_manual_valor' in nota)) throw new Error('falta rodar o arquivo estoque-rateio-manual.sql no Supabase.');
+    const total = await valorCompraDaNota(notaId);
+    if (!(total > 0)) throw new Error('a nota não tem itens com valor.');
+    let op = await operacaoRateioDaNota(notaId, TIPO_RATEIO_COMPRA);
+    if (!op) { await sincronizarRateioNotaAgora(notaId); op = await operacaoRateioDaNota(notaId, TIPO_RATEIO_COMPRA); }
+    let atuais = [];
+    if (op) {
+        const { data, error } = await sb.from('unidade_rateios').select('*').eq('operacao_id', op.id).order('id');
+        if (error) throw error;
+        atuais = data || [];
+    }
+    let empresaId = (atuais.find(l => l.empresa_id) || {}).empresa_id || null;
+    if (!empresaId) {
+        const { data: par, error } = await sb.from('financeiro_parametros').select('empresa_padrao_id').eq('unidade_negocio_id', meuPerfil.unidadeId).maybeSingle();
+        if (error) throw error;
+        empresaId = par && par.empresa_padrao_id;
+    }
+    if (!empresaId) throw new Error('defina a Empresa padrão em Financeiro → Parâmetros (a linha de rateio exige empresa).');
+    const linhas = atuais.map(l => ({ setor_id: l.setor_id, evento: l.evento, plano_de_contas_id: l.plano_de_contas_id, empresa_id: l.empresa_id || empresaId, valor: ratAjCent(total * Number(l.percentual) / 100), pct: Number(l.percentual), modo: 'pct' }));
+    if (!linhas.length) linhas.push({ setor_id: nota.setor_id || null, evento: soCodigoEvento(nota.evento || '') || null, plano_de_contas_id: nota.plano_contas_id || null, empresa_id: empresaId, valor: total, pct: 100, modo: 'pct' });
+    const resto = ratAjCent(total - linhas.reduce((a, l) => a + l.valor, 0));   // centavos da volta de % para R$ ficam na maior linha
+    if (resto) { const maior = linhas.reduce((a, l) => (l.valor > a.valor ? l : a), linhas[0]); maior.valor = ratAjCent(maior.valor + resto); }
+    Object.assign(ratAj, { notaId, total, linhas, nota, opId: op ? op.id : null, empresaId });
+
+    let ov = document.getElementById('modalAjusteRateio');
+    if (!ov) {
+        ov = document.createElement('div'); ov.className = 'modal-overlay'; ov.id = 'modalAjusteRateio'; ov.style.zIndex = '1150';
+        ov.innerHTML = `<div class="modal-caixa" style="max-width:980px; width:96vw; max-height:92vh; overflow-y:auto;">
+            <h3 style="margin-top:0;">✏️ Ajustar rateio da compra</h3>
+            <p class="subtitulo" id="ratAjNota" style="margin:0 0 4px;"></p>
+            <p class="subtitulo" style="margin:0 0 10px;">Divida a compra em quantas linhas precisar, informando o <strong>valor</strong> ou o <strong>percentual</strong> de cada uma (um calcula o outro). Produtos e saldo do estoque não mudam.</p>
+            <div style="overflow-x:auto;"><table style="width:100%; font-size:.85rem;"><thead><tr><th>Setor</th><th>Evento</th><th>Plano de contas</th><th>Valor (R$)</th><th>Percentual (%)</th><th></th></tr></thead><tbody id="ratAjCorpo"></tbody></table></div>
+            <button type="button" class="btn btn-azul btn-pequeno" id="btnRatAjLinha" style="margin-top:8px;">+ Linha</button>
+            <p id="ratAjResumo" style="font-weight:600; margin:10px 0 4px;"></p>
+            <p id="ratAjMsg" style="color:#B3261E; margin:0 0 8px;"></p>
+            <div style="display:flex; gap:8px; justify-content:flex-end;"><button type="button" class="btn" id="btnRatAjFechar">Fechar</button><button type="button" class="btn btn-azul" id="btnRatAjSalvar">Salvar rateio</button></div>
+        </div>`;
+        document.body.appendChild(ov);
+        document.getElementById('btnRatAjFechar').addEventListener('click', () => { ratAjFecharLista(); ov.classList.remove('aberto'); });
+        document.getElementById('btnRatAjLinha').addEventListener('click', () => {
+            const s = ratAjSituacao(), ult = ratAj.linhas[ratAj.linhas.length - 1], sobra = !s.fecha && s.falta > 0;
+            ratAj.linhas.push({ setor_id: ult.setor_id, evento: ult.evento, plano_de_contas_id: null, empresa_id: ratAj.empresaId, valor: sobra ? s.falta : 0, pct: sobra ? Math.max(0, s.faltaPct) : 0, modo: 'pct' });
+            ratAjRenderLinhas();
+        });
+        document.getElementById('btnRatAjSalvar').addEventListener('click', salvarAjusteRateioCompra);
+        ov.querySelector('.modal-caixa').addEventListener('scroll', ratAjFecharLista);
+    }
+    document.getElementById('ratAjNota').textContent = `Nota de entrada #${nota.id}${nota.numero_nf ? ' · NF ' + nota.numero_nf : ''}${nota.nome_fornecedor ? ' · ' + nota.nome_fornecedor : ''}`;
+    document.getElementById('ratAjMsg').textContent = '';
+    ratAjRenderLinhas();
+    ov.classList.add('aberto');
+}
+async function salvarAjusteRateioCompra() {
+    const msg = document.getElementById('ratAjMsg'), btn = document.getElementById('btnRatAjSalvar'), { notaId, total, linhas, nota } = ratAj;
+    msg.textContent = '';
+    for (let i = 0; i < linhas.length; i++) {
+        const l = linhas[i], falta = Object.keys(RAT_AJ_CAMPOS).filter(c => l[c] == null || l[c] === '').map(c => RAT_AJ_CAMPOS[c].rotulo);
+        if (falta.length) { msg.textContent = `Linha ${i + 1}: informe ${falta.join(', ')}.`; return; }
+        if (!(l.valor > 0) || !(l.pct >= 0.01)) { msg.textContent = `Linha ${i + 1}: informe o valor ou o percentual (pelo menos 0,01% da compra).`; return; }
+    }
+    const s = ratAjSituacao();
+    if (!s.fecha) { msg.textContent = `As linhas somam ${formatarMoeda(s.valor)} (${ratAjTxtPct(s.pct)}) e precisam fechar o valor da compra, ${formatarMoeda(total)} (100%).`; return; }
+    const avisos = [];
+    if (nota.nr_protocolo) avisos.push(`Esta nota está no protocolo ${nota.nr_protocolo}: se o Financeiro já o aceitou, o novo rateio passa a valer para os títulos dela, no lugar do que estiver lá.`);
+    if (nota.boleto_grupo_id) avisos.push(`Ela faz parte do boleto unido G${nota.boleto_grupo_id}: se o boleto já foi para o Financeiro, o rateio do conjunto NÃO muda sozinho.`);
+    if (avisos.length && !confirm(avisos.join('\n\n') + '\n\nSalvar mesmo assim?')) return;
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    try {
+        const unidade = meuPerfil.unidadeId;
+        if ((await saidasDaNotaDeEntrada(notaId)).length) throw new Error('a nota passou a ter baixa direta; o ajuste não é permitido.');
+        if (Math.abs(await valorCompraDaNota(notaId) - total) >= 0.005) throw new Error('o valor da nota mudou enquanto a janela estava aberta. Feche e abra de novo.');
+        const grupos = linhas.map(l => ({ ...l, percentual: l.pct }));
+        const maiorDe = (lista) => lista.reduce((a, g) => (g.valor > a.valor ? g : a), lista[0]);
+        const sobraValor = ratAjCent(total - grupos.reduce((a, g) => a + g.valor, 0));   // centavos do arredondamento: na maior linha informada em %
+        if (sobraValor) { const g = maiorDe(grupos.filter(x => x.modo === 'pct').length ? grupos.filter(x => x.modo === 'pct') : grupos); g.valor = ratAjCent(g.valor + sobraValor); }
+        const sobraPct = ratAjCent(100 - grupos.reduce((a, g) => a + g.percentual, 0));   // o percentual gravado fecha 100%
+        if (sobraPct) { const g = maiorDe(grupos); g.percentual = ratAjCent(g.percentual + sobraPct); }
+        const observacao = `Ref. ${nota.numero_nf ? 'NF ' + nota.numero_nf : 'nota'} (nota de entrada #${nota.id}${nota.nome_fornecedor ? ' · ' + nota.nome_fornecedor : ''}) · compra (rateio ajustado à mão)`;
+        let opId = ratAj.opId, antigas = [];
+        if (opId) {
+            const { data, error } = await sb.from('unidade_rateios').select('id').eq('operacao_id', opId);
+            if (error) throw error;
+            antigas = (data || []).map(x => x.id);
+        }
+        const anterior = await rateioManualValor(notaId);
+        await marcarRateioManual(notaId, total);
+        try {
+            if (!opId) {
+                const { data: maior } = await sb.from('unidade_operacao').select('codigo').eq('unidade_negocio_id', unidade).order('codigo', { ascending: false }).limit(1);
+                const { data: nova, error } = await sb.from('unidade_operacao').insert({ unidade_negocio_id: unidade, codigo: ((maior && maior.length && maior[0].codigo) || 0) + 1, origem: ORIGEM_RATEIO_ESTOQUE, id_registro_na_origem: chaveRateioNota(notaId, TIPO_RATEIO_COMPRA) }).select().single();
+                if (error) throw error;
+                opId = ratAj.opId = nova.id;
+            }
+            // grava as linhas novas ANTES de apagar as antigas: se algo falhar, a nota não fica sem rateio
+            const { data: novas, error: eIns } = await sb.from('unidade_rateios').insert(grupos.map(g => ({
+                unidade_negocio_id: unidade, operacao_id: opId, setor_id: g.setor_id, plano_de_contas_id: g.plano_de_contas_id, evento: g.evento,
+                empresa_id: g.empresa_id, pessoa_id: null, equipamento_veiculo: null, percentual: g.percentual, observacao
+            }))).select('id');
+            if (eIns) throw eIns;
+            if (antigas.length) {
+                const { data: apagadas, error: eDel } = await sb.from('unidade_rateios').delete().in('id', antigas).select('id');
+                if (eDel || (apagadas || []).length !== antigas.length) {
+                    await sb.from('unidade_rateios').delete().in('id', (novas || []).map(x => x.id));
+                    throw new Error(eDel ? eDel.message : 'sem permissão para substituir o rateio atual.');
+                }
+            }
+        } catch (e) {
+            await marcarRateioManual(notaId, anterior);
+            throw e;
+        }
+        await registrarSentinela('rateio_compra_ajustado', `Ajustou à mão o rateio da compra da nota de entrada #${nota.id}${nota.numero_nf ? ' (NF ' + nota.numero_nf + ')' : ''}: ${grupos.length} linha(s) — ${grupos.map(g => ratAjTexto('plano_de_contas_id', g.plano_de_contas_id) + ' ' + formatarMoeda(g.valor)).join('; ')}`);
+        ratAjFecharLista();
+        document.getElementById('modalAjusteRateio').classList.remove('aberto');
+        await atualizarInfoRateioNota(notaId);
+    } catch (e) {
+        console.error(e);
+        msg.textContent = 'Não consegui salvar: ' + (e.message || e);
+    } finally { btn.disabled = false; btn.textContent = 'Salvar rateio'; }
+}
+async function voltarRateioAutomatico(notaId) {
+    if (!confirm('Voltar ao rateio automático? As linhas ajustadas à mão serão substituídas pelo rateio calculado a partir dos itens da nota.')) return;
+    try {
+        const anterior = await rateioManualValor(notaId);
+        await marcarRateioManual(notaId, null);
+        try { await sincronizarRateioNotaAgora(notaId); }
+        catch (e) { await marcarRateioManual(notaId, anterior); throw e; }
+        await registrarSentinela('rateio_compra_automatico', `Voltou ao rateio automático da compra na nota de entrada #${notaId}`);
+    } catch (e) { alert('Não consegui voltar ao automático: ' + (e.message || e)); }
+    await atualizarInfoRateioNota(notaId);
 }
 
 /* =========================================================================
@@ -13076,6 +13410,7 @@ async function carregarNotasPendentesProtocolo(tipo) {
 let protocoloDadosPendentes = { notas: [], somaPorNota: {} };
 // nota cujo valor (NF) não fecha com a soma dos títulos, ou sem valor informado: o financeiro questiona no pagamento
 function divergenciaProtocoloNota(n, somaPorNota) {
+    if (n.boleto_grupo_id) return '';   // boleto unido: as parcelas da nota não geram título
     const valorNota = Math.round(Number(n.valor_total || 0) * 100) / 100, tit = Math.round(Number(somaPorNota[n.id] || 0) * 100) / 100;
     if (valorNota <= 0) return tit > 0 ? 'sem valor da NF informado' : '';
     if (tit > 0 && Math.abs(tit - valorNota) >= 0.005) return `títulos ${formatarMoeda(tit)} ≠ nota ${formatarMoeda(valorNota)} (dif. ${formatarMoeda(Math.abs(tit - valorNota))})`;
@@ -13100,9 +13435,9 @@ function renderizarTabelaProtocolo(notas, somaPorNota) {
             <td class="center"><input type="checkbox" class="protocolo-check" data-nota-id="${n.id}" ${protocoloNotasSelecionadas.has(n.id) ? 'checked' : ''}></td>
             <td>${formatarDataBR(n.data_entrada)}</td>
             <td><span class="pill ${n.tipo === 'entrada' ? 'pill-entrada' : 'pill-saida'}">${n.tipo === 'entrada' ? 'Entrada' : 'Saída'}</span></td>
-            <td>${escapeHtml(n.numero_nf) || '-'}</td>
+            <td>${escapeHtml(n.numero_nf) || '-'}${n.boleto_grupo_id ? `<br><span class="tag-status" title="Boleto unido: as notas do conjunto vão juntas no protocolo">🔗 G${n.boleto_grupo_id}</span>` : ''}</td>
             <td>${escapeHtml(n.nome_fornecedor) || '-'}</td>
-            <td class="num">${somaPorNota[n.id] ? formatarMoeda(somaPorNota[n.id]) : '-'}</td>
+            <td class="num">${n.boleto_grupo_id ? '<span class="subtitulo">boleto unido</span>' : (somaPorNota[n.id] ? formatarMoeda(somaPorNota[n.id]) : '-')}</td>
             <td class="num">${formatarMoeda(n.valor_total)}${diverge ? ' <span style="color:#b00020;" title="' + escapeHtml(diverge) + '">⚠</span>' : ''}</td>
             <td class="center">${n.nr_protocolo > 0 ? `<span class="tag-status">nº ${n.nr_protocolo}</span>` : '-'}</td>
         </tr>
@@ -13114,6 +13449,13 @@ function renderizarTabelaProtocolo(notas, somaPorNota) {
             const id = Number(chk.dataset.notaId);
             if (chk.checked) protocoloNotasSelecionadas.add(id);
             else protocoloNotasSelecionadas.delete(id);
+            // boleto unido: marca/desmarca o conjunto inteiro
+            const nota = (notas || []).find(n => n.id === id);
+            if (nota && nota.boleto_grupo_id) (notas || []).filter(n => n.boleto_grupo_id === nota.boleto_grupo_id && n.id !== id).forEach(o => {
+                const c = corpo.querySelector(`.protocolo-check[data-nota-id="${o.id}"]`);
+                if (c) c.checked = chk.checked;
+                if (chk.checked) protocoloNotasSelecionadas.add(o.id); else protocoloNotasSelecionadas.delete(o.id);
+            });
             atualizarContagemSelecionadasProtocolo();
         });
     });
@@ -13142,6 +13484,17 @@ document.getElementById('protocoloFiltroTipo').addEventListener('change', carreg
 document.getElementById('btnGerarProtocolo').addEventListener('click', async () => {
     const ids = [...protocoloNotasSelecionadas];
     if (ids.length === 0) return;
+    // boleto unido: nenhuma nota do conjunto pode ficar de fora do protocolo
+    const conjuntos = [...new Set((protocoloDadosPendentes.notas || []).filter(n => ids.includes(n.id) && n.boleto_grupo_id).map(n => n.boleto_grupo_id))];
+    if (conjuntos.length) {
+        const { data: doConjunto, error } = await sb.from('estoque_notas').select('id, numero_nf, nr_protocolo, boleto_grupo_id').in('boleto_grupo_id', conjuntos);
+        if (error) { alert('Não consegui conferir os boletos unidos: ' + error.message); return; }
+        const faltando = (doConjunto || []).filter(n => !ids.includes(n.id) && !(n.nr_protocolo > 0));
+        if (faltando.length) {
+            if (!confirm(`Boleto unido: faltou marcar ${faltando.map(n => (n.numero_nf ? 'NF ' + n.numero_nf : '#' + n.id) + ' (G' + n.boleto_grupo_id + ')').join(', ')}.\n\nIncluir no mesmo protocolo?`)) return;
+            faltando.forEach(n => ids.push(n.id));
+        }
+    }
     const divergentes = (protocoloDadosPendentes.notas || []).filter(n => ids.includes(n.id))
         .map(n => ({ n, motivo: divergenciaProtocoloNota(n, protocoloDadosPendentes.somaPorNota) })).filter(x => x.motivo);
     if (divergentes.length && !confirm(`⚠️ ${divergentes.length} das ${ids.length} nota(s) selecionada(s) com valor que não fecha (o financeiro vai questionar):\n\n`
@@ -13236,7 +13589,9 @@ async function desfazerUltimoProtocolo(nrProtocolo, qtdNotas) {
 
 // PDF RESUMIDO do protocolo (26/11/2026): UMA tabela compacta com todas as notas e todos os vencimentos (nota + títulos em linhas coladas, letra pequena,
 // margens de 10 mm) — o completo gastava um bloco inteiro por nota. Coluna Empresa só aparece quando o protocolo tem notas de mais de uma empresa.
-async function construirPdfProtocoloResumido(nrProtocolo, notas, titulos) {
+async function construirPdfProtocoloResumido(nrProtocolo, notas, titulos, grupos) {
+    grupos = grupos || [];
+    if (grupos.length) await carregarFormasPagamento();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
     const M = 10, LARGURA = 190;
@@ -13254,6 +13609,11 @@ async function construirPdfProtocoloResumido(nrProtocolo, notas, titulos) {
         const cabecaNota = () => [{ content: n.numero_nf || '-', rowSpan: span }, { content: n.nome_fornecedor || '-', rowSpan: span },
             ...(mostrarEmpresa ? [{ content: empresaDe(n), rowSpan: span }] : []), { content: formatarDataBR(n.data_entrada), rowSpan: span }];
         const totalNota = () => ({ content: num2(n.valor_total), rowSpan: span, styles: { halign: 'right', fontStyle: 'bold' } });
+        if (n.boleto_grupo_id) {   // unida: uma linha só, apontando para o quadro dos boletos unidos
+            const um = [{ content: n.numero_nf || '-' }, { content: n.nome_fornecedor || '-' }, ...(mostrarEmpresa ? [{ content: empresaDe(n) }] : []), { content: formatarDataBR(n.data_entrada) }];
+            body.push([...um, { content: `pago pelo boleto unido G${n.boleto_grupo_id}`, colSpan: 3, styles: { fontStyle: 'bold', textColor: [30, 70, 140] } }, { content: num2(n.valor_total), styles: { halign: 'right', fontStyle: 'bold' } }]);
+            return;
+        }
         if (!ts.length) { body.push([...cabecaNota(), { content: 'sem títulos', colSpan: 3, styles: { fontStyle: 'italic', textColor: [120, 120, 120] } }, totalNota()]); return; }
         ts.forEach((t, i) => {
             somaTitulos += Number(t.valor) || 0; qtdTitulos++;
@@ -13266,7 +13626,7 @@ async function construirPdfProtocoloResumido(nrProtocolo, notas, titulos) {
     const valorTotal = notas.reduce((a, n) => a + Number(n.valor_total || 0), 0);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(`PROTOCOLO Nº ${nrProtocolo} — RESUMO`, M, M + 3);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90);
-    doc.text(`${meuPerfil.unidadeNome || ''}${empresas.size === 1 ? '  ·  ' + [...empresas][0] : ''}  ·  gerado em ${formatarDataBR(notas[0].updated_at || hojeISO())}  ·  ${notas.length} nota(s), ${qtdTitulos} título(s)`, M, M + 7.5);
+    doc.text(`${meuPerfil.unidadeNome || ''}${empresas.size === 1 ? '  ·  ' + [...empresas][0] : ''}  ·  gerado em ${formatarDataBR(notas[0].updated_at || hojeISO())}  ·  ${notas.length} nota(s), ${qtdTitulos + grupos.reduce((a, g) => a + g.parcelas.length, 0)} título(s)`, M, M + 7.5);
     doc.setTextColor(0);
     const cabecalho = ['NF', 'Fornecedor', ...(mostrarEmpresa ? ['Empresa'] : []), 'Entrada', 'Vencimento', 'Forma', 'Valor título', 'Total NF'];
     const largFixas = mostrarEmpresa ? [25, 0, 27, 16, 17, 15, 19, 19] : [25, 0, 17, 18, 18, 20, 20];
@@ -13281,6 +13641,8 @@ async function construirPdfProtocoloResumido(nrProtocolo, notas, titulos) {
         columnStyles: colunas, rowPageBreak: 'avoid'
     });
     let y = doc.lastAutoTable.finalY + 5;
+    grupos.forEach(g => g.parcelas.forEach(pc => { somaTitulos += Number(pc.valor) || 0; qtdTitulos++; }));
+    y = uniPdfQuadro(doc, grupos, y, M, LARGURA);
     if (y > 280) { doc.addPage(); y = M + 4; }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
     doc.text(`Total do protocolo: ${formatarMoeda(valorTotal)}`, M + LARGURA, y, { align: 'right' });
@@ -13295,12 +13657,13 @@ async function construirPdfProtocoloResumido(nrProtocolo, notas, titulos) {
 }
 
 async function construirPdfProtocolo(nrProtocolo, formato) {
-    const { notas, titulos } = await chamarGet('buscarDadosProtocolo', { nrProtocolo });
+    const { notas, titulos, grupos = [] } = await chamarGet('buscarDadosProtocolo', { nrProtocolo });
     if (!notas || notas.length === 0) {
         alert('Não foi possível localizar os dados desse protocolo.');
         return null;
     }
-    if (formato === 'resumido') return construirPdfProtocoloResumido(nrProtocolo, notas, titulos);
+    if (formato === 'resumido') return construirPdfProtocoloResumido(nrProtocolo, notas, titulos, grupos);
+    if (grupos.length) await carregarFormasPagamento();
     const titulosPorNota = {};
     titulos.forEach(t => {
         (titulosPorNota[t.estoque_nota_id] = titulosPorNota[t.estoque_nota_id] || []).push(t);
@@ -13336,7 +13699,12 @@ async function construirPdfProtocolo(nrProtocolo, formato) {
         doc.text(`Data: ${formatarDataBR(nota.data_entrada)}`, margem + 3, y + 4);
         y += 7;
 
-        if (titulosDaNota.length === 0) {
+        if (nota.boleto_grupo_id) {
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(30, 70, 140);
+            doc.text(`Pago pelo boleto unido G${nota.boleto_grupo_id} (quadro no final).`, margem + 3, y + 3);
+            doc.setFont('helvetica', 'normal'); doc.setTextColor(0, 0, 0);
+            y += 9;
+        } else if (titulosDaNota.length === 0) {
             doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor(120, 120, 120);
             doc.text('Não há títulos gerados para essa nota.', margem + 3, y + 3);
             doc.setTextColor(0, 0, 0);
@@ -13364,6 +13732,7 @@ async function construirPdfProtocolo(nrProtocolo, formato) {
         }
     });
 
+    if (grupos.length) y = uniPdfQuadro(doc, grupos, y + 4, margem, larguraUtil);
     if (y > 265) { doc.addPage(); y = margem; }
     y += 4;
     doc.setDrawColor(23, 30, 26);
@@ -13405,6 +13774,340 @@ async function acaoPdfProtocolo(nrProtocolo, tipoAcao) {
         }
     }
 }
+
+/* =========================================================================
+   BOLETO UNIDO (02/12/2026): o fornecedor junta 2+ notas (produto + produto, produto + serviço) num boleto só, ou em boletos
+   próprios do conjunto. Cada nota continua com a sua entrada, itens, parcelas e rateio; as parcelas dela deixam de gerar título
+   e o Financeiro gera um título por boleto do conjunto (financeiro-protocolo-estoque.sql: estoque_boleto_grupos / _parcelas e
+   fn_estoque_unir_boleto / fn_estoque_desfazer_boleto_unido). Diferença para a soma das notas = acréscimo ou desconto.
+   ========================================================================= */
+let uni = { notas: [], parcelas: {}, grupos: new Map(), fechados: new Set(), sel: new Set(), boletos: [], editados: false, substituir: null };
+let notaBoletoAtual = null;   // conjunto da nota aberta no modal (ou null)
+const uniArred = (v) => Math.round((Number(v) || 0) * 100) / 100;
+function uniLerValor(t) {
+    const s = String(t == null ? '' : t).trim().replace(/\s|R\$/g, '');
+    if (!s) return 0;
+    const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
+    return Number.isFinite(n) ? uniArred(n) : NaN;
+}
+const uniTextoValor = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const uniRotuloNota = (n) => n.numero_nf ? 'NF ' + n.numero_nf : '#' + n.id;
+const uniRotuloNotas = (notas) => (notas || []).map(uniRotuloNota).join(' + ');
+const uniFaltaSql = (e) => /boleto_grupo|estoque_boleto|fn_estoque_unir_boleto|fn_estoque_desfazer_boleto|schema cache/i.test((e && e.message) || '');
+const UNI_MSG_SQL = 'Rode o arquivo financeiro-protocolo-estoque.sql no Supabase para liberar a união de boletos.';
+function uniFatias(lista, n) { const r = []; for (let i = 0; i < lista.length; i += n) r.push(lista.slice(i, i + n)); return r; }
+
+// conjuntos (com boletos e notas) pelos ids; sem o SQL novo devolve vazio
+async function uniCarregarGrupos(ids) {
+    const unicos = [...new Set((ids || []).filter(v => v != null))];
+    const mapa = new Map();
+    for (const fatia of uniFatias(unicos, 100)) {
+        const [rg, rp, rn] = await Promise.all([
+            sb.from('estoque_boleto_grupos').select('*').in('id', fatia),
+            sb.from('estoque_boleto_parcelas').select('*').in('grupo_id', fatia).order('data_vencimento').order('id'),
+            sb.from('estoque_notas').select('id, numero_nf, nome_fornecedor, valor_total, nr_protocolo, data_entrada, boleto_grupo_id').in('boleto_grupo_id', fatia).order('data_entrada').order('id')
+        ]);
+        const erro = rg.error || rp.error || rn.error;
+        if (erro) { console.warn('Boletos unidos indisponíveis:', erro.message); return mapa; }
+        (rg.data || []).forEach(g => mapa.set(g.id, { ...g, parcelas: [], notas: [] }));
+        (rp.data || []).forEach(p => { const g = mapa.get(p.grupo_id); if (g) g.parcelas.push(p); });
+        (rn.data || []).forEach(n => { const g = mapa.get(n.boleto_grupo_id); if (g) g.notas.push(n); });
+    }
+    return mapa;
+}
+const uniNomeForma = (id) => { const f = formasPagamento.find(x => String(x.id) === String(id)); return f ? f.nome : ''; };
+
+/* ---------- janela ---------- */
+async function uniAbrir(opcoes) {
+    opcoes = opcoes || {};
+    const st = document.getElementById('statusBoletoUnido');
+    uni = { notas: [], parcelas: {}, grupos: new Map(), fechados: new Set(), sel: new Set(), boletos: [], editados: false, substituir: null };
+    document.getElementById('uniBusca').value = '';
+    document.getElementById('uniObs').value = '';
+    st.className = 'status-msg'; st.textContent = 'Carregando...';
+    document.getElementById('uniListaNotas').innerHTML = '';
+    document.getElementById('uniListaGrupos').innerHTML = '';
+    document.getElementById('uniBlocoBoletos').style.display = 'none';
+    document.getElementById('modalBoletoUnido').classList.add('aberto');
+    try {
+        await carregarFormasPagamento();
+        await uniCarregarDados(opcoes.notaId);
+        st.textContent = '';
+        if (opcoes.grupoId && uni.grupos.has(opcoes.grupoId)) uniEditar(opcoes.grupoId);
+        else {
+            if (opcoes.notaId) {
+                if (uni.notas.some(n => n.id === opcoes.notaId && !n.boleto_grupo_id)) uni.sel.add(opcoes.notaId);
+                else { st.className = 'status-msg erro'; st.textContent = 'Esta nota não pode ser unida (já foi para o Financeiro ou já está em outro boleto).'; }
+            }
+            uniAtualizar();
+        }
+    } catch (e) {
+        st.className = 'status-msg erro'; st.textContent = uniFaltaSql(e) ? UNI_MSG_SQL : 'Não consegui carregar: ' + e.message;
+    }
+}
+async function uniCarregarDados(notaIdExtra) {
+    const unidade = meuPerfil.unidadeId;
+    const { data: protocolos, error: eP } = await sb.from('estoque_protocolos').select('nr_protocolo, aceito_em, sincronizado_em').eq('unidade_negocio_id', unidade);
+    if (eP) throw eP;
+    uni.fechados = new Set((protocolos || []).filter(p => p.aceito_em || p.sincronizado_em).map(p => p.nr_protocolo));
+    const abertos = (protocolos || []).filter(p => !p.aceito_em && !p.sincronizado_em).map(p => p.nr_protocolo);
+    const colunas = 'id, numero_nf, nome_fornecedor, cnpj_fornecedor, data_entrada, valor_total, nr_protocolo, boleto_grupo_id';
+    const filtro = 'nr_protocolo.eq.0,nr_protocolo.is.null' + (abertos.length ? `,nr_protocolo.in.(${abertos.join(',')})` : '');
+    const { data: notas, error: eN } = await sb.from('estoque_notas').select(colunas).eq('unidade_negocio_id', unidade).eq('tipo', 'entrada').or(filtro)
+        .order('data_entrada', { ascending: false }).order('id', { ascending: false }).limit(1000);
+    if (eN) throw eN;
+    uni.notas = notas || [];
+    if (notaIdExtra && !uni.notas.some(n => n.id === notaIdExtra)) {
+        const { data } = await sb.from('estoque_notas').select(colunas).eq('id', notaIdExtra).maybeSingle();
+        if (data && !uni.fechados.has(data.nr_protocolo)) uni.notas.push(data);
+    }
+    uni.parcelas = {};
+    for (const fatia of uniFatias(uni.notas.map(n => n.id), 150)) {
+        const { data, error } = await sb.from('estoque_titulos_notas').select('estoque_nota_id, data_vencimento, valor, status, forma_pagamento_id').in('estoque_nota_id', fatia);
+        if (error) {   // base sem a coluna da forma (SQL antigo): segue sem ela
+            const r = await sb.from('estoque_titulos_notas').select('estoque_nota_id, data_vencimento, valor, status').in('estoque_nota_id', fatia);
+            if (r.error) throw r.error;
+            (r.data || []).forEach(p => (uni.parcelas[p.estoque_nota_id] = uni.parcelas[p.estoque_nota_id] || []).push(p));
+        } else (data || []).forEach(p => (uni.parcelas[p.estoque_nota_id] = uni.parcelas[p.estoque_nota_id] || []).push(p));
+    }
+    const { data: grupos, error: eG } = await sb.from('estoque_boleto_grupos').select('id').eq('unidade_negocio_id', unidade).order('id', { ascending: false }).limit(60);
+    if (eG) throw eG;
+    uni.grupos = await uniCarregarGrupos((grupos || []).map(g => g.id));
+}
+const uniParcelasDaNota = (id) => (uni.parcelas[id] || []).filter(p => p.status !== 'cancelado' && Number(p.valor) > 0);
+function uniValorNota(n) {
+    const total = uniArred(n.valor_total);
+    return total > 0 ? total : uniArred(uniParcelasDaNota(n.id).reduce((a, p) => a + Number(p.valor), 0));
+}
+const uniSelecionadas = () => uni.notas.filter(n => uni.sel.has(n.id)).sort((a, b) => String(a.data_entrada).localeCompare(String(b.data_entrada)) || a.id - b.id);
+const uniTotalNotas = () => uniArred(uniSelecionadas().reduce((a, n) => a + uniValorNota(n), 0));
+const uniTotalBoletos = () => uniArred(uni.boletos.reduce((a, b) => a + (uniLerValor(b.valor) || 0), 0));
+const uniMesmoFornecedor = (a, b) => (soDigitosCnpj(a.cnpj_fornecedor) && soDigitosCnpj(a.cnpj_fornecedor) === soDigitosCnpj(b.cnpj_fornecedor)) || normNome(a.nome_fornecedor || '') === normNome(b.nome_fornecedor || '');
+
+function uniRenderNotas() {
+    const termo = document.getElementById('uniBusca').value.trim();
+    const sel = uniSelecionadas();
+    const livres = uni.notas.filter(n => !n.boleto_grupo_id || n.boleto_grupo_id === uni.substituir);
+    const casa = (n) => !termo || casaBusca(`${n.numero_nf || ''} ${n.nome_fornecedor || ''} ${n.cnpj_fornecedor || ''} ${uniTextoValor(uniValorNota(n))}`, termo);
+    let outras = livres.filter(n => !uni.sel.has(n.id) && casa(n));
+    if (sel.length) outras = [...outras.filter(n => uniMesmoFornecedor(n, sel[0])), ...outras.filter(n => !uniMesmoFornecedor(n, sel[0]))];
+    const limite = 30, lista = [...sel, ...outras.slice(0, limite)];
+    const linha = (n) => {
+        const ps = uniParcelasDaNota(n.id);
+        return `<tr${uni.sel.has(n.id) ? ' style="background:#eef6ff;"' : ''}>
+            <td class="center"><input type="checkbox" data-uni-nota="${n.id}" ${uni.sel.has(n.id) ? 'checked' : ''} style="width:auto;"></td>
+            <td>${formatarDataBR(n.data_entrada)}</td><td>${escapeHtml(uniRotuloNota(n))}</td><td>${escapeHtml(n.nome_fornecedor || '-')}</td>
+            <td class="num">${formatarMoeda(uniValorNota(n))}</td>
+            <td>${ps.length ? ps.map(p => `${formatarDataBR(p.data_vencimento)} · ${uniTextoValor(p.valor)}`).join('<br>') : '<span class="subtitulo">sem parcelas</span>'}</td>
+            <td class="center">${n.nr_protocolo > 0 ? `nº ${n.nr_protocolo}` : '-'}</td></tr>`;
+    };
+    document.getElementById('uniListaNotas').innerHTML = lista.length
+        ? `<table class="tabela"><thead><tr><th></th><th>Entrada</th><th>NF</th><th>Fornecedor</th><th class="num">Valor</th><th>Parcelas da nota</th><th class="center">Protocolo</th></tr></thead><tbody>${lista.map(linha).join('')}</tbody></table>`
+          + (outras.length > limite ? `<p class="subtitulo">Mostrando ${limite} de ${outras.length} — busque pelo fornecedor, número ou valor.</p>` : '')
+        : '<p class="subtitulo">Nenhuma nota de entrada disponível para unir.</p>';
+    document.querySelectorAll('[data-uni-nota]').forEach(c => c.addEventListener('change', () => {
+        const id = Number(c.dataset.uniNota);
+        if (c.checked) uni.sel.add(id); else uni.sel.delete(id);
+        uniAtualizar();
+    }));
+}
+// boletos sugeridos: parcelas das notas somadas por vencimento (quando todas têm e fecham com o valor); senão um boleto com o total
+function uniSugerirBoletos(umSo) {
+    const sel = uniSelecionadas(), total = uniTotalNotas();
+    const todas = sel.flatMap(n => uniParcelasDaNota(n.id));
+    const fecham = sel.every(n => uniParcelasDaNota(n.id).length) && Math.abs(todas.reduce((a, p) => a + Number(p.valor), 0) - total) < 0.005;
+    const formas = [...new Set(todas.map(p => p.forma_pagamento_id).filter(v => v != null))];
+    const forma = formas.length === 1 ? String(formas[0]) : '';
+    if (!umSo && fecham) {
+        const porData = new Map();
+        todas.forEach(p => porData.set(p.data_vencimento || '', uniArred((porData.get(p.data_vencimento || '') || 0) + Number(p.valor))));
+        return [...porData.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([vencimento, valor]) => ({ numero: '', vencimento, valor: uniTextoValor(valor), formaId: forma }));
+    }
+    const datas = todas.map(p => p.data_vencimento).filter(Boolean).sort();
+    return [{ numero: '', vencimento: datas.length ? datas[datas.length - 1] : '', valor: uniTextoValor(total), formaId: forma }];
+}
+function uniRenderBoletos() {
+    const sel = uniSelecionadas();
+    const bloco = document.getElementById('uniBlocoBoletos');
+    bloco.style.display = sel.length >= 2 ? '' : 'none';
+    document.getElementById('uniDicaSelecao').textContent = sel.length >= 2 ? '' : sel.length === 1 ? 'Marque pelo menos mais uma nota.' : 'Marque as notas que o fornecedor juntou no mesmo boleto.';
+    if (sel.length < 2) return;
+    const fav = document.getElementById('uniFavorecido'), antes = Number(fav.value);
+    fav.innerHTML = sel.map(n => `<option value="${n.id}">${escapeHtml(n.nome_fornecedor || '(sem nome)')} — ${escapeHtml(uniRotuloNota(n))}</option>`).join('');
+    if (uni.sel.has(antes)) fav.value = String(antes);
+    const aviso = document.getElementById('uniAvisoFornecedor');
+    const diferentes = sel.some(n => !uniMesmoFornecedor(n, sel[0]));
+    const cnpjs = new Set(sel.map(n => soDigitosCnpj(n.cnpj_fornecedor)).filter(Boolean));
+    aviso.style.display = diferentes || cnpjs.size > 1 ? '' : 'none';
+    aviso.textContent = '⚠️ As notas têm fornecedor ou CNPJ diferente. Pode unir (empresas do mesmo grupo), mas confira o favorecido do boleto.';
+    const opcoes = (v) => '<option value="">— sem forma —</option>' + formasPagamento.map(f => `<option value="${f.id}" ${String(f.id) === String(v) ? 'selected' : ''}>${escapeHtml(f.nome)}</option>`).join('');
+    document.getElementById('uniBoletos').innerHTML = uni.boletos.map((b, i) => `
+        <div class="grade col4" data-uni-boleto="${i}" style="margin-bottom:6px; align-items:end; grid-template-columns:1.2fr 1fr 1fr 1.4fr auto;">
+            <div class="campo"><label>Nº do boleto (opcional)</label><input type="text" data-c="numero" value="${escapeHtml(b.numero)}"></div>
+            <div class="campo"><label>Vencimento</label><input type="date" data-c="vencimento" value="${escapeHtml(b.vencimento)}"></div>
+            <div class="campo"><label>Valor (R$)</label><input type="text" inputmode="decimal" data-c="valor" value="${escapeHtml(b.valor)}"></div>
+            <div class="campo"><label>Forma de pagamento</label><select data-c="formaId">${opcoes(b.formaId)}</select></div>
+            <button type="button" class="btn btn-vermelho btn-pequeno" data-uni-tirar="${i}" title="Remover este boleto" ${uni.boletos.length === 1 ? 'disabled' : ''}>🗑️</button>
+        </div>`).join('');
+    document.querySelectorAll('[data-uni-boleto]').forEach(div => {
+        const b = uni.boletos[Number(div.dataset.uniBoleto)];
+        div.querySelectorAll('[data-c]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { b[el.dataset.c] = el.value; uni.editados = true; uniRenderResumo(); }));
+    });
+    document.querySelectorAll('[data-uni-tirar]').forEach(btn => btn.addEventListener('click', () => { uni.boletos.splice(Number(btn.dataset.uniTirar), 1); uni.editados = true; uniRenderBoletos(); }));
+    uniRenderResumo();
+}
+function uniRenderResumo() {
+    const notas = uniTotalNotas(), boletos = uniTotalBoletos(), dif = uniArred(boletos - notas);
+    document.getElementById('uniResumo').innerHTML = `Soma das notas: <strong>${formatarMoeda(notas)}</strong> · Soma dos boletos: <strong>${formatarMoeda(boletos)}</strong> · ` +
+        (Math.abs(dif) < 0.005 ? '<span style="color:#2e7d32;">fecha ✓</span>'
+            : `<span style="color:#b00020;">${dif > 0 ? 'paga ' + formatarMoeda(dif) + ' a mais (entra como acréscimo)' : 'paga ' + formatarMoeda(-dif) + ' a menos (entra como desconto)'}</span>`);
+}
+function uniRenderGrupos() {
+    const grupos = [...uni.grupos.values()].sort((a, b) => b.id - a.id);
+    document.getElementById('uniListaGrupos').innerHTML = grupos.length ? `<table class="tabela"><thead><tr><th>Conjunto</th><th>Notas</th><th>Boletos</th><th>Situação</th><th></th></tr></thead><tbody>` +
+        grupos.map(g => {
+            const fechado = g.notas.some(n => uni.fechados.has(n.nr_protocolo));
+            const prot = g.notas.find(n => n.nr_protocolo > 0);
+            return `<tr><td><strong>G${g.id}</strong><br><span class="subtitulo">${escapeHtml(g.fornecedor_nome || '')}</span></td>
+                <td>${g.notas.map(n => `${escapeHtml(uniRotuloNota(n))} · ${formatarMoeda(n.valor_total)}`).join('<br>')}</td>
+                <td>${g.parcelas.map(p => `${formatarDataBR(p.data_vencimento)} · ${formatarMoeda(p.valor)}`).join('<br>')}</td>
+                <td>${fechado ? '✅ no Financeiro' : prot ? 'protocolo nº ' + prot.nr_protocolo : 'aguardando protocolo'}</td>
+                <td class="center" style="white-space:nowrap;">${fechado ? '' : `<button type="button" class="btn btn-cinza btn-pequeno" data-uni-editar="${g.id}">✏️ Alterar</button> <button type="button" class="btn btn-vermelho btn-pequeno" data-uni-desfazer="${g.id}">↩️ Desfazer</button>`}</td></tr>`;
+        }).join('') + '</tbody></table>' : '<p class="subtitulo">Nenhum boleto unido ainda.</p>';
+    document.querySelectorAll('[data-uni-editar]').forEach(b => b.addEventListener('click', () => uniEditar(Number(b.dataset.uniEditar))));
+    document.querySelectorAll('[data-uni-desfazer]').forEach(b => b.addEventListener('click', () => uniDesfazer(Number(b.dataset.uniDesfazer))));
+}
+function uniAtualizar() {
+    if (!uni.editados) uni.boletos = uni.sel.size >= 2 ? uniSugerirBoletos(false) : [];
+    else if (uni.sel.size >= 2 && !uni.boletos.length) uni.boletos = uniSugerirBoletos(false);
+    document.getElementById('uniTituloForm').textContent = uni.substituir ? `Alterando o conjunto G${uni.substituir}` : 'Nova união';
+    document.getElementById('btnUniNova').style.display = uni.substituir ? '' : 'none';
+    document.getElementById('btnUniSalvar').textContent = uni.substituir ? '💾 Salvar alteração' : '🔗 Unir notas';
+    uniRenderNotas(); uniRenderBoletos(); uniRenderGrupos();
+}
+function uniEditar(grupoId) {
+    const g = uni.grupos.get(grupoId); if (!g) return;
+    uni.substituir = grupoId;
+    uni.sel = new Set(g.notas.map(n => n.id));
+    uni.boletos = g.parcelas.map(p => ({ numero: p.numero_titulo || '', vencimento: p.data_vencimento || '', valor: uniTextoValor(p.valor), formaId: p.forma_pagamento_id != null ? String(p.forma_pagamento_id) : '' }));
+    uni.editados = true;
+    document.getElementById('uniObs').value = g.observacao || '';
+    document.getElementById('statusBoletoUnido').textContent = '';
+    uniAtualizar();
+    const fav = document.getElementById('uniFavorecido');
+    if (uni.sel.has(g.nota_beneficiaria_id)) fav.value = String(g.nota_beneficiaria_id);
+}
+async function uniDepoisDeGravar() {
+    uni.sel = new Set(); uni.boletos = []; uni.editados = false; uni.substituir = null;
+    document.getElementById('uniObs').value = '';
+    await uniCarregarDados();
+    uniAtualizar();
+    if (document.getElementById('modalNotaEntrada').classList.contains('aberto') && notaEmEdicaoId) await uniMostrarAvisoNota(notaEmEdicaoId);
+    if (document.getElementById('aba-notasentrada').classList.contains('ativa')) carregarListaNotasEntrada();
+}
+async function uniSalvar() {
+    const st = document.getElementById('statusBoletoUnido');
+    const erro = (m) => { st.className = 'status-msg erro'; st.textContent = m; };
+    const sel = uniSelecionadas();
+    if (sel.length < 2) return erro('Marque pelo menos 2 notas.');
+    const semValor = sel.filter(n => uniValorNota(n) <= 0);
+    if (semValor.length) return erro('Informe o valor total da NF antes de unir: ' + uniRotuloNotas(semValor) + '.');
+    for (let i = 0; i < uni.boletos.length; i++) {
+        const b = uni.boletos[i], v = uniLerValor(b.valor);
+        if (!b.vencimento) return erro(`Informe o vencimento do boleto ${i + 1}.`);
+        if (!(v > 0)) return erro(`Informe um valor válido no boleto ${i + 1}.`);
+    }
+    const notas = uniTotalNotas(), boletos = uniTotalBoletos(), dif = uniArred(boletos - notas);
+    const texto = `${uniRotuloNotas(sel)}\nSoma das notas: ${formatarMoeda(notas)}\n${uni.boletos.length} boleto(s): ${formatarMoeda(boletos)}` +
+        (Math.abs(dif) >= 0.005 ? `\n\n⚠️ DIFERENÇA de ${formatarMoeda(Math.abs(dif))} ${dif > 0 ? 'a mais: vai como ACRÉSCIMO' : 'a menos: vai como DESCONTO'} no título.` : '') +
+        '\n\nAs parcelas de cada nota deixam de gerar título: vale o boleto do conjunto. Confirmar?';
+    if (!confirm(texto)) return;
+    const btn = document.getElementById('btnUniSalvar'); btn.disabled = true; st.className = 'status-msg'; st.textContent = 'Gravando...';
+    try {
+        const anterior = uni.substituir;
+        const { data, error } = await sb.rpc('fn_estoque_unir_boleto', {
+            p_unidade: meuPerfil.unidadeId, p_nota_ids: sel.map(n => n.id), p_nota_beneficiaria: Number(document.getElementById('uniFavorecido').value) || sel[0].id,
+            p_boletos: uni.boletos.map(b => ({ numero: b.numero.trim() || null, vencimento: b.vencimento, valor: uniLerValor(b.valor), forma_pagamento_id: b.formaId ? Number(b.formaId) : null })),
+            p_observacao: document.getElementById('uniObs').value.trim() || null, p_grupo_substituir: anterior
+        });
+        if (error) throw error;
+        await registrarSentinela('boleto_unido', `${anterior ? 'Alterou o conjunto G' + anterior + ' -> ' : 'Uniu notas em boleto: '}G${data && data.grupo} (${uniRotuloNotas(sel)}; notas ${formatarMoeda(notas)}, boletos ${formatarMoeda(boletos)})`);
+        await uniDepoisDeGravar();
+        st.className = 'status-msg sucesso';
+        st.textContent = `Conjunto G${data && data.grupo} gravado.` + (data && data.protocolo > 0 ? ` As notas já estão no protocolo nº ${data.protocolo}.` : ' Agora gere o protocolo: as notas do conjunto são marcadas juntas.');
+    } catch (e) {
+        erro(uniFaltaSql(e) ? UNI_MSG_SQL : 'Não consegui unir: ' + e.message);
+    } finally { btn.disabled = false; }
+}
+async function uniDesfazer(grupoId) {
+    const g = uni.grupos.get(grupoId);
+    if (!confirm(`Desfazer o conjunto G${grupoId}${g ? ' (' + uniRotuloNotas(g.notas) + ')' : ''}?\n\nCada nota volta a gerar o próprio título, pelas parcelas dela.`)) return;
+    const st = document.getElementById('statusBoletoUnido');
+    try {
+        const { error } = await sb.rpc('fn_estoque_desfazer_boleto_unido', { p_unidade: meuPerfil.unidadeId, p_grupo: grupoId });
+        if (error) throw error;
+        await registrarSentinela('boleto_unido_desfeito', `Desfez o boleto unido G${grupoId}${g ? ' (' + uniRotuloNotas(g.notas) + ')' : ''}`);
+        await uniDepoisDeGravar();
+        st.className = 'status-msg sucesso'; st.textContent = `Conjunto G${grupoId} desfeito.`;
+    } catch (e) { st.className = 'status-msg erro'; st.textContent = 'Não consegui desfazer: ' + e.message; }
+}
+// aviso no topo da nota aberta + botão de unir
+async function uniMostrarAvisoNota(notaId) {
+    const aviso = document.getElementById('avisoBoletoUnido'), botao = document.getElementById('btnUnirEstaNota');
+    notaBoletoAtual = null; aviso.style.display = 'none'; botao.style.display = 'none';
+    if (!notaId || notaTipoEmEdicao === 'saida') return;
+    const { data, error } = await sb.from('estoque_notas').select('id, boleto_grupo_id, nr_protocolo').eq('id', notaId).maybeSingle();
+    if (error || !data) return;   // sem o SQL novo: nada muda na tela
+    if (!data.boleto_grupo_id) { botao.style.display = ''; return; }
+    const mapa = await uniCarregarGrupos([data.boleto_grupo_id]);
+    const g = mapa.get(data.boleto_grupo_id); if (!g) return;
+    notaBoletoAtual = g;
+    const soma = uniArred(g.notas.reduce((a, n) => a + Number(n.valor_total || 0), 0));
+    const mudou = g.notas.every(n => Number(n.valor_total) > 0) && Math.abs(soma - Number(g.valor_notas)) >= 0.005;
+    document.getElementById('avisoBoletoUnidoTexto').innerHTML = `🔗 <strong>Boleto unido G${g.id}</strong> — ${escapeHtml(uniRotuloNotas(g.notas))}. Os vencimentos abaixo não geram título; vale(m): ` +
+        g.parcelas.map(p => `${formatarDataBR(p.data_vencimento)} · ${formatarMoeda(p.valor)}`).join(' | ') +
+        (mudou ? ` <span style="color:#b00020;"><br>⚠️ O valor das notas mudou (era ${formatarMoeda(g.valor_notas)}, agora ${formatarMoeda(soma)}): altere o conjunto antes de enviar ao Financeiro.</span>` : '');
+    aviso.style.display = '';
+}
+// quadro dos boletos unidos nos PDFs do protocolo; devolve o novo y
+function uniPdfQuadro(doc, grupos, y, margem, largura) {
+    if (!grupos.length) return y;
+    if (y > 262) { doc.addPage(); y = margem + 4; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(0);
+    doc.text('Boletos unidos (um boleto para várias notas)', margem, y);
+    const body = [];
+    grupos.forEach(g => {
+        const dif = uniArred(Number(g.valor_boletos) - Number(g.valor_notas));
+        g.parcelas.forEach((p, i) => {
+            const linha = i ? [] : [{ content: 'G' + g.id, rowSpan: g.parcelas.length }, { content: g.notas.map(n => `${uniRotuloNota(n)} (${uniTextoValor(n.valor_total)})`).join(' + ') + (Math.abs(dif) >= 0.005 ? `\n${dif > 0 ? 'Acréscimo' : 'Desconto'}: ${uniTextoValor(Math.abs(dif))}` : ''), rowSpan: g.parcelas.length }, { content: g.fornecedor_nome || '', rowSpan: g.parcelas.length }];
+            linha.push(p.numero_titulo || '', formatarDataBR(p.data_vencimento), uniNomeForma(p.forma_pagamento_id), { content: uniTextoValor(p.valor), styles: { halign: 'right' } });
+            body.push(linha);
+        });
+    });
+    doc.autoTable({
+        startY: y + 2, margin: { left: margem, right: margem }, tableWidth: largura,
+        head: [['Conj.', 'Notas', 'Favorecido', 'Nº boleto', 'Vencimento', 'Forma', 'Valor']], body, theme: 'grid',
+        styles: { fontSize: 7, cellPadding: 1.1, lineWidth: 0.1, lineColor: [200, 200, 200], valign: 'middle', overflow: 'linebreak' },
+        headStyles: { fillColor: [236, 239, 237], textColor: [30, 30, 30], fontStyle: 'bold' },
+        columnStyles: { 0: { cellWidth: 11 }, 3: { cellWidth: 20 }, 4: { cellWidth: 18 }, 5: { cellWidth: 20 }, 6: { cellWidth: 20, halign: 'right' } },
+        rowPageBreak: 'avoid'
+    });
+    return doc.lastAutoTable.finalY + 5;
+}
+document.getElementById('btnUnirBoleto').addEventListener('click', () => uniAbrir());
+document.getElementById('btnUnirEstaNota').addEventListener('click', () => uniAbrir({ notaId: notaEmEdicaoId }));
+document.getElementById('btnVerBoletoUnido').addEventListener('click', () => uniAbrir({ grupoId: notaBoletoAtual && notaBoletoAtual.id }));
+document.getElementById('btnFecharBoletoUnido').addEventListener('click', () => document.getElementById('modalBoletoUnido').classList.remove('aberto'));
+document.getElementById('uniBusca').addEventListener('input', uniRenderNotas);
+document.getElementById('btnUniSalvar').addEventListener('click', uniSalvar);
+document.getElementById('btnUniNova').addEventListener('click', () => { uni.sel = new Set(); uni.boletos = []; uni.editados = false; uni.substituir = null; document.getElementById('uniObs').value = ''; document.getElementById('statusBoletoUnido').textContent = ''; uniAtualizar(); });
+document.getElementById('btnUniUmSo').addEventListener('click', () => { uni.boletos = uniSugerirBoletos(true); uni.editados = true; uniRenderBoletos(); });
+document.getElementById('btnUniPorVencimento').addEventListener('click', () => { uni.boletos = uniSugerirBoletos(false); uni.editados = false; uniRenderBoletos(); });
+document.getElementById('btnUniMais').addEventListener('click', () => {
+    const falta = uniArred(uniTotalNotas() - uniTotalBoletos());
+    uni.boletos.push({ numero: '', vencimento: '', valor: falta > 0 ? uniTextoValor(falta) : '', formaId: uni.boletos.length ? uni.boletos[uni.boletos.length - 1].formaId : '' });
+    uni.editados = true; uniRenderBoletos();
+});
 
 async function carregarListaNotasEntrada() {
     const corpo = document.getElementById('corpoTabelaNotasEntrada');
@@ -13485,7 +14188,8 @@ async function carregarListaNotasEntrada() {
             const def = n.nota_definitiva_id ? notaPorId[n.nota_definitiva_id] : null;
             const marcaAgregacao =
                 (n.nota_definitiva_id ? `<br><span class="tag-status" title="Os produtos desta nota constam como agregados à nota definitiva">📦 agregada à ${def ? (def.numero_nf ? 'NF ' + escapeHtml(def.numero_nf) : '#' + def.id) : '#' + n.nota_definitiva_id}</span>` : '') +
-                (agregadasPorNota[n.id] ? `<br><span class="tag-status" title="Notas de pedido agregadas a esta nota">📦 ${agregadasPorNota[n.id]} pedido(s) agregado(s)</span>` : '');
+                (agregadasPorNota[n.id] ? `<br><span class="tag-status" title="Notas de pedido agregadas a esta nota">📦 ${agregadasPorNota[n.id]} pedido(s) agregado(s)</span>` : '') +
+                (n.boleto_grupo_id ? `<br><span class="tag-status" title="O pagamento desta nota está unido a outra(s) num boleto">🔗 boleto unido G${n.boleto_grupo_id}</span>` : '');
             // o valor da nota (NF) é o oficial; a soma dos itens só aparece quando a nota não tem valor informado
             const valorNota = Number(n.valor_total || 0), somaItensN = Math.round((valorPorNota[n.id] || 0) * 100) / 100;
             const somaTitN = Math.round((somaTitulosPorNota[n.id] || 0) * 100) / 100;
@@ -13493,7 +14197,7 @@ async function carregarListaNotasEntrada() {
             if (n.tipo !== 'saida') {
                 if (valorNota <= 0 && (somaItensN > 0 || somaTitN > 0)) marcaValor += `<br><span class="tag-status" style="background:#fff4d6; color:#8A5E12;" title="O valor total da nota (conforme a NF) não foi informado">⚠ sem valor da NF</span>`;
                 else if (valorNota > 0 && somaItensN > 0 && Math.abs(somaItensN - valorNota) >= 0.005) marcaValor += `<br><span class="tag-status" title="Soma dos itens ${formatarMoeda(somaItensN)} · valor da nota ${formatarMoeda(valorNota)}">itens ${somaItensN > valorNota ? '+' : '−'}${formatarMoeda(Math.abs(somaItensN - valorNota))}</span>`;
-                if (valorNota > 0 && somaTitN > 0 && Math.abs(somaTitN - valorNota) >= 0.005) marcaValor += `<br><span class="tag-status" style="background:#fdecea; color:#b00020;" title="Títulos somam ${formatarMoeda(somaTitN)} · valor da nota ${formatarMoeda(valorNota)}">⚠ títulos ${somaTitN > valorNota ? '+' : '−'}${formatarMoeda(Math.abs(somaTitN - valorNota))}</span>`;
+                if (!n.boleto_grupo_id && valorNota > 0 && somaTitN > 0 && Math.abs(somaTitN - valorNota) >= 0.005) marcaValor += `<br><span class="tag-status" style="background:#fdecea; color:#b00020;" title="Títulos somam ${formatarMoeda(somaTitN)} · valor da nota ${formatarMoeda(valorNota)}">⚠ títulos ${somaTitN > valorNota ? '+' : '−'}${formatarMoeda(Math.abs(somaTitN - valorNota))}</span>`;
             }
             tr.innerHTML = `
                 <td>${formatarDataBR(n.data_entrada)}</td>
@@ -13704,6 +14408,9 @@ async function abrirNovaNotaEntrada() {
     notaItemParciais = { ids: [], qtdCoberta: 0 };
     atualizarResumoParciaisItemNota();
     document.getElementById('avisoNotaAgregada').style.display = 'none';
+    notaBoletoAtual = null;
+    document.getElementById('avisoBoletoUnido').style.display = 'none';
+    document.getElementById('btnUnirEstaNota').style.display = 'none';
     document.getElementById('btnNotaItemParciais').style.display = '';
     document.getElementById('origemNotaEntrada').textContent = 'Preencha o cabeçalho e clique em "Salvar cabeçalho" pra liberar o lançamento de itens e títulos.';
     document.getElementById('blocoItensTitulosNota').style.display = 'none';
@@ -13796,6 +14503,7 @@ async function abrirNotaEntradaExistente(notaId) {
         atualizarResumoParciaisItemNota();
         document.getElementById('btnNotaItemParciais').style.display = nota.tipo === 'saida' ? 'none' : '';
         await mostrarAvisoNotaAgregada(nota);
+        await uniMostrarAvisoNota(nota.id);
         await prepararCamposClassificacaoItemNota();
 
         document.getElementById('blocoItensTitulosNota').style.display = 'block';
@@ -15548,7 +16256,7 @@ function opAtualizarAviso() {
 }
 async function opAbrir() {
     if (!notaEmEdicaoId) return;
-    if (!titulosNotaAtual.length) { alert('Esta nota ainda não tem títulos. Informe os vencimentos (títulos) antes de imprimir a ordem de pagamento.'); return; }
+    if (!titulosNotaAtual.length && !notaBoletoAtual) { alert('Esta nota ainda não tem títulos. Informe os vencimentos (títulos) antes de imprimir a ordem de pagamento.'); return; }
     const st = document.getElementById('statusOP');
     st.className = 'status-msg'; st.textContent = 'Carregando dados...';
     document.getElementById('modalOrdemPagamento').classList.add('aberto');
@@ -15559,7 +16267,21 @@ async function opAbrir() {
             sb.from('servir_unidades_negocio').select('nome,endereco,telefone,logo_url').eq('id', meuPerfil.unidadeId).single()
         ]);
         if (rNota.error) throw rNota.error;
-        const nota = rNota.data, empresas = (rEmp.data || []).filter(e => e.ativo !== false), unidade = rUni.data || {};
+        let nota = rNota.data;
+        let titulosOP = titulosNotaAtual.slice();
+        // boleto unido: a ordem de pagamento é a do conjunto (favorecido da nota beneficiária, boletos no lugar das parcelas)
+        const grupoOP = notaBoletoAtual;
+        if (grupoOP) {
+            if (grupoOP.nota_beneficiaria_id !== nota.id) {
+                const { data: benef } = await sb.from('estoque_notas').select('*').eq('id', grupoOP.nota_beneficiaria_id).maybeSingle();
+                if (benef) nota = benef;
+            }
+            const rotulo = grupoOP.notas.map(uniRotuloNota).join(' + ');
+            nota = { ...nota, numero_nf: grupoOP.notas.map(n => n.numero_nf || '#' + n.id).join(' + '), observacoes: `Boleto unido G${grupoOP.id}: ${rotulo}` };
+            await carregarFormasPagamento();
+            titulosOP = grupoOP.parcelas.map(p => ({ id: p.id, numero_titulo: p.numero_titulo || `G${grupoOP.id}`, valor: p.valor, data_vencimento: p.data_vencimento, forma_pagamento: uniNomeForma(p.forma_pagamento_id), nr_protocolo: rNota.data.nr_protocolo > 0 ? rNota.data.nr_protocolo : null }));
+        }
+        const empresas = (rEmp.data || []).filter(e => e.ativo !== false), unidade = rUni.data || {};
         // fornecedor: pela pessoa ligada à nota; notas antigas -> procura pelo mesmo CNPJ/nome entre as pessoas já carregadas
         let pessoaId = nota.fornecedor_pessoa_id;
         if (!pessoaId) {
@@ -15586,13 +16308,17 @@ async function opAbrir() {
         // REG = código do título no Financeiro (existe depois que o protocolo é aceito lá); antes disso não há REG
         const regs = {};
         try {
-            const chaves = titulosNotaAtual.filter(t => t.nr_protocolo != null).map(t => 'prot' + t.nr_protocolo + ':t' + t.id);
+            const chaves = titulosOP.filter(t => t.nr_protocolo != null).map(t => 'prot' + t.nr_protocolo + (grupoOP ? ':g' + grupoOP.id + ':' : ':t') + t.id);
             if (chaves.length) {
                 const { data: ft } = await sb.from('financeiro_titulos').select('codigo, id_registro_na_origem').eq('unidade_negocio_id', meuPerfil.unidadeId).eq('origem', 'estoque').in('id_registro_na_origem', chaves);
-                (ft || []).forEach(f => { const m = /:t(\d+)$/.exec(f.id_registro_na_origem || ''); if (m && f.codigo != null) regs[m[1]] = f.codigo; });
+                (ft || []).forEach(f => { const m = /:(?:t|g\d+:)(\d+)$/.exec(f.id_registro_na_origem || ''); if (m && f.codigo != null) regs[m[1]] = f.codigo; });
             }
         } catch (e) { console.warn('Códigos dos títulos no Financeiro indisponíveis:', e && e.message); }
-        opCtx = { nota, empresas, unidade, pessoa, bancos, logo, opCodigo, regs, titulos: titulosNotaAtual.slice() };
+        if (grupoOP) {   // OP do conjunto: a operação própria é criada no aceite do protocolo
+            const { data: opG } = await sb.from('unidade_operacao').select('codigo').eq('unidade_negocio_id', meuPerfil.unidadeId).eq('origem', 'estoque').eq('id_registro_na_origem', 'boleto:' + grupoOP.id).limit(1);
+            opCodigo = (opG && opG[0] && opG[0].codigo) || null;
+        }
+        opCtx = { nota, empresas, unidade, pessoa, bancos, logo, opCodigo, regs, titulos: titulosOP };
         document.getElementById('opSubtitulo').textContent = `NF ${nota.numero_nf || '#' + nota.id} — ${(pessoa && pessoa.nome) || nota.nome_fornecedor || 'fornecedor não informado'} — ${opCodigo ? 'OP nº ' + opCodigo : 'sem nº de OP (a nota ainda não tem operação)'}${bancos.length ? '' : ' — sem dados bancários cadastrados'}`;
         // empresa: a do CNPJ do destinatário da NF (XML) -> a última usada neste aparelho -> a primeira
         const chave = 'estoque_op_empresa_' + meuPerfil.unidadeId; let ultima = null; try { ultima = localStorage.getItem(chave); } catch (e) { /* sem storage */ }
