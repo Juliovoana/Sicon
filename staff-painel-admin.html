@@ -170,6 +170,7 @@
   .status-tag.pendente::before{ background:var(--accent); }
 
   .pdf-actions-row{ display:flex; gap:10px; margin-top:12px; }
+  #escAcoesPdf .pdf-actions-row{ margin-top:0; gap:6px; } #escAcoesPdf .pdf-action-btn{ width:37px; height:37px; border-radius:9px; }   /* na barra da escala, ao lado de «PDF da escala» */
   .pdf-action-btn{
     width:44px; height:44px; border-radius:11px; border:1.5px solid var(--border); background:var(--surface);
     display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--muted);
@@ -435,6 +436,7 @@
   .esc-tab .esc-dom{ background:#e8e8e8; }
   .esc-tab th[data-escdia]{ cursor:pointer; }
   .esc-tab th.esc-full{ background:#ffe08a; color:#5d4300; }
+  .esc-tab th.esc-livre{ background:#bcdcff; color:#0b3d6e; }
   .esc-tab td.esc-t{ background:#e7f3ea; color:#1b5e20; font-weight:700; cursor:pointer; }
   .esc-tab td.esc-f{ background:#d9d9d9; color:#555; cursor:pointer; }
   .esc-tab td.esc-v{ color:#bbb; cursor:pointer; }
@@ -769,6 +771,7 @@
             </div>
             <div class="barra-filtro-profissionais">
               <input type="text" id="filtroProfissionalNome" placeholder="Buscar por nome ou apelido...">
+              <select id="filtroProfissionalStatus" title="Situação do cadastro" autocomplete="off"><option value="ativo" selected>Somente ativos</option><option value="inativo">Somente inativos</option><option value="">Status: todos</option></select>
               <select id="filtroProfissionalFuncao"><option value="">Todas as funções</option></select>
               <select id="filtroProfissionalVinculo" title="Vínculo com a pessoa do Financeiro"><option value="">Vínculo: todos</option><option value="sim">Ligados ao Financeiro</option><option value="nao">Sem vínculo</option></select>
               <select id="filtroProfissionalRegime" title="Vínculo com a empresa: CLT, PJ ou terceirizado"><option value="">Contrato: todos</option><option value="clt">CLT</option><option value="pj">PJ</option><option value="terceirizado">Terceirizado</option><option value="_nao">Não informado</option></select>
@@ -905,12 +908,14 @@
               </span>
               <button class="btn-novo" id="escBtnGerar" style="display:none;">🔄 Gerar escala do mês</button>
               <button class="btn-upload-imagem" id="escBtnParam" style="display:none;">⚙ Parâmetros e horários</button>
-              <button class="btn-upload-imagem" id="escBtnPdf">🖨 PDF da escala</button>
+              <span style="display:inline-flex; gap:8px; align-items:center;">
+                <button class="btn-upload-imagem" id="escBtnPdf">🖨 PDF da escala</button>
+                <span id="escAcoesPdf"></span>
+              </span>
               <span id="escResumo" style="font-size:.82rem;"></span>
             </div>
             <p id="escRegras" style="font-size:.78rem; color:var(--muted); margin:0 0 10px;"></p>
             <div id="escGrade" style="overflow:auto;"></div>
-            <div id="escAcoesPdf"></div>
             <div id="escConferencia"></div>
           </div>
 
@@ -932,6 +937,12 @@
 
           <!-- ================= PERMISSÕES ================= -->
           <div class="panel-app" id="app-panel-permissoes">
+            <div class="drawer-section" style="max-width:560px; margin-bottom:22px;">
+              <div class="drawer-section-title">Escala de trabalho</div>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:.9rem;"><input type="checkbox" id="cfgUsaEscala" style="width:auto; margin:0;"> Esta empresa usa escala de trabalho</label>
+              <p style="font-size:.8rem; color:var(--muted); margin:6px 0 0;">Marcado, aparece a aba <strong>Escala</strong> no menu. Desmarcar só esconde a aba: nada do que foi lançado é apagado.</p>
+              <div id="cfgEscalaMsg" style="font-size:.8rem; margin-top:6px;"></div>
+            </div>
             <p style="font-size:.85rem; color:var(--muted); margin-bottom:18px;">
               Defina o papel de cada pessoa vinculada à unidade dentro do módulo Staff. Quem é principal da unidade
               já tem acesso de Administrador por padrão, mesmo sem aparecer selecionado aqui.
@@ -1804,7 +1815,7 @@
   // =================================================================
   const AJUDA_STAFF = {
     titulo: 'Staff — Equipe, Escalas, Ponto e Pagamentos',
-    ultimaRevisao: '03/12/2026',   // escala por semana/período (03/12/2026); em blocos por função (02/12/2026); RECIBOS EM SIGILO (30/11/2026) + TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
+    ultimaRevisao: '07/12/2026',   // importar CSV filtra pela previsão de pagamento (07/12/2026); botões do PDF da escala ao lado do botão (05/12/2026); escala por função ou setor de atuação (05/12/2026); chave «usa escala» em Permissões (05/12/2026); período da importação só com Enter ou saída do campo (04/12/2026); importação da OS com todos os tipos e plano de contas por tipo (04/12/2026); filtro de status nos Profissionais (04/12/2026); folga para todos na escala (04/12/2026); escala por semana/período (03/12/2026); em blocos por função (02/12/2026); RECIBOS EM SIGILO (30/11/2026) + TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
     secoes: [
       { id: 'geral', titulo: 'Visão geral', corpo: `
         <p>O Staff é onde a unidade organiza <strong>quem trabalha</strong> pra ela (equipe fixa ou freelancer),
@@ -1842,6 +1853,7 @@
       { id: 'profissionais', titulo: 'Profissionais', corpo: `
         <p>Cadastro de cada pessoa que trabalha pra unidade — fixo ou freelancer.</p>
         <ul>
+          <li><strong>Filtro de status</strong>: a lista abre mostrando <strong>somente os ativos</strong>. Para ver quem está inativo (inclusive candidaturas do «Link de convite» ainda não ativadas), escolha <strong>Somente inativos</strong> ou <strong>Status: todos</strong>. Se a busca não achar ninguém, a tela avisa quando existe alguém com o outro status — confira antes de cadastrar de novo.</li>
           <li><strong>Foto</strong>: aparece no card de aniversário e é a base do reconhecimento facial do Ponto.</li>
           <li><strong>Consentimento de biometria + "Processar rosto agora"</strong>: precisam estar feitos pra esse
           profissional conseguir bater ponto pelo quiosque facial. Sem isso, o Ponto não reconhece o rosto dele
@@ -1952,7 +1964,7 @@
           valor, alimentação, transporte, descontos e líquido de cada lançamento, com <strong>subtotal por profissional</strong> e total; enquanto o recibo está aberto, os valores
           podem ser <strong>editados direto na linha</strong> (útil na folha mensal: troque o provisionado pelo real).</li>
           <li>Enquanto o lançamento <strong>não foi enviado ao Financeiro</strong>, ele pode ser editado livremente (valores, empresa, plano de contas e observação). Depois de enviado, fica travado até o protocolo ser cancelado.</li>
-          <li><strong>📥 Importar CSV</strong> (botão no alto da lista de recibos): importa de um arquivo CSV — gerado pelo aplicativo de ordens de serviço — os serviços do dia (motoristas, guias, atendentes) e cria <strong>um recibo novo</strong>, com um lançamento por linha. O arquivo tem as colunas da tabela do Sicon (<code>Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO;ID_OS;ID_PESSOA_OS;NOME_OS</code>). A pessoa do Financeiro é achada pelo <strong>vínculo</strong> da pessoa da OS (ID_PESSOA_OS) — na 1ª vez, o quadro «🔗 Ligar a pessoa da OS a uma pessoa do Financeiro» pede para você escolher (há sugestões pelo nome) e o vínculo fica salvo para as próximas importações; se o arquivo trouxer COD_FINANCEIRO e não houver vínculo, vale o código. Com a pessoa, o sistema acha o profissional do Staff ligado e usa a <strong>função principal</strong> dele (quem for uma empresa favorecida, sem profissional, entra como terceirizado — ou, se for um colaborador do Staff que ainda não está ligado à pessoa do Financeiro, use o quadro «👤 Ligar a pessoa do Financeiro a um profissional do Staff»: escolha o profissional uma vez e a linha passa a usar o profissional e a função principal dele); a coluna <strong>OBS</strong> vira a observação do lançamento. O botão <strong>☁ Buscar do Drive</strong> baixa sozinho o arquivo <code>staff_recibos_os.csv</code> da pasta do Google Drive onde o coletor grava (usa o mesmo script do Painel Financeiro; o endereço e o token — o ⚙ — são informados uma vez em cada navegador, e depois a janela já busca o arquivo ao abrir); também dá para escolher um arquivo do computador. O <strong>período a importar</strong> (de/até, pela Data_inicio) filtra o arquivo — ao abrir já vem de <strong>3 dias atrás até hoje</strong>; apagando as datas, vale o arquivo todo. Antes de gravar, mostra todas as linhas com a conferência (✔ ok, ⚠ aviso, ✖ erro — linhas com erro não entram) e as linhas vêm <strong>desmarcadas</strong>: você marca as que quer lançar, uma a uma ou pela caixa do cabeçalho (marca/desmarca todas as válidas). A janela não volta ao topo ao marcar. Quem não tem profissional no Staff só entra se você marcar «lançar como terceirizado». Se o arquivo traz a coluna <strong>ID_OS</strong> (número único do serviço na OS), cada ID só entra uma vez: reimportar o mesmo período não duplica — as linhas já importadas aparecem como «já importada(s) antes» e não entram (exige o <code>staff-rpas-os-id-externo.sql</code>). Sem ID_OS, linhas que parecem já lançadas antes (mesma pessoa, data, valor e observação) vêm desmarcadas. Depois é só enviar ao Financeiro como qualquer recibo.</li>
+          <li><strong>📥 Importar CSV</strong> (botão no alto da lista de recibos): importa de um arquivo CSV — gerado pelo aplicativo de ordens de serviço — os serviços do dia (motoristas, guias, atendentes) e cria <strong>um recibo novo</strong>, com um lançamento por linha. O arquivo tem as colunas da tabela do Sicon (<code>Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO;ID_OS;ID_PESSOA_OS;NOME_OS;Previsao_pagamento</code>). A pessoa do Financeiro é achada pelo <strong>vínculo</strong> da pessoa da OS (ID_PESSOA_OS) — na 1ª vez, o quadro «🔗 Ligar a pessoa da OS a uma pessoa do Financeiro» pede para você escolher (há sugestões pelo nome) e o vínculo fica salvo para as próximas importações; se o arquivo trouxer COD_FINANCEIRO e não houver vínculo, vale o código. Com a pessoa, o sistema acha o profissional do Staff ligado e usa a <strong>função principal</strong> dele (quem for uma empresa favorecida, sem profissional, entra como terceirizado — ou, se for um colaborador do Staff que ainda não está ligado à pessoa do Financeiro, use o quadro «👤 Ligar a pessoa do Financeiro a um profissional do Staff»: escolha o profissional uma vez e a linha passa a usar o profissional e a função principal dele); a coluna <strong>OBS</strong> vira a observação do lançamento. <strong>Todos os tipos de diária</strong> entram (motorista, guia, veículo e os que surgirem). O <strong>plano de contas</strong> é por tipo: tipo ainda sem plano aparece no quadro «📒 Plano de contas por tipo» — escolha uma vez e ele fica salvo para as próximas importações; o ✎ ao lado do plano troca a escolha, que passa a valer no lugar do CODCTA do arquivo. Linha da OS sem plano de contas não entra (exige o <code>staff-os-tipos.sql</code> para guardar a escolha). Diária de veículo é paga ao <strong>dono do carro</strong>: ligue a pessoa dele e marque «lançar como terceirizado»; sem «quem recebe» cadastrado na OS, a linha não entra. O botão <strong>☁ Buscar do Drive</strong> baixa sozinho o arquivo <code>staff_recibos_os.csv</code> da pasta do Google Drive onde o coletor grava (usa o mesmo script do Painel Financeiro; o endereço e o token — o ⚙ — são informados uma vez em cada navegador, e depois a janela já busca o arquivo ao abrir); também dá para escolher um arquivo do computador. O <strong>período a importar</strong> (de/até, pela <strong>previsão de pagamento</strong> — coluna <code>Previsao_pagamento</code> do arquivo; linha sem previsão vale pela Data_inicio, a data do serviço) filtra o arquivo — ao abrir já vem de <strong>3 dias atrás até hoje</strong>; apagando as datas, vale o arquivo todo. Digite a data inteira e tecle <strong>Enter</strong> (ou saia do campo): a lista só atualiza nessa hora, e data incompleta não muda nada. Mudar o período desmarca as linhas. Antes de gravar, mostra todas as linhas com a conferência (✔ ok, ⚠ aviso, ✖ erro — linhas com erro não entram) e as linhas vêm <strong>desmarcadas</strong>: você marca as que quer lançar, uma a uma ou pela caixa do cabeçalho (marca/desmarca todas as válidas). A janela não volta ao topo ao marcar. Quem não tem profissional no Staff só entra se você marcar «lançar como terceirizado». Se o arquivo traz a coluna <strong>ID_OS</strong> (número único do serviço na OS), cada ID só entra uma vez: reimportar o mesmo período não duplica — as linhas já importadas aparecem como «já importada(s) antes» e não entram (exige o <code>staff-rpas-os-id-externo.sql</code>). Esse ID fica guardado no lançamento e é por ele que a <strong>data de pagamento</strong> volta para a OS: quando o título é <strong>quitado no Financeiro</strong>, o programa de retorno instalado na empresa grava a data da baixa na diária (só se ela estiver sem data; nenhum dado fiscal). Na <strong>baixa parcial</strong>, só volta quando o saldo também for pago. Desfazer a baixa não apaga a data na OS: ajuste lá. Sem ID_OS, linhas que parecem já lançadas antes (mesma pessoa, data, valor e observação) vêm desmarcadas. Depois é só enviar ao Financeiro como qualquer recibo.</li>
           <li><strong>Botão «✏️ Lançamentos» na lista de recibos</strong>: abre direto a janela de lançamentos do recibo (lançar, alterar, marcar quem vai e enviar ao Financeiro), sem precisar abrir o recibo antes. Embaixo do nome de cada lançamento aparece, em letra pequena e cinza, <strong>quem lançou aquele valor e quando</strong> («lançado por fulano · 30/11 10:32»; o nome é o começo do e-mail do usuário, e o e-mail completo aparece ao parar o mouse). Lançamentos importados de outro sistema ou criados antes dessa informação existir ficam sem essa linha.</li>
           <li><strong>Valor fixo do período</strong> (caixa «Valor fixo do período» no formulário de lançamento): para pagamentos de <strong>valor único</strong> em um período — por exemplo o <strong>semanal de guia (R$ 550 independente dos dias)</strong>. Preencha a data inicial e o «Até», marque a caixa e digite o valor: fica <strong>1 lançamento</strong> com o período e o valor total, <strong>sem dividir por dia</strong> (a quantidade fica travada em 1; a lista mostra só «28/11/2026 a 04/12/2026», os relatórios contam 1 e o título no Financeiro não diz «7 diárias»). Sem marcar a caixa, o período com várias datas vira «N diárias × valor da diária».</li>
           <li><strong>Observação do lançamento</strong> (campo «Observação» ao lançar, e editável na linha): use para registrar a peculiaridade daquele pagamento — diferença de diária, diferença de comissão, comissão antecipada etc. Ela aparece no PDF do recibo, no popup de envio, no detalhe do protocolo e na observação do título a pagar no Financeiro. A <em>observação do recibo</em> (seção Pagamento) é a geral, que vai em todos os títulos.</li>
@@ -1963,17 +1975,18 @@
         </ul>
       ` },
       { id: 'escala', titulo: 'Escala (CLT)', corpo: `
-        <p>A aba <strong>Escala</strong> aparece nas unidades que usam escala de trabalho (hoje: <strong>HS Ferragens</strong>, comércio). Só entra na escala quem é <strong>CLT</strong> — no cadastro do profissional, campo <strong>Contrato</strong> (CLT, PJ ou Terceirizado). PJ e terceirizado continuam sendo pagos por recibo.</p>
+        <p>A aba <strong>Escala</strong> aparece nas unidades que usam escala de trabalho: quem é administrador liga ou desliga em <strong>Permissões → Escala de trabalho</strong>. Os horários e os dias de funcionamento ficam em <strong>⚙ Parâmetros e horários</strong> (se a empresa abre aos domingos, marque o domingo). Só entra na escala quem é <strong>CLT</strong> — no cadastro do profissional, campo <strong>Contrato</strong> (CLT, PJ ou Terceirizado). PJ e terceirizado continuam sendo pagos por recibo.</p>
         <ul>
           <li><strong>Regras do comércio</strong>: loja de segunda a sábado, <strong>8h24 por dia</strong> trabalhado, <strong>5 dias por semana</strong> (42 h), <strong>domingo sempre de folga</strong> e mais um dia de folga na semana, que gira em <strong>rodízio</strong> entre os funcionários (a cada semana o dia de folga de cada um avança), para a loja nunca ficar descoberta.</li>
-          <li><strong>Blocos por função</strong>: na tela, no PDF e nos parâmetros os funcionários aparecem agrupados pela <strong>função principal</strong> do cadastro (quem não tem fica em «Sem função»). Na grade, a função também aparece em letra pequena abaixo de cada nome. A faixa de cada bloco mostra <strong>quantos daquela função trabalham em cada dia</strong>; em vermelho quando não há nenhum num dia de loja aberta. O <strong>rodízio segue os blocos</strong>: colegas da mesma função folgam em dias diferentes. Quando a função tem <strong>uma só pessoa</strong>, no dia da folga dela a função fica sem ninguém (aparece em vermelho).</li>
+          <li><strong>Blocos por função ou por setor de atuação</strong>: em ⚙ Parâmetros escolha <strong>Agrupar e fazer o rodízio por</strong> Função principal (padrão) ou Setor de atuação (campo do cadastro do profissional; ex.: Motoristas, Guias). Vale para a tela, o PDF, os parâmetros e o rodízio; ao trocar, use «Gerar escala» para refazer. Na tela, no PDF e nos parâmetros os funcionários aparecem agrupados por essa escolha (quem não tem fica em «Sem função» ou «Sem setor de atuação»). No texto abaixo, «função» vale também para o setor quando for essa a escolha. Na grade, a função também aparece em letra pequena abaixo de cada nome. A faixa de cada bloco mostra <strong>quantos daquela função trabalham em cada dia</strong>; em vermelho quando não há nenhum num dia de loja aberta. O <strong>rodízio segue os blocos</strong>: colegas da mesma função folgam em dias diferentes. Quando a função tem <strong>uma só pessoa</strong>, no dia da folga dela a função fica sem ninguém (aparece em vermelho).</li>
           <li><strong>⭐ Dia full (opcional)</strong>: dia em que <strong>todos trabalham</strong> (véspera de data comemorativa, promoção, inventário…). Na grade, <strong>clique no número do dia</strong> para marcar (com motivo opcional) ou remover. A semana daquele dia é refeita: quem folgaria nele passa a folgar em outro dia da mesma semana, mantendo os dias de trabalho por semana; o que foi ajustado à mão é mantido. Não é trava: dá para lançar folga numa célula do dia full (a Conferência avisa). Marcado num dia em que a loja não abre (ex.: domingo), cada um ganha mais uma folga na semana. Se a semana tiver dias full demais para caber as folgas, a Conferência avisa o excesso.</li>
+          <li><strong>🏖 Folga para todos (opcional)</strong>: dia em que <strong>ninguém trabalha</strong> (feriado, recesso, evento da empresa…). Na grade, <strong>clique no número do dia</strong>, escreva o <strong>motivo</strong> (obrigatório) e escolha «Marcar folga para todos». É uma folga <strong>a mais</strong>: cada um continua com a folga do rodízio em outro dia da mesma semana, então aquela semana tem um dia de trabalho a menos (a coluna Horas mostra só as horas trabalhadas). O dia fica em azul na tela e no PDF. Um dia não pode ser dia full e folga geral ao mesmo tempo: remova um para marcar o outro. Se alguém for trabalhar nesse dia (plantão), ajuste a célula — a Conferência avisa. Só aparece em dia em que a loja abre.</li>
           <li><strong>Mês, semana ou período</strong>: no campo ao lado da data escolha <strong>Mês inteiro</strong>, <strong>Uma semana</strong> (segunda a domingo; ◀ ▶ passam de semana) ou <strong>Escolher período</strong> (de/até, até 31 dias — ex.: de 16 a 31). A grade, a coluna Horas, a Conferência, a geração e o PDF passam a valer só para o que está escolhido.</li>
           <li><strong>🔄 Gerar escala</strong>: monta a grade (T = trabalha, F = folga) <strong>só no mês, semana ou período escolhido</strong>; os dias de fora não mudam. Os dias que você ajustou à mão (borda amarela) são mantidos. Para começar o 5x2 no meio do mês, escolha o período a partir da data de início — de preferência uma <strong>segunda-feira</strong>: começando no meio da semana, quem teria a folga antes da data de início trabalha todos os dias que sobram dela.</li>
           <li><strong>Clicar numa célula</strong> ajusta aquele dia (trabalha/folga, entrada, saída, intervalo) e mostra a jornada do dia; «Voltar ao automático» desfaz o ajuste.</li>
           <li><strong>⚙ Parâmetros e horários</strong>: jornada, dias por semana, dias em que a loja funciona e o <strong>horário base</strong> (ex.: 07:30 às 17:54 com 2 h de intervalo = 8h24). Cada funcionário pode ter entrada, saída e intervalo próprios — se você muda só a entrada, a saída é calculada para fechar as 8h24.</li>
           <li><strong>Conferência das regras</strong> (embaixo da grade): avisa semana fora de 5 dias/42 h, jornada diferente de 8h24, intervalo menor que 1 h ou maior que 2 h, menos de 11 h entre uma jornada e a outra, 7 dias seguidos e dia sem ninguém na loja. É um apoio — <strong>confirme as regras da sua convenção/contador</strong>.</li>
-          <li><strong>🖨 PDF da escala</strong>: grade do mês, da semana ou do período em paisagem, com os horários de cada um (Visualizar / Baixar / Compartilhar).</li>
+          <li><strong>🖨 PDF da escala</strong>: grade do mês, da semana ou do período em paisagem, com os horários de cada um. Os botões Visualizar / Baixar / Compartilhar aparecem ao lado do botão e somem quando a escala muda (gere de novo).</li>
         </ul>
       ` },
       { id: 'verbas', titulo: 'Verbas de Operação', corpo: `
@@ -3435,6 +3448,7 @@
   document.getElementById('btnVincularFinanceiro').addEventListener('click', vinAbrir);
   document.getElementById('btnAplicarVinculo').addEventListener('click', vinAplicar);
   document.getElementById('btnFecharModalVincX').addEventListener('click', () => document.getElementById('modalVincularFin').classList.remove('show'));
+  document.getElementById('filtroProfissionalStatus').addEventListener('change', renderListaProfissionais);
   document.getElementById('filtroProfissionalVinculo').addEventListener('change', renderListaProfissionais);
   document.getElementById('filtroProfissionalRegime').addEventListener('change', renderListaProfissionais);
 
@@ -3990,8 +4004,9 @@
     const termoNome = (document.getElementById('filtroProfissionalNome').value || '').trim().toLowerCase();
     const funcaoFiltro = document.getElementById('filtroProfissionalFuncao').value;
     const vincFiltro = document.getElementById('filtroProfissionalVinculo').value, regimeFiltro = document.getElementById('filtroProfissionalRegime').value;
+    const statusFiltro = document.getElementById('filtroProfissionalStatus').value;   // 'ativo' (padrão) | 'inativo' | '' = todos
 
-    const filtrados = todosProfissionais.filter(p => {
+    const semStatus = todosProfissionais.filter(p => {   // todos os outros filtros; o status é aplicado depois, para avisar quando há gente escondida por ele
       if(termoNome && !profCasaBusca(p, termoNome)) return false;
       if(vincFiltro === 'sim' && !p.pessoa_id) return false;
       if(vincFiltro === 'nao' && p.pessoa_id) return false;
@@ -4004,9 +4019,14 @@
       }
       return true;
     });
+    const filtrados = statusFiltro ? semStatus.filter(p => !!p.ativo === (statusFiltro === 'ativo')) : semStatus;
 
     if(todosProfissionais.length === 0){ lista.innerHTML = '<div class="vazio">Nenhum profissional cadastrado.</div>'; return; }
-    if(filtrados.length === 0){ lista.innerHTML = '<div class="vazio">Nenhum profissional encontrado com esse filtro.</div>'; return; }
+    if(filtrados.length === 0){
+      const fora = semStatus.length;
+      lista.innerHTML = '<div class="vazio">Nenhum profissional encontrado com esse filtro.' + (fora ? ` Há ${fora} ${statusFiltro === 'ativo' ? 'inativo(s)' : 'ativo(s)'} que atendem à busca: troque o status para ver.` : '') + '</div>';
+      return;
+    }
 
     lista.innerHTML = '';
     const nLancPorProf = new Map(); todosLancamentosRpa.forEach(l => { if(l.numero_recibo != null) nLancPorProf.set(l.profissional_id, (nLancPorProf.get(l.profissional_id) || 0) + 1); });
@@ -6269,14 +6289,15 @@
   //   Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO
   // COD_FINANCEIRO = pessoa.codigo (Financeiro) -> o profissional do Staff ligado a essa pessoa -> FUNÇÃO PRINCIPAL dele; OBS vira a observação do lançamento.
   // =================================================================
-  const imp = { linhas: [], arquivo: '', tipoNome: '', erroGeral: '', picks: new Map(), trocar: new Set(), sugestoes: new Map(), semTabelaVinculo: false };
+  const imp = { linhas: [], arquivo: '', tipoNome: '', erroGeral: '', picks: new Map(), trocar: new Set(), sugestoes: new Map(), semTabelaVinculo: false, vincTipo: new Map(), picksTipo: new Map(), trocarTipo: new Set(), semTabelaTipos: false, de: '', ate: '' };
   const impNf = (s) => pgNorm(s).replace(/\s+/g, ' ').trim();
   const impNormCab = (s) => pgNorm(s).replace(/[^a-z0-9]/g, '');
   const IMP_COLUNAS = { recibo: 'recibo', tipoextra: 'tipo', tipo: 'tipo', nomefuncionario: 'nome', nome: 'nome', funcao: 'funcao', evento: 'evento', setor: 'setor', empresa: 'empresa',
     datainicio: 'ini', datafim: 'fim', vlrdiaria: 'valor', valor: 'valor', qtd: 'qtd', quantidade: 'qtd', codcta: 'plano', plano: 'plano', obs: 'obs', observacao: 'obs',
     codfinanceiro: 'cod', codigofinanceiro: 'cod', descfuncao: 'descfuncao',
     idos: 'osid', osid: 'osid', idservico: 'osid', idexterno: 'osid',
-    idpessoaos: 'osp', idpessoa: 'osp', ospessoaid: 'osp', nomeos: 'nomeos' };   // ID_PESSOA_OS = id da pessoa no app da OS (vínculo com a pessoa do Financeiro); NOME_OS = nome na OS   // ID único do serviço na OS: impede importar a mesma linha duas vezes
+    idpessoaos: 'osp', idpessoa: 'osp', ospessoaid: 'osp', nomeos: 'nomeos',
+    previsaopagamento: 'prev', previsao: 'prev', dataprevisaopagamento: 'prev', dataprevisao: 'prev' };   // Previsao_pagamento = data prevista de pagamento (o período a importar filtra por ela; vazia = vale a Data_inicio)   // ID_PESSOA_OS = id da pessoa no app da OS (vínculo com a pessoa do Financeiro); NOME_OS = nome na OS   // ID único do serviço na OS: impede importar a mesma linha duas vezes
   function impCsvParse(texto){
     texto = String(texto || '').replace(/^﻿/, '');
     const prim = texto.split(/\r?\n/, 1)[0], cont = (c) => prim.split(c).length - 1;
@@ -6311,6 +6332,38 @@
   }
   const impMaisComum = (arr) => { const c = new Map(); arr.filter(x => x !== null && x !== undefined && x !== '').forEach(x => c.set(x, (c.get(x) || 0) + 1)); return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; };
 
+  // PLANO DE CONTAS por TIPO da diária da OS (linhas com ID_OS / ID_PESSOA_OS): 1) escolha feita agora na tela  2) plano salvo do tipo  3) CODCTA do arquivo
+  const impTipoOs = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const impAchaCodigo = (lista, campo, cod) => { if(!cod) return null; const a = pgAlnum(cod); return lista.find(x => String(x[campo]) === String(cod)) || lista.find(x => pgAlnum(x[campo]) === a) || null; };
+  function impAplicarPlano(L){
+    L.plaId = undefined; L.plaRot = ''; L.semPlano = false; L.ePlano = []; L.aPlano = [];
+    let p = null;
+    if(L.osTipo && imp.picksTipo.has(L.osTipo)) p = imp.picksTipo.get(L.osTipo);
+    else if(L.osTipo && imp.vincTipo.has(L.osTipo)) p = pagCat.planos.find(x => String(x.id) === String(imp.vincTipo.get(L.osTipo))) || null;
+    if(!p) p = impAchaCodigo(pagCat.planos, 'codigo', L.cPla);
+    if(p){ L.plaId = p.id; L.plaRot = String(p.codigo ?? ''); return; }
+    const naoAchou = L.cPla ? 'plano de contas ' + L.cPla + ' não encontrado' : '';
+    if(L.osTipo){ L.semPlano = true; L.ePlano.push((naoAchou || 'sem plano de contas') + ' — escolha no quadro «Plano de contas por tipo»'); }
+    else if(naoAchou) L.ePlano.push(naoAchou);
+    else L.aPlano.push('sem plano de contas (CODCTA)');
+  }
+  function impEscolherPlano(tipo, plano){
+    imp.picksTipo.set(tipo, plano); imp.trocarTipo.delete(tipo);
+    imp.linhas.forEach(L => { if(L.osTipo === tipo){ impAplicarPlano(L); impAplicarPessoa(L, L.pessoa); } });
+    impRender();
+    impSalvarPlanos([tipo]);   // salva NA HORA, como o vínculo de pessoa
+  }
+  async function impSalvarPlanos(tipos){
+    const msg = document.getElementById('imp_drive_msg');
+    const regs = tipos.filter(t => imp.picksTipo.has(t)).map(t => ({ unidade_negocio_id: agenciaId, tipo_os: t, plano_de_contas_id: imp.picksTipo.get(t).id }));
+    if(!regs.length) return '';
+    let erro = '';
+    if(imp.semTabelaTipos) erro = 'a tabela staff_os_tipos não existe (rode o arquivo staff-os-tipos.sql no Supabase)';
+    else { const { error } = await sb.from('staff_os_tipos').upsert(regs, { onConflict: 'unidade_negocio_id,tipo_os' }); if(error) erro = error.message + (/row-level|policy|permission/i.test(error.message) ? ' — seu usuário precisa ser administrador/financeiro do Staff' : ''); else regs.forEach(r => imp.vincTipo.set(r.tipo_os, r.plano_de_contas_id)); }
+    if(msg){ msg.style.color = erro ? 'var(--danger)' : 'var(--brand-2)'; msg.textContent = erro ? '⚠ O plano do tipo NÃO foi salvo: ' + erro + '.' : '📒 Plano de contas salvo para ' + regs.map(r => '«' + r.tipo_os.toUpperCase() + '»').join(', ') + '. Nas próximas importações já vem pronto.'; }
+    return erro;
+  }
+
   async function impAnalisar(rows){
     imp.erroGeral = ''; imp.linhas = [];
     if(rows.length < 2){ imp.erroGeral = 'O arquivo não tem linhas de dados (a 1ª linha deve ser o cabeçalho).'; return; }
@@ -6321,15 +6374,19 @@
     const get = (r, k) => idx[k] === undefined ? '' : String(r[idx[k]] ?? '').trim();
     await pagCarregarCatalogos();
     try{ await ordCarregarEventosFin(); } catch(e){}
-    // PERÍODO a importar (filtra pela Data_inicio de cada linha; vazio = tudo). Data inválida passa, para o erro aparecer na conferência.
-    const de = (document.getElementById('imp_de') || {}).value || '', ate = (document.getElementById('imp_ate') || {}).value || '';
+    // PERÍODO a importar (filtra pela PREVISÃO DE PAGAMENTO de cada linha; sem previsão, vale a Data_inicio; vazio = tudo). Data inválida passa, para o erro aparecer na conferência.
+    const de = imp.de, ate = imp.ate;   // período APLICADO (Enter ou saída do campo), nunca o que ainda está sendo digitado
     const todasAsLinhas = rows.slice(1).map((r, i) => ({ r, n: i + 2 }));
-    const dados = todasAsLinhas.filter(x => { if(!de && !ate) return true; const d = impData(get(x.r, 'ini')); if(!d || Number.isNaN(d)) return true; return !((de && d < de) || (ate && d > ate)); });
+    const dados = todasAsLinhas.filter(x => { if(!de && !ate) return true; const pv = impData(get(x.r, 'prev')), d = (pv && !Number.isNaN(pv)) ? pv : impData(get(x.r, 'ini')); if(!d || Number.isNaN(d)) return true; return !((de && d < de) || (ate && d > ate)); });
     imp.foraPeriodo = todasAsLinhas.length - dados.length; imp.totalArquivo = todasAsLinhas.length;
     // vínculos já criados: pessoa do app da OS (ID_PESSOA_OS) -> pessoa do Financeiro
     const vinc = new Map(); imp.semTabelaVinculo = false;
     { const { data, error } = await sb.from('staff_os_pessoas').select('os_pessoa_id, pessoa_id').eq('unidade_negocio_id', agenciaId);
       if(error) imp.semTabelaVinculo = true; else (data || []).forEach(v => vinc.set(String(v.os_pessoa_id), v.pessoa_id)); }
+    // planos de contas já escolhidos: tipo da diária na OS -> plano
+    imp.vincTipo = new Map(); imp.semTabelaTipos = false;
+    { const { data, error } = await sb.from('staff_os_tipos').select('tipo_os, plano_de_contas_id').eq('unidade_negocio_id', agenciaId);
+      if(error) imp.semTabelaTipos = true; else (data || []).forEach(v => imp.vincTipo.set(v.tipo_os, v.plano_de_contas_id)); }
     const codigos = [...new Set(dados.map(x => Number(get(x.r, 'cod'))).filter(n => Number.isInteger(n) && n > 0))];
     const pessoasPorCod = new Map(), pessoasPorId = new Map();
     for(let i = 0; i < codigos.length; i += 200){
@@ -6344,7 +6401,7 @@
       (data || []).forEach(p => pessoasPorId.set(Number(p.id), p));
     }
     const nf = impNf;
-    const achaCodigo = (lista, campo, cod) => { if(!cod) return null; const a = pgAlnum(cod); return lista.find(x => String(x[campo]) === String(cod)) || lista.find(x => pgAlnum(x[campo]) === a) || null; };
+    const achaCodigo = impAchaCodigo;
     // ID_OS: confere no banco quais já foram importados (e repetidos dentro do próprio arquivo)
     const jaImportados = new Map(), vistosNoArquivo = new Map();
     const idsArq = [...new Set(dados.map(x => get(x.r, 'osid')).filter(Boolean))];
@@ -6363,7 +6420,7 @@
         else vistosNoArquivo.set(L.osId, x.n);
       }
       L.tipoCsv = get(r, 'tipo'); L.funcaoTxt = get(r, 'descfuncao') || get(r, 'funcao');
-      L.ini = impData(get(r, 'ini')); L.fim = impData(get(r, 'fim')); L.vlr = impNum(get(r, 'valor')); const q = impNum(get(r, 'qtd')); L.qtd = (q === null || q === 0) ? 1 : q;
+      L.prev = impData(get(r, 'prev')); L.ini = impData(get(r, 'ini')); L.fim = impData(get(r, 'fim')); L.vlr = impNum(get(r, 'valor')); const q = impNum(get(r, 'qtd')); L.qtd = (q === null || q === 0) ? 1 : q;
       if(!L.ini) L.eBase.push('Data_inicio vazia'); else if(Number.isNaN(L.ini)) L.eBase.push('Data_inicio inválida («' + get(r, 'ini') + '»)');
       if(Number.isNaN(L.fim)) L.eBase.push('Data_fim inválida («' + get(r, 'fim') + '»)');
       if(L.vlr === null || Number.isNaN(L.vlr) || L.vlr < 0) L.eBase.push('Vlr_diaria vazio ou inválido');
@@ -6373,14 +6430,14 @@
       const cEmp = get(r, 'empresa'), cSet = get(r, 'setor'), cPla = get(r, 'plano'), cEv = get(r, 'evento');
       if(cEmp){ const e = achaCodigo(pagCat.empresas, 'codigo', cEmp); if(e) L.empId = e.id, L.empRot = e.nome; else L.eBase.push('empresa ' + cEmp + ' não encontrada'); }
       if(cSet){ const s = achaCodigo(pagCat.setores, 'codigo', cSet); if(s) L.setId = s.id, L.setRot = s.nome; else L.eBase.push('setor ' + cSet + ' não encontrado'); }
-      if(cPla){ const p = achaCodigo(pagCat.planos, 'codigo', cPla); if(p) L.plaId = p.id, L.plaRot = (p.codigo ?? '') + ''; else L.eBase.push('plano de contas ' + cPla + ' não encontrado'); } else L.aBase.push('sem plano de contas (CODCTA)');
+      L.cPla = cPla; L.osTipo = (L.osId || L.osp) ? impTipoOs(L.funcaoTxt) : ''; impAplicarPlano(L);
       if(cEv){ const ev = ordCodigoEvento(cEv); if(ev) L.evento = ev; else L.eBase.push('evento ' + cEv + ' não encontrado no Financeiro'); }
       // PESSOA do Financeiro: 1) escolha feita agora na tela  2) vínculo já salvo (ID_PESSOA_OS)  3) COD_FINANCEIRO do arquivo
       let pes = null; L.msgSemPessoa = ''; L.via = '';
       if(L.osp && imp.picks.has(L.osp)){ pes = imp.picks.get(L.osp); L.via = 'novo vínculo'; }
       else if(L.osp && vinc.has(L.osp)){ pes = pessoasPorId.get(Number(vinc.get(L.osp))) || null; if(pes) L.via = 'vínculo'; }
       if(!pes && Number.isInteger(L.cod) && L.cod > 0){ pes = pessoasPorCod.get(L.cod) || null; if(pes) L.via = 'código'; else L.msgSemPessoa = 'código ' + L.cod + ' não existe como pessoa no Financeiro'; }
-      if(!pes && !L.msgSemPessoa) L.msgSemPessoa = L.osp ? 'sem vínculo — escolha a pessoa do Financeiro no quadro acima' : 'sem COD_FINANCEIRO nem ID_PESSOA_OS';
+      if(!pes && !L.msgSemPessoa) L.msgSemPessoa = L.osp ? 'sem vínculo — escolha a pessoa do Financeiro no quadro acima' : L.osId ? 'sem beneficiário («quem recebe») na OS — preencha lá e busque o arquivo de novo' : 'sem COD_FINANCEIRO nem ID_PESSOA_OS';
       impAplicarPessoa(L, pes);
       imp.linhas.push(L);
     });
@@ -6410,7 +6467,7 @@
         && Math.abs(Number(h.valor_liquido) - L.bruto) < 0.005 && nf(h.observacao || h.servico_prestado || '') === nf(L.obs));
       if(dup){ L.dup = dup.numero_recibo; L.aPessoa.push('já existe lançamento igual no recibo Nº ' + dup.numero_recibo); }
     }
-    L.erros = [...L.eBase, ...L.ePessoa]; L.avisos = [...L.aBase, ...L.aPessoa];
+    L.erros = [...L.eBase, ...(L.ePlano || []), ...L.ePessoa]; L.avisos = [...L.aBase, ...(L.aPlano || []), ...L.aPessoa];
     if(L.erros.length) L.incluir = false;   // linha com erro nunca entra; as demais mantêm a marca que o usuário deu
   }
   async function impBuscarPessoas(termo){
@@ -6465,21 +6522,26 @@
     const semTipo = imp.tipoNome && !tipoExistente;
     const nJa = imp.linhas.filter(l => l.jaImportado).length;
     const elegiveis = imp.linhas.filter(l => !l.erros.length && !l.dup);
-    const nErr = imp.linhas.filter(l => !l.jaImportado && !l.semPessoa && l.erros.some(e => !/sem profissional no Staff/.test(e))).length;
+    const nErr = imp.linhas.filter(l => !l.jaImportado && !l.semPessoa && l.erros.some(e => !/sem profissional no Staff|quadro «Plano de contas/.test(e))).length;
     const nSem = imp.linhas.filter(l => l.semPessoa).length;
+    const nSemPlano = imp.linhas.filter(l => l.semPlano && !l.jaImportado).length;
+    const gTipos = new Map();
+    imp.linhas.forEach(L => { if(!L.osTipo || L.jaImportado || !(L.semPlano || imp.trocarTipo.has(L.osTipo))) return; const g = gTipos.get(L.osTipo) || { tipo: L.osTipo, n: 0, total: 0, atual: L.plaRot }; g.n++; g.total += L.bruto || 0; gTipos.set(L.osTipo, g); });
     const gProf = new Map();
     imp.linhas.forEach(L => { if(L.terceiro && L.pessoa && !L.semPessoa){ const g = gProf.get(L.pessoa.id) || { id: L.pessoa.id, nome: L.pessoa.nome, codigo: L.pessoa.codigo ?? L.pessoa.id, nomeOs: L.nomeOs || L.nomeCsv, n: 0, pessoa: L.pessoa }; g.n++; gProf.set(L.pessoa.id, g); } });
     const grupos = new Map();
-    imp.linhas.forEach(L => { if(!L.osp) return; if(L.semPessoa || imp.trocar.has(L.osp)){ const g = grupos.get(L.osp) || { osp: L.osp, nome: L.nomeOs || L.nomeCsv, n: 0, total: 0, atual: L.pessoa }; g.n++; g.total += L.bruto || 0; grupos.set(L.osp, g); } });
+    imp.linhas.forEach(L => { if(!L.osp) return; if(L.semPessoa || imp.trocar.has(L.osp)){ const g = grupos.get(L.osp) || { osp: L.osp, nome: L.nomeCsv || L.nomeOs, naOs: L.nomeCsv && L.nomeOs && impNf(L.nomeCsv) !== impNf(L.nomeOs) ? L.nomeOs : '', n: 0, total: 0, atual: L.pessoa }; g.n++; g.total += L.bruto || 0; grupos.set(L.osp, g); } });
     box.innerHTML = `
       <div class="field-row" style="margin-bottom:8px; align-items:end;">
         <div class="field-group"><label>Tipo de recibo ${imp.tipoNome ? `<span style="font-weight:400;">(no CSV: «${vinEsc(imp.tipoNome)}»)</span>` : ''}</label>
           <select id="imp_tipo"><option value="">— escolha —</option>${semTipo ? `<option value="__novo__" selected>➕ Criar o tipo «${vinEsc(imp.tipoNome)}»</option>` : ''}${optTipos}</select></div>
         <label style="display:flex; gap:6px; align-items:center; font-size:.8rem; cursor:pointer;"><input type="checkbox" id="imp_terc" ${terceirizadoOk ? '' : 'disabled'} ${impAceitaTerceiro() ? 'checked' : ''}> Lançar como <strong>terceirizado</strong> quem não tem profissional no Staff</label>
       </div>
-      <p style="font-size:.8rem; margin:0 0 8px;"><strong>${imp.linhas.length}</strong> linha(s) no período${imp.foraPeriodo ? ` (<strong>${imp.foraPeriodo}</strong> de ${imp.totalArquivo} do arquivo «${vinEsc(imp.arquivo)}» ficaram fora do período)` : ` do arquivo «${vinEsc(imp.arquivo)}»`} ·<strong style="color:var(--brand-2);">${inc.length}</strong> serão lançadas (${pessoas} pessoa(s), <strong>${formatarMoeda(total)}</strong>)${nJa ? ` · <strong style="color:#a15c00;">${nJa} já importada(s) antes</strong> (ID_OS repetido, não entram)` : ''}${nSem ? ` · <strong style="color:#a15c00;">${nSem} sem vínculo</strong> (ligue acima para entrarem)` : ''}${nErr ? ` · <strong style="color:var(--danger);">${nErr} com erro</strong> (não entram)` : ''}</p>
+      <p style="font-size:.8rem; margin:0 0 8px;"><strong>${imp.linhas.length}</strong> linha(s) no período${imp.foraPeriodo ? ` (<strong>${imp.foraPeriodo}</strong> de ${imp.totalArquivo} do arquivo «${vinEsc(imp.arquivo)}» ficaram fora do período)` : ` do arquivo «${vinEsc(imp.arquivo)}»`} ·<strong style="color:var(--brand-2);">${inc.length}</strong> serão lançadas (${pessoas} pessoa(s), <strong>${formatarMoeda(total)}</strong>)${nJa ? ` · <strong style="color:#a15c00;">${nJa} já importada(s) antes</strong> (ID_OS repetido, não entram)` : ''}${nSem ? ` · <strong style="color:#a15c00;">${nSem} sem vínculo</strong> (ligue acima para entrarem)` : ''}${nSemPlano ? ` · <strong style="color:#a15c00;">${nSemPlano} sem plano de contas</strong> (escolha acima)` : ''}${nErr ? ` · <strong style="color:var(--danger);">${nErr} com erro</strong> (não entram)` : ''}</p>
       ${imp.semTabelaVinculo ? '<p style="font-size:.78rem; color:#a15c00; margin:0 0 8px;">⚠ A tabela de vínculos (pessoa da OS → pessoa do Financeiro) ainda não existe: rode o arquivo <strong>staff-os-pessoas.sql</strong> no Supabase. Sem ela, só vale o COD_FINANCEIRO do arquivo e os vínculos não são salvos.</p>' : ''}
-      ${grupos.size ? `<div style="border:1.5px solid var(--brand-2); border-radius:10px; padding:10px 12px; margin:0 0 10px; background:var(--brand-soft);"><div style="font-size:.82rem; font-weight:700; margin-bottom:6px;">🔗 Ligar a pessoa da OS a uma pessoa do Financeiro (${grupos.size}) <span style="font-weight:400; color:var(--muted);">— feito uma vez; nas próximas importações o vínculo já vem pronto.</span></div>${[...grupos.values()].map(g => `<div class="imp-grupo" data-imp-g="${vinEsc(g.osp)}" style="padding:6px 0; border-top:1px dashed var(--border);"><div style="font-size:.8rem;"><strong>${vinEsc(g.nome || ('OS #' + g.osp))}</strong> <small style="color:var(--muted);">OS #${vinEsc(g.osp)} · ${g.n} linha(s) · ${formatarMoeda(g.total)}${g.atual ? ' · hoje ligada a: ' + vinEsc(g.atual.nome) : ''}</small></div><div class="imp-sug" data-imp-sug="${vinEsc(g.osp)}" style="display:flex; gap:6px; flex-wrap:wrap; margin:4px 0;"></div><div style="position:relative;"><input type="text" class="imp-busca" data-osp="${vinEsc(g.osp)}" placeholder="Buscar a pessoa do Financeiro (parte do nome ou código)…" autocomplete="off" style="width:100%;"><div class="lista-sugestoes-autocomplete imp-lista" data-imp-lista="${vinEsc(g.osp)}"></div></div></div>`).join('')}</div>` : ''}
+      ${grupos.size ? `<div style="border:1.5px solid var(--brand-2); border-radius:10px; padding:10px 12px; margin:0 0 10px; background:var(--brand-soft);"><div style="font-size:.82rem; font-weight:700; margin-bottom:6px;">🔗 Ligar a pessoa da OS a uma pessoa do Financeiro (${grupos.size}) <span style="font-weight:400; color:var(--muted);">— feito uma vez; nas próximas importações o vínculo já vem pronto.</span></div>${[...grupos.values()].map(g => `<div class="imp-grupo" data-imp-g="${vinEsc(g.osp)}" style="padding:6px 0; border-top:1px dashed var(--border);"><div style="font-size:.8rem;"><strong>${vinEsc(g.nome || ('OS #' + g.osp))}</strong> <small style="color:var(--muted);">OS #${vinEsc(g.osp)}${g.naOs ? ' · na OS: ' + vinEsc(g.naOs) : ''} · ${g.n} linha(s) · ${formatarMoeda(g.total)}${g.atual ? ' · hoje ligada a: ' + vinEsc(g.atual.nome) : ''}</small></div><div class="imp-sug" data-imp-sug="${vinEsc(g.osp)}" style="display:flex; gap:6px; flex-wrap:wrap; margin:4px 0;"></div><div style="position:relative;"><input type="text" class="imp-busca" data-osp="${vinEsc(g.osp)}" placeholder="Buscar a pessoa do Financeiro (parte do nome ou código)…" autocomplete="off" style="width:100%;"><div class="lista-sugestoes-autocomplete imp-lista" data-imp-lista="${vinEsc(g.osp)}"></div></div></div>`).join('')}</div>` : ''}
+      ${imp.semTabelaTipos && imp.linhas.some(l => l.osTipo) ? '<p style="font-size:.78rem; color:#a15c00; margin:0 0 8px;">⚠ A tabela de planos por tipo ainda não existe: rode o arquivo <strong>staff-os-tipos.sql</strong> no Supabase. Sem ela, o plano escolhido vale só nesta importação.</p>' : ''}
+      ${gTipos.size ? `<div style="border:1.5px solid var(--brand-2); border-radius:10px; padding:10px 12px; margin:0 0 10px; background:var(--brand-soft);"><div style="font-size:.82rem; font-weight:700; margin-bottom:6px;">📒 Plano de contas por tipo (${gTipos.size}) <span style="font-weight:400; color:var(--muted);">— escolha uma vez; nas próximas importações o tipo já vem com o plano.</span></div>${[...gTipos.values()].map(g => `<div class="imp-gtipo" data-imp-t="${vinEsc(g.tipo)}" style="padding:6px 0; border-top:1px dashed var(--border);"><div style="font-size:.8rem;"><strong>${vinEsc(g.tipo.toUpperCase())}</strong> <small style="color:var(--muted);">${g.n} linha(s) · ${formatarMoeda(g.total)}${g.atual ? ' · hoje no plano ' + vinEsc(g.atual) : ''}</small></div><div style="position:relative;"><input type="text" class="imp-tbusca" placeholder="Buscar o plano de contas (código ou descrição)…" autocomplete="off" style="width:100%;"><div class="lista-sugestoes-autocomplete imp-tlista"></div></div></div>`).join('')}</div>` : ''}
       ${gProf.size ? `<div style="border:1.5px solid var(--brand-2); border-radius:10px; padding:10px 12px; margin:0 0 10px;"><div style="font-size:.82rem; font-weight:700; margin-bottom:6px;">👤 Ligar a pessoa do Financeiro a um profissional do Staff (${gProf.size}) <span style="font-weight:400; color:var(--muted);">— sem isso a linha entra como terceirizado (sem função principal). Feito uma vez; fica no cadastro do profissional.</span></div>${[...gProf.values()].map(g => `<div class="imp-gprof" data-imp-gp="${vinEsc(g.id)}" style="padding:6px 0; border-top:1px dashed var(--border);"><div style="font-size:.8rem;"><strong>${vinEsc(g.nome)}</strong> <small style="color:var(--muted);">#${vinEsc(g.codigo)} · ${g.n} linha(s)${g.nomeOs ? ' · na OS: ' + vinEsc(g.nomeOs) : ''}</small></div><div class="imp-psug" style="display:flex; gap:6px; flex-wrap:wrap; margin:4px 0;"></div><div style="position:relative;"><input type="text" class="imp-pbusca" placeholder="Buscar o profissional do Staff pelo nome…" autocomplete="off" style="width:100%;"><div class="lista-sugestoes-autocomplete imp-plista"></div></div></div>`).join('')}</div>` : ''}
       <div id="imp_tabela" style="max-height:46vh; overflow:auto; border:1px solid var(--border); border-radius:8px;"><table class="vin-tabela" style="font-size:.76rem;"><thead><tr><th><input type="checkbox" id="imp_marcar_todos" title="Marcar / desmarcar todas as linhas válidas (sem erro e sem aviso de duplicado)" ${elegiveis.length && elegiveis.every(l => l.incluir) ? 'checked' : ''} ${elegiveis.length ? '' : 'disabled'}></th><th>Lin.</th><th>Pessoa / função</th><th>Período</th><th style="text-align:right;">Valor</th><th>Classificação</th><th>Observação</th><th>Situação</th></tr></thead><tbody>
       ${imp.linhas.map((L, i) => {
@@ -6490,7 +6552,7 @@
         return `<tr style="${L.incluir ? '' : 'opacity:.62;'}"><td><input type="checkbox" data-imp-i="${i}" ${L.incluir ? 'checked' : ''} ${podeMarcar ? '' : 'disabled'}></td><td>${L.n}</td>
           <td><strong>${vinEsc(L.pessoa ? L.pessoa.nome : (L.nomeOs || L.nomeCsv || '—'))}</strong> <small style="color:var(--muted);">${L.pessoa ? '#' + vinEsc(L.pessoa.codigo ?? L.pessoa.id) : ''}</small>${L.terceiro ? ' <span class="tag-vinc ok">terceirizado</span>' : ''}${L.via ? ` <small style="color:var(--muted);" title="Como a pessoa foi achada">(${vinEsc(L.via)})</small>` : ''}${L.osp && L.pessoa ? ` <button type="button" data-imp-trocar="${vinEsc(L.osp)}" title="Trocar a pessoa do Financeiro ligada a esta pessoa da OS" style="border:0; background:none; cursor:pointer; font-size:.8rem;">✎</button>` : ''}<br><small style="color:var(--muted);">${vinEsc(L.funcaoNome || '—')}</small></td>
           <td style="white-space:nowrap;">${per}</td><td style="text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums;">${L.qtd !== 1 ? L.qtd + ' × ' + formatarMoeda(L.vlr) + '<br>' : ''}<strong>${formatarMoeda(L.bruto)}</strong></td>
-          <td><small>${clas}</small></td><td><small>${vinEsc(L.obs)}</small></td><td><small>${sit}</small></td></tr>`;
+          <td><small>${clas}</small>${L.osTipo && L.plaId ? ` <button type="button" data-imp-trocar-tipo="${vinEsc(L.osTipo)}" title="Trocar o plano de contas do tipo ${vinEsc(L.osTipo.toUpperCase())}" style="border:0; background:none; cursor:pointer; font-size:.8rem;">✎</button>` : ''}</td><td><small>${vinEsc(L.obs)}</small></td><td><small>${sit}</small></td></tr>`;
       }).join('')}</tbody></table></div>
       <div style="display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:12px; flex-wrap:wrap;">
         <span id="imp_msg" style="font-size:.8rem; flex:1;"></span>
@@ -6502,6 +6564,20 @@
     document.getElementById('btnImpGravar').addEventListener('click', impGravar);
     { const rol2 = rolador, tabNova = document.getElementById('imp_tabela'); if(rol2) rol2.scrollTop = rolY; if(tabNova) tabNova.scrollTop = tabY; }
     box.querySelectorAll('[data-imp-trocar]').forEach(bt => bt.addEventListener('click', () => { imp.trocar.add(bt.dataset.impTrocar); impRender(); }));
+    box.querySelectorAll('[data-imp-trocar-tipo]').forEach(bt => bt.addEventListener('click', () => { imp.trocarTipo.add(bt.dataset.impTrocarTipo); impRender(); }));
+    box.querySelectorAll('.imp-gtipo').forEach(grp => {
+      const tipo = grp.dataset.impT, inp = grp.querySelector('.imp-tbusca'), lista = grp.querySelector('.imp-tlista');
+      let achados = [];
+      const mostra = () => {
+        const t = impNf(inp.value);
+        achados = pagCat.planos.filter(p => !t || impNf(String(p.codigo ?? '') + ' ' + (p.descricao || '')).includes(t)).slice(0, 10);
+        lista.innerHTML = achados.length ? achados.map((p, k) => `<div class="sugestao-autocomplete" data-k="${k}">${vinEsc(p.codigo)} <small style="color:var(--muted);">${vinEsc(p.descricao)}</small></div>`).join('') : '<div class="sugestao-autocomplete-vazia">Nenhum plano de contas encontrado.</div>';
+        lista.classList.add('show');
+      };
+      inp.addEventListener('input', mostra); inp.addEventListener('focus', mostra); inp.addEventListener('click', mostra);
+      inp.addEventListener('blur', () => setTimeout(() => lista.classList.remove('show'), 150));
+      lista.addEventListener('mousedown', (e) => { const el = e.target.closest('[data-k]'); if(!el) return; e.preventDefault(); impEscolherPlano(tipo, achados[Number(el.dataset.k)]); });
+    });
     box.querySelectorAll('.imp-gprof').forEach(grp => {
       const g = gProf.get(Number(grp.dataset.impGp)) || gProf.get(grp.dataset.impGp); if(!g) return;
       const inp = grp.querySelector('.imp-pbusca'), lista = grp.querySelector('.imp-plista'), sug = grp.querySelector('.imp-psug');
@@ -6579,6 +6655,8 @@
           msgVinc = ev ? `\n\n⚠ Os vínculos NÃO foram salvos: ${ev.message}` : `\n\n🔗 ${vincs.size} vínculo(s) pessoa da OS → pessoa do Financeiro salvo(s) para as próximas importações.`;
         }
       }
+      { const tipos = [...new Set(sel.map(L => L.osTipo).filter(t => t && imp.picksTipo.has(t) && String(imp.vincTipo.get(t)) !== String(imp.picksTipo.get(t).id)))];
+        const ep = await impSalvarPlanos(tipos); if(ep) msgVinc += `\n\n⚠ O plano de contas por tipo NÃO foi salvo: ${ep}.`; }
       await registrarSentinelaStaff('staff_recibo_importado', `Importou o CSV «${imp.arquivo}» no recibo Nº ${numero}: ${sel.length} lançamento(s), ${formatarMoeda(sel.reduce((a, l) => a + l.bruto, 0))}`, null, numero);
       document.getElementById('modalImportarCsv').classList.remove('show');
       await carregarRecibos();
@@ -6586,9 +6664,27 @@
       abrirLancamentosDireto(numero);
     } catch(e){ msg.style.color = 'var(--danger)'; msg.textContent = '⚠️ ' + e.message; btn.disabled = false; btn.textContent = '📥 Criar recibo novo'; }
   }
+  // uma conferência de cada vez: duas ao mesmo tempo enchiam a mesma lista (linhas repetidas e misturadas)
+  let impFila = Promise.resolve();
+  function impConferir(){
+    impFila = impFila.catch(() => {}).then(async () => { await impAnalisar(imp.rowsBrutas); impRender(); });
+    return impFila;
+  }
+  // PERÍODO: só vale quando a data está COMPLETA e o usuário tecla Enter ou sai do campo (durante a digitação do ano o navegador já entrega 0002, 0020, 0202…)
+  async function impAplicarPeriodo(){
+    const de = document.getElementById('imp_de'), ate = document.getElementById('imp_ate'), aviso = document.getElementById('imp_periodo_aviso');
+    const incompleta = [de, ate].some(c => (c.validity && c.validity.badInput) || (c.value && c.value < '2000-01-01'));
+    aviso.textContent = incompleta ? '⚠ Data incompleta: a lista continua como estava.' : '';
+    if(incompleta || (de.value === imp.de && ate.value === imp.ate)) return;   // nada mudou: não refaz (e não perde as marcações)
+    imp.de = de.value; imp.ate = ate.value;
+    if(!imp.rowsBrutas || !imp.rowsBrutas.length) return;
+    document.getElementById('imp_corpo').innerHTML = '<p style="font-size:.84rem; color:var(--muted);">Conferindo o período…</p>';
+    try{ await impConferir(); }
+    catch(e){ imp.erroGeral = 'Não consegui conferir o período: ' + e.message; impRender(); }
+  }
   async function impProcessarTexto(txt, nomeExibido){
     const box = document.getElementById('imp_corpo'); box.innerHTML = '<p style="font-size:.84rem; color:var(--muted);">Conferindo o arquivo…</p>';
-    try{ imp.arquivo = nomeExibido; imp.rowsBrutas = impCsvParse(txt); await impAnalisar(imp.rowsBrutas); impRender(); }
+    try{ imp.arquivo = nomeExibido; imp.rowsBrutas = impCsvParse(txt); await impConferir(); }
     catch(e){ imp.erroGeral = 'Não consegui ler o arquivo: ' + e.message; impRender(); }
   }
   async function impLerArquivo(file){
@@ -6640,13 +6736,13 @@
       ov.innerHTML = `<div class="modal-lista" style="max-width:1100px; width:96vw; max-height:94vh;"><div class="modal-lista-head"><h3>Importar recibo por CSV</h3><button class="drawer-close" id="btnImpFechar">✕ Fechar</button></div>
         <div class="modal-lista-body">
           <p style="font-size:.8rem; color:var(--muted); margin:0 0 8px;">Escolha o arquivo CSV gerado pelo aplicativo de ordens de serviço. O sistema confere cada linha e cria <strong>um recibo novo</strong> (aberto), com um lançamento por linha: o profissional vem do <strong>código do Financeiro</strong> (COD_FINANCEIRO), a <strong>função</strong> é a função principal dele e a <strong>observação</strong> vem da coluna OBS. Nada é gravado até você confirmar.<br>
-          Colunas: <code style="white-space:normal; word-break:break-all;">Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO;ID_OS;ID_PESSOA_OS;NOME_OS</code> (separador «;» ou «,»; obrigatórias: Data_inicio, Vlr_diaria e COD_FINANCEIRO <em>ou</em> ID_PESSOA_OS). Quem não tiver vínculo aparece no quadro «Ligar a pessoa da OS…»: escolha a pessoa do Financeiro uma vez e o vínculo fica salvo.</p>
+          Colunas: <code style="white-space:normal; word-break:break-all;">Recibo;Tipo_Extra;NomeFuncionario;Funcao;Evento;Setor;Empresa;Data_inicio;Data_fim;Vlr_diaria;Qtd;CODCTA;OBS;COD_FINANCEIRO;DESC_FUNCAO;ID_OS;ID_PESSOA_OS;NOME_OS</code> (separador «;» ou «,»; obrigatórias: Data_inicio, Vlr_diaria e COD_FINANCEIRO <em>ou</em> ID_PESSOA_OS). Quem não tiver vínculo aparece no quadro «Ligar a pessoa da OS…»: escolha a pessoa do Financeiro uma vez e o vínculo fica salvo. Tipo de diária sem plano de contas aparece no quadro «Plano de contas por tipo», também escolhido uma vez só.</p>
           <div style="display:flex; gap:10px; align-items:end; flex-wrap:wrap; margin-bottom:10px;">
             <div><button type="button" class="btn-novo" id="btnImpDrive" title="Busca o arquivo staff_recibos_os.csv na pasta do Google Drive onde o coletor grava">☁ Buscar do Drive</button> <button type="button" id="btnImpDriveCfg" title="Endereço do script e token do Drive" style="border:0; background:none; cursor:pointer; font-size:1rem;">⚙</button></div>
             <div><input type="file" id="imp_arquivo" accept=".csv,.txt,text/csv" title="ou escolha um arquivo do computador"></div>
-            <div class="field-group" style="margin:0;"><label>Período a importar — de <span style="font-weight:400;">(Data_inicio)</span></label><input type="date" id="imp_de"></div>
+            <div class="field-group" style="margin:0;"><label>Período a importar — de <span style="font-weight:400;">(previsão de pagamento)</span></label><input type="date" id="imp_de"></div>
             <div class="field-group" style="margin:0;"><label>até</label><input type="date" id="imp_ate"></div>
-            <span style="font-size:.74rem; color:var(--muted); flex:1; min-width:200px;">Só as linhas com Data_inicio dentro do período entram. Padrão: de 3 dias atrás até hoje; apague as datas para ver o arquivo todo.</span>
+            <span style="font-size:.74rem; color:var(--muted); flex:1; min-width:200px;">Só as linhas com <strong>previsão de pagamento</strong> (Previsao_pagamento) dentro do período entram; linha sem previsão vale pela Data_inicio. Padrão: de 3 dias atrás até hoje; apague as datas para ver o arquivo todo. A lista só atualiza ao teclar <strong>Enter</strong> ou sair do campo. <span id="imp_periodo_aviso" style="color:var(--danger);"></span></span>
           </div>
           <div id="imp_drive_cfg" style="display:none; border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-bottom:8px; font-size:.8rem;">
             <div class="field-row" style="align-items:end;"><div class="field-group"><label>Endereço do script do Google (termina em /exec)</label><input type="text" id="imp_drive_url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div>
@@ -6667,15 +6763,16 @@
         if(!IMP_URL_OK.test(u) || !t){ m.style.color = 'var(--danger)'; m.textContent = 'Endereço inválido (deve ser https://script.google.com/macros/s/…/exec) ou token vazio.'; return; }
         impDriveSalvar(u, t); document.getElementById('imp_drive_cfg').style.display = 'none'; m.style.color = 'var(--brand-2)'; m.textContent = 'Salvo neste navegador.'; impBuscarDrive();
       });
-      ['imp_de', 'imp_ate'].forEach(id => document.getElementById(id).addEventListener('change', async () => { if(imp.rowsBrutas && imp.rowsBrutas.length){ document.getElementById('imp_corpo').innerHTML = '<p style="font-size:.84rem; color:var(--muted);">Conferindo o período…</p>'; await impAnalisar(imp.rowsBrutas); impRender(); } }));
+      ['imp_de', 'imp_ate'].forEach(id => { const c = document.getElementById(id); c.addEventListener('blur', impAplicarPeriodo); c.addEventListener('keydown', (e) => { if(e.key === 'Enter'){ e.preventDefault(); impAplicarPeriodo(); } }); });
     }
     document.getElementById('imp_arquivo').value = ''; document.getElementById('imp_corpo').innerHTML = '';
-    imp.linhas = []; imp.erroGeral = ''; imp.picks = new Map(); imp.trocar = new Set(); imp.sugestoes = new Map(); imp.rowsBrutas = null;
+    imp.linhas = []; imp.erroGeral = ''; imp.picks = new Map(); imp.trocar = new Set(); imp.sugestoes = new Map(); imp.vincTipo = new Map(); imp.picksTipo = new Map(); imp.trocarTipo = new Set(); imp.rowsBrutas = null;
     document.getElementById('imp_drive_msg').textContent = ''; document.getElementById('imp_drive_cfg').style.display = 'none';
     // período padrão: de 3 dias atrás até hoje (data local); dá para mudar ou apagar (em branco = arquivo todo)
     const fmtLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const hojeLocal = new Date(), tresAtras = new Date(hojeLocal.getFullYear(), hojeLocal.getMonth(), hojeLocal.getDate() - 3);
     document.getElementById('imp_de').value = fmtLocal(tresAtras); document.getElementById('imp_ate').value = fmtLocal(hojeLocal);
+    imp.de = fmtLocal(tresAtras); imp.ate = fmtLocal(hojeLocal); document.getElementById('imp_periodo_aviso').textContent = '';
     ov.classList.add('show');
     const dcfg = impDriveCfg(); if(dcfg.url && dcfg.token) impBuscarDrive();   // já configurado neste navegador: baixa o arquivo do Drive sem precisar localizar
   }
@@ -6753,15 +6850,18 @@
   }
   // DIAS FULL (02/12/2026): datas em que todos trabalham (opcional; marcadas clicando no dia, na grade). staff-escala-dias-full.sql
   const escDataFull = (iso) => (Array.isArray(esc.config.datas_full) ? esc.config.datas_full : []).find(x => x.data === iso) || null;
+  // FOLGA GERAL (04/12/2026): dia em que TODOS folgam (feriado, recesso…). É folga A MAIS: cada um mantém a folga do rodízio em outro dia. staff-escala-dias-folga.sql
+  const escDataLivre = (iso) => (Array.isArray(esc.config.datas_folga) ? esc.config.datas_folga : []).find(x => x.data === iso) || null;
   const escAberto = (iso) => esc.config.dias_funcionamento.includes(escDow(iso)) || !!escDataFull(iso);   // dia full em dia fechado (ex.: domingo) abre a loja
   const escSemanaDias = (iso) => { const seg = escSomaDias(iso, -((escDow(iso) + 6) % 7)); return Array.from({ length: 7 }, (_, k) => escSomaDias(seg, k)); };   // segunda..domingo
   // posição de cada um no rodízio: em sequência DENTRO da função, para colegas da mesma função folgarem em dias diferentes
   const escOrdemRodizio = () => escBlocos(esc.profs).flatMap(b => b.profs);
   // dia de folga automático (rodízio): cada semana a posição de folga de cada funcionário avança 1; dia full nunca é folga (ela vai para outro dia da semana)
   function escTipoAuto(i, iso){
-    if(!escAberto(iso)) return 'folga';
+    if(!escAberto(iso) || escDataLivre(iso)) return 'folga';
     if(escDataFull(iso)) return 'trabalho';
-    const abertos = escSemanaDias(iso).filter(escAberto), livres = abertos.filter(d => !escDataFull(d));
+    // a folga geral conta como dia aberto (a folga do rodízio continua existindo), mas o rodízio não cai nela nem em dia full
+    const abertos = escSemanaDias(iso).filter(escAberto), livres = abertos.filter(d => !escDataFull(d) && !escDataLivre(d));
     const nFolgas = Math.min(livres.length, Math.max(0, abertos.length - esc.config.dias_trabalho_semana)), w = escSemana(iso);
     for(let k = 0; k < nFolgas; k++){ if(livres[(((i * nFolgas + w + k) % livres.length) + livres.length) % livres.length] === iso) return 'folga'; }
     return 'trabalho';
@@ -6776,6 +6876,23 @@
     const { data, error } = await sb.from('staff_escala_config').select('*').eq('unidade_negocio_id', agenciaId).maybeSingle();
     esc.config = (!error && data && data.ativo) ? data : null;
     const tab = document.getElementById('tabEscala'); if(tab) tab.style.display = esc.config ? 'flex' : 'none';
+    const chk = document.getElementById('cfgUsaEscala'); if(chk) chk.checked = !!esc.config;
+  }
+  // liga/desliga a escala da unidade (aba Permissões, só administrador/principal)
+  async function escAlternarUso(){
+    const chk = document.getElementById('cfgUsaEscala'), msg = document.getElementById('cfgEscalaMsg'), marcar = chk.checked;
+    if(papelStaffAtual !== 'administrador'){ chk.checked = !marcar; return; }
+    chk.disabled = true; msg.style.color = 'var(--muted)'; msg.textContent = 'Salvando…';
+    try{
+      const r = await sb.from('staff_escala_config').upsert({ unidade_negocio_id: agenciaId, ativo: marcar }, { onConflict: 'unidade_negocio_id' }).select('unidade_negocio_id');
+      if(r.error) throw new Error(r.error.message);
+      if(!r.data || !r.data.length) throw new Error('sem permissão para alterar.');
+      await registrarSentinelaStaff('staff_escala_uso', marcar ? 'Ativou a escala de trabalho da unidade' : 'Desativou a escala de trabalho da unidade');
+      await escVerificar();
+      msg.style.color = 'var(--brand-2)'; msg.textContent = marcar ? '✓ Escala ativada. A aba «Escala» está no menu.' : '✓ Escala desativada.';
+    }catch(e){
+      chk.checked = !marcar; msg.style.color = 'var(--danger)'; msg.textContent = '⚠ Não consegui salvar: ' + e.message;
+    }finally{ chk.disabled = false; }
   }
   async function escCarregar(){
     if(!esc.config) return;
@@ -6801,10 +6918,14 @@
 
   // BLOCOS POR FUNÇÃO (02/12/2026): pela função principal; vale para a tela, o PDF, os parâmetros e a ordem do rodízio (escOrdemRodizio)
   const escNomeFuncao = (p) => (p.staff_funcoes && p.staff_funcoes.nome) || (todasFuncoes.find(f => f.id === p.funcao_principal_id) || {}).nome || '';
+  // a unidade escolhe em ⚙ Parâmetros: blocos e rodízio por FUNÇÃO principal (padrão) ou por SETOR DE ATUAÇÃO (05/12/2026, staff-escala-agrupar.sql)
+  const escPorSetor = () => !!esc.config && esc.config.agrupar_por === 'setor';
+  const escRotGrupo = () => escPorSetor() ? 'setor de atuação' : 'função';
+  const escNomeSetor = (p) => (subsetoresAtuacao.find(x => String(x.id) === String(p.subsetor_atuacao_id)) || {}).nome || '';
   function escBlocos(lista){
-    const mapa = new Map();
-    lista.forEach(p => { const k = escNomeFuncao(p).trim(); if(!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(p); });
-    return [...mapa.entries()].sort((a, b) => (!a[0]) - (!b[0]) || a[0].localeCompare(b[0], 'pt-BR')).map(([nome, profs]) => ({ nome: nome || 'Sem função', profs }));
+    const mapa = new Map(), porSetor = escPorSetor();
+    lista.forEach(p => { const k = (porSetor ? escNomeSetor(p) : escNomeFuncao(p)).trim(); if(!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(p); });
+    return [...mapa.entries()].sort((a, b) => (!a[0]) - (!b[0]) || a[0].localeCompare(b[0], 'pt-BR')).map(([nome, profs]) => ({ nome: nome || (porSetor ? 'Sem setor de atuação' : 'Sem função'), profs }));
   }
   const escQtdTrabalhando = (lista, iso) => lista.filter(p => { const r = esc.dias.get(p.id + '|' + iso); return r && r.tipo === 'trabalho'; }).length;
   const escTemDia = (lista, iso) => lista.some(p => esc.dias.get(p.id + '|' + iso));
@@ -6816,7 +6937,7 @@
     const dias = escDias(), { de, ate } = escPeriodo(), rotulo = escRotulo(), novas = [];
     escOrdemRodizio().forEach((p, i) => dias.forEach(iso => { const ex = esc.dias.get(p.id + '|' + iso); if(ex && ex.editado) return; novas.push(escLinhaAuto(p, i, iso)); }));
     const editados = [...esc.dias.values()].filter(x => x.editado && String(x.data).slice(0, 10) >= de && String(x.data).slice(0, 10) <= ate).length;
-    if(!confirm(`Gerar a escala de ${rotulo} para ${esc.profs.length} funcionário(s) CLT, com rodízio semanal de folga dentro de cada função?` + (dias.some(escDataFull) ? `\n\nDia(s) full no ${esc.modo === 'mes' ? 'mês' : 'período'} (todos trabalham): ${dias.filter(escDataFull).map(d => d.slice(8, 10) + '/' + d.slice(5, 7)).join(', ')}.` : '') + (editados ? `\n\n${editados} dia(s) ajustados à mão serão mantidos.` : '') + `\n\nOs demais dias de ${rotulo} serão refeitos; os de fora não mudam.`)) return;
+    if(!confirm(`Gerar a escala de ${rotulo} para ${esc.profs.length} funcionário(s) CLT, com rodízio semanal de folga dentro de cada ${escRotGrupo()}?` + (dias.some(escDataFull) ? `\n\nDia(s) full no ${esc.modo === 'mes' ? 'mês' : 'período'} (todos trabalham): ${dias.filter(escDataFull).map(d => d.slice(8, 10) + '/' + d.slice(5, 7)).join(', ')}.` : '') + (dias.some(escDataLivre) ? `\n\nFolga geral (todos de folga): ${dias.filter(escDataLivre).map(escDM).join(', ')}.` : '') + (editados ? `\n\n${editados} dia(s) ajustados à mão serão mantidos.` : '') + `\n\nOs demais dias de ${rotulo} serão refeitos; os de fora não mudam.`)) return;
     const btn = document.getElementById('escBtnGerar'); btn.disabled = true; btn.textContent = 'Gerando…';
     try{
       for(let k = 0; k < novas.length; k += 400){
@@ -6829,26 +6950,30 @@
     finally { btn.disabled = false; escMostrarFiltros(); }
   }
 
-  // ---------- dia full: marcar/desmarcar pela grade; só a semana daquele dia é refeita (ajustes à mão são mantidos)
+  // ---------- dia full e folga geral: marcar/desmarcar pela grade; só a semana daquele dia é refeita (ajustes à mão são mantidos)
   async function escRefazerSemana(iso){
     const novas = [];
     escOrdemRodizio().forEach((p, i) => escSemanaDias(iso).forEach(d => { const ex = esc.dias.get(p.id + '|' + d); if(ex && !ex.editado) novas.push(escLinhaAuto(p, i, d)); }));
     if(novas.length){ const { error } = await sb.from('staff_escala_dias').upsert(novas, { onConflict: 'profissional_id,data' }); if(error) throw new Error(error.message); }
     return novas.length;
   }
-  async function escSalvarDiaFull(iso, marcar, motivo){
-    const atual = await sb.from('staff_escala_config').select('datas_full').eq('unidade_negocio_id', agenciaId).maybeSingle();   // lê de novo: outra pessoa pode ter marcado outro dia
+  // tipo = 'full' (todos trabalham) ou 'folga' (todos folgam); um dia só pode ser um dos dois
+  async function escSalvarDiaEspecial(iso, tipo, marcar, motivo){
+    const col = tipo === 'full' ? 'datas_full' : 'datas_folga', outra = tipo === 'full' ? 'datas_folga' : 'datas_full', nomeTipo = tipo === 'full' ? 'dia full' : 'folga geral';
+    const atual = await sb.from('staff_escala_config').select('*').eq('unidade_negocio_id', agenciaId).maybeSingle();   // lê de novo: outra pessoa pode ter marcado outro dia
     if(atual.error) throw new Error(atual.error.message);
-    const lista = ((atual.data && atual.data.datas_full) || []).filter(x => x.data !== iso);
+    const lista = ((atual.data && atual.data[col]) || []).filter(x => x.data !== iso);
     if(marcar) lista.push({ data: iso, motivo });
     lista.sort((a, b) => a.data.localeCompare(b.data));
-    const { data, error } = await sb.from('staff_escala_config').update({ datas_full: lista }).eq('unidade_negocio_id', agenciaId).select('unidade_negocio_id');
+    const upd = { [col]: lista }, daOutra = (atual.data && atual.data[outra]) || [];
+    if(marcar && daOutra.some(x => x.data === iso)) upd[outra] = daOutra.filter(x => x.data !== iso);
+    const { data, error } = await sb.from('staff_escala_config').update(upd).eq('unidade_negocio_id', agenciaId).select('unidade_negocio_id');
     if(error || !data || !data.length) throw new Error(error ? error.message : 'sem permissão para alterar a escala.');
-    esc.config.datas_full = lista;
+    Object.assign(esc.config, upd);
     const br = iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
-    await registrarSentinelaStaff('staff_escala_dia_full', `${marcar ? 'Marcou' : 'Removeu'} o dia full ${br}${marcar && motivo ? ' (' + motivo + ')' : ''} na escala`);
+    await registrarSentinelaStaff(tipo === 'full' ? 'staff_escala_dia_full' : 'staff_escala_folga_geral', `${marcar ? 'Marcou' : 'Removeu'} ${tipo === 'full' ? 'o dia full' : 'a folga geral de'} ${br}${marcar && motivo ? ' (' + motivo + ')' : ''} na escala`);
     try{ await escRefazerSemana(iso); }
-    catch(e){ throw new Error('o dia full foi salvo, mas a semana não foi refeita (' + e.message + '). Use «Gerar escala».'); }
+    catch(e){ throw new Error(`a marcação de ${nomeTipo} foi salva, mas a semana não foi refeita (` + e.message + '). Use «Gerar escala».'); }
     finally { await escCarregar(); }
   }
   function escAbrirDia(iso){
@@ -6861,25 +6986,38 @@
       document.body.appendChild(ov);
       document.getElementById('btnEfFechar').addEventListener('click', () => ov.classList.remove('show'));
     }
-    const full = escDataFull(iso), br = iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
-    document.getElementById('efTitulo').textContent = `${ESC_SEM[escDow(iso)]} ${br}${full ? ' — ⭐ dia full' : ''}`;
+    const full = escDataFull(iso), livre = escDataLivre(iso), marcado = full || livre, br = iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+    const lojaAbre = esc.config.dias_funcionamento.includes(escDow(iso)), temFull = 'datas_full' in esc.config, temFolga = 'datas_folga' in esc.config;
+    document.getElementById('efTitulo').textContent = `${ESC_SEM[escDow(iso)]} ${br}${full ? ' — ⭐ dia full' : livre ? ' — 🏖 folga geral' : ''}`;
     const corpo = document.getElementById('efCorpo');
-    if(!('datas_full' in esc.config)){
-      corpo.innerHTML = '<p style="font-size:.84rem;">Para usar o dia full, falta rodar o arquivo <strong>staff-escala-dias-full.sql</strong> no Supabase.</p>';
-    } else {
-      const trab = escQtdTrabalhando(esc.profs, iso);
-      corpo.innerHTML = `
-        <p style="font-size:.82rem; margin:0 0 8px;">${escTemDia(esc.profs, iso) ? `Hoje na grade: <strong>${trab}</strong> de ${esc.profs.length} trabalham neste dia.` : 'A escala deste dia ainda não foi gerada.'}</p>
-        <p style="font-size:.8rem; color:var(--muted); margin:0 0 10px;">${full ? 'Ao remover, a semana volta ao rodízio normal.' : 'No dia full <strong>todos trabalham</strong>; quem folgaria nele passa a folgar em outro dia da mesma semana.' + (esc.config.dias_funcionamento.includes(escDow(iso)) ? '' : ' Este é um dia em que a loja normalmente não abre: cada um ganha mais uma folga na semana.')} A semana é refeita; o que você ajustou à mão é mantido.</p>
-        ${full ? (full.motivo ? `<p style="font-size:.84rem;">Motivo: <strong>${vinEsc(full.motivo)}</strong></p>` : '') : '<div class="field-row"><div class="field-group"><label>Motivo (opcional)</label><input type="text" id="ef_motivo" maxlength="60" placeholder="Ex.: véspera de Natal"></div></div>'}
-        <div style="display:flex; gap:8px; margin-top:10px;"><button type="button" class="btn-novo" id="btnEfOk" style="flex:1;">${full ? 'Remover dia full' : '⭐ Marcar como dia full'}</button></div>`;
-      document.getElementById('btnEfOk').onclick = async () => {
-        const bt = document.getElementById('btnEfOk'), motivo = full ? '' : document.getElementById('ef_motivo').value.trim();
-        bt.disabled = true; bt.textContent = 'Salvando…';
-        try{ await escSalvarDiaFull(iso, !full, motivo); ov.classList.remove('show'); }
-        catch(e){ bt.disabled = false; bt.textContent = full ? 'Remover dia full' : '⭐ Marcar como dia full'; alert('Atenção: ' + e.message); }
-      };
-    }
+    const trab = escQtdTrabalhando(esc.profs, iso);
+    const podeFull = !marcado && temFull, podeFolga = !marcado && temFolga && lojaAbre;
+    let explica;
+    if(full) explica = 'Ao remover, a semana volta ao rodízio normal.';
+    else if(livre) explica = 'Ao remover, o dia volta a ser de trabalho normal e a semana é refeita.';
+    else explica = '<strong>⭐ Dia full</strong>: todos trabalham; quem folgaria nele passa a folgar em outro dia da mesma semana.' + (lojaAbre ? '' : ' Este é um dia em que a loja normalmente não abre: cada um ganha mais uma folga na semana.')
+      + '<br><strong>🏖 Folga para todos</strong>: ' + (lojaAbre ? 'ninguém trabalha. É uma folga <strong>a mais</strong>: cada um continua com a folga do rodízio em outro dia da semana.' : 'a loja já não abre neste dia, por isso não há o que marcar.');
+    const faltaSql = [temFull ? '' : 'staff-escala-dias-full.sql (dia full)', temFolga ? '' : 'staff-escala-dias-folga.sql (folga para todos)'].filter(Boolean);
+    corpo.innerHTML = `
+      <p style="font-size:.82rem; margin:0 0 8px;">${escTemDia(esc.profs, iso) ? `Hoje na grade: <strong>${trab}</strong> de ${esc.profs.length} trabalham neste dia.` : 'A escala deste dia ainda não foi gerada.'}</p>
+      <p style="font-size:.8rem; color:var(--muted); margin:0 0 10px;">${explica} A semana é refeita; o que você ajustou à mão é mantido.</p>
+      ${faltaSql.length && !marcado ? `<p style="font-size:.8rem; color:#a15c00; margin:0 0 10px;">Falta rodar no Supabase: <strong>${faltaSql.join(' e ')}</strong>.</p>` : ''}
+      ${marcado ? (marcado.motivo ? `<p style="font-size:.84rem;">Motivo: <strong>${vinEsc(marcado.motivo)}</strong></p>` : '') : (podeFull || podeFolga ? '<div class="field-row"><div class="field-group"><label>Motivo (obrigatório na folga para todos)</label><input type="text" id="ef_motivo" maxlength="60" placeholder="Ex.: feriado municipal, véspera de Natal"></div></div>' : '')}
+      <p id="ef_msg" style="font-size:.8rem; color:var(--danger); margin:0;"></p>
+      <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+        ${full ? '<button type="button" class="btn-novo" data-ef="full" style="flex:1;">Remover dia full</button>' : ''}
+        ${livre ? '<button type="button" class="btn-novo" data-ef="folga" style="flex:1;">Remover folga geral</button>' : ''}
+        ${podeFull ? '<button type="button" class="btn-novo" data-ef="full" style="flex:1;">⭐ Marcar como dia full</button>' : ''}
+        ${podeFolga ? '<button type="button" class="btn-novo" data-ef="folga" style="flex:1;">🏖 Marcar folga para todos</button>' : ''}
+      </div>`;
+    const botoes = [...corpo.querySelectorAll('[data-ef]')];
+    botoes.forEach(bt => bt.onclick = async () => {
+      const tipo = bt.dataset.ef, campo = document.getElementById('ef_motivo'), motivo = marcado || !campo ? '' : campo.value.trim(), rotulo = bt.textContent;
+      if(!marcado && tipo === 'folga' && !motivo){ document.getElementById('ef_msg').textContent = 'Escreva o motivo da folga.'; campo.focus(); return; }
+      botoes.forEach(x => x.disabled = true); bt.textContent = 'Salvando…';
+      try{ await escSalvarDiaEspecial(iso, tipo, !marcado, motivo); ov.classList.remove('show'); }
+      catch(e){ botoes.forEach(x => x.disabled = false); bt.textContent = rotulo; alert('Atenção: ' + e.message); }
+    });
     ov.classList.add('show');
   }
 
@@ -6898,11 +7036,14 @@
         const sem = Array.from({ length: 7 }, (_, k) => escSomaDias(s, k)), rs = sem.map(get);
         if(rs.some(r => !r)) continue;   // semana incompleta (mês vizinho ainda sem escala): não confere
         const trab = rs.filter(r => r.tipo === 'trabalho'), min = trab.reduce((a, r) => a + (escLiquido(escMin(r.entrada), escMin(r.saida), r.intervalo_min) || 0), 0);
-        const nFull = sem.filter(escDataFull).length;
-        if(trab.length !== c.dias_trabalho_semana) av.push({ nivel: 'aviso', txt: `${nome(p)}: semana de ${fm(s)} com ${trab.length} dia(s) de trabalho (o esperado são ${c.dias_trabalho_semana})${nFull ? ` — a semana tem ${nFull} dia(s) full` : ''}.` });
-        else if(min !== c.dias_trabalho_semana * c.jornada_min) av.push({ nivel: 'aviso', txt: `${nome(p)}: semana de ${fm(s)} com ${escHM(min)} h (o esperado são ${escHM(c.dias_trabalho_semana * c.jornada_min)} h).` });
+        const nFull = sem.filter(escDataFull).length, nLivre = sem.filter(d => escDataLivre(d) && escAberto(d)).length;
+        const esperado = Math.max(0, c.dias_trabalho_semana - nLivre);   // folga geral é folga a mais: a semana tem menos dias de trabalho
+        const notas = [nFull ? `${nFull} dia(s) full` : '', nLivre ? `${nLivre} dia(s) de folga geral` : ''].filter(Boolean).join(' e ');
+        if(trab.length !== esperado) av.push({ nivel: 'aviso', txt: `${nome(p)}: semana de ${fm(s)} com ${trab.length} dia(s) de trabalho (o esperado são ${esperado})${notas ? ` — a semana tem ${notas}` : ''}.` });
+        else if(min !== esperado * c.jornada_min) av.push({ nivel: 'aviso', txt: `${nome(p)}: semana de ${fm(s)} com ${escHM(min)} h (o esperado são ${escHM(esperado * c.jornada_min)} h).` });
       }
       dias.forEach(iso => { const r = get(iso); if(r && r.tipo === 'folga' && escDataFull(iso)) av.push({ nivel: 'aviso', txt: `${nome(p)}: folga em ${fm(iso)}, que é dia full.` }); });
+      dias.forEach(iso => { const r = get(iso); if(r && r.tipo === 'trabalho' && escDataLivre(iso)) av.push({ nivel: 'aviso', txt: `${nome(p)}: escalado para trabalhar em ${fm(iso)}, que é folga geral.` }); });
       // dia a dia
       let seq = 0, maxSeq = 0, ant = null;
       todas.forEach(iso => {
@@ -6921,7 +7062,7 @@
     });
     // cobertura da loja
     dias.forEach(iso => {
-      if(!escAberto(iso)) return;
+      if(!escAberto(iso) || escDataLivre(iso)) return;
       const alguem = esc.profs.some(p => esc.dias.get(p.id + '|' + iso));
       if(!alguem) return;
       const n = esc.profs.filter(p => { const r = esc.dias.get(p.id + '|' + iso); return r && r.tipo === 'trabalho'; }).length;
@@ -6933,15 +7074,19 @@
   // ---------- tela
   function escRender(){
     const c = esc.config, dias = escDias(), grade = document.getElementById('escGrade');
+    document.getElementById('escAcoesPdf').innerHTML = '';   // a grade mudou: o PDF gerado antes ficaria desatualizado
     const doisMeses = dias[0].slice(0, 7) !== dias[dias.length - 1].slice(0, 7), rotDia = (iso) => doisMeses ? escDM(iso) : iso.slice(8, 10);
-    document.getElementById('escRegras').innerHTML = `<strong>${vinEsc(c.nome)}</strong> · ${c.dias_trabalho_semana} dias de trabalho por semana de ${escHM(c.jornada_min)} h (${escHM(c.dias_trabalho_semana * c.jornada_min)} h na semana) · loja ${c.dias_funcionamento.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => ESC_SEM[d]).join(', ')} · horário base ${escHM(escMin(c.entrada_base))}–${escHM(escMin(c.saida_base))}, intervalo ${escHM(c.intervalo_min)} · domingo de folga e <strong>rodízio semanal</strong> do outro dia de folga, dentro de cada função${dias.some(escDataFull) ? ` · <strong>⭐ dia(s) full:</strong> ${dias.filter(escDataFull).map(d => d.slice(8, 10) + '/' + d.slice(5, 7) + (escDataFull(d).motivo ? ' (' + vinEsc(escDataFull(d).motivo) + ')' : '')).join(', ')}` : ''}${escPodeEditar() ? ' · para marcar um dia full (todos trabalham), clique no número do dia' : ''}`;
+    document.getElementById('escRegras').innerHTML = `<strong>${vinEsc(c.nome)}</strong> · ${c.dias_trabalho_semana} dias de trabalho por semana de ${escHM(c.jornada_min)} h (${escHM(c.dias_trabalho_semana * c.jornada_min)} h na semana) · loja ${c.dias_funcionamento.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => ESC_SEM[d]).join(', ')} · horário base ${escHM(escMin(c.entrada_base))}–${escHM(escMin(c.saida_base))}, intervalo ${escHM(c.intervalo_min)} ${c.dias_funcionamento.includes(0) ? '' : ' · domingo de folga'} · <strong>rodízio semanal</strong> de folga, dentro de cada ${escRotGrupo()}${dias.some(escDataFull) ? ` · <strong>⭐ dia(s) full:</strong> ${dias.filter(escDataFull).map(d => d.slice(8, 10) + '/' + d.slice(5, 7) + (escDataFull(d).motivo ? ' (' + vinEsc(escDataFull(d).motivo) + ')' : '')).join(', ')}` : ''}${dias.some(escDataLivre) ? ` · <strong>🏖 folga geral:</strong> ${dias.filter(escDataLivre).map(d => escDM(d) + (escDataLivre(d).motivo ? ' (' + vinEsc(escDataLivre(d).motivo) + ')' : '')).join(', ')}` : ''}${escPodeEditar() ? ' · para marcar um dia full (todos trabalham) ou uma folga para todos, clique no número do dia' : ''}`;
     if(!esc.profs.length){ grade.innerHTML = '<div class="vazio">Nenhum funcionário CLT nesta escala. No cadastro do profissional, escolha <strong>Contrato = CLT</strong> (e confira em ⚙ Parâmetros quem está na escala).</div>'; document.getElementById('escConferencia').innerHTML = ''; document.getElementById('escResumo').textContent = ''; return; }
     const pode = escPodeEditar();
-    let h = `<table class="esc-tab"><thead><tr><th class="esc-nome">Funcionário</th>${dias.map(iso => { const f = escDataFull(iso); return `<th class="${f ? 'esc-full' : escDow(iso) === 0 ? 'esc-dom' : ''}" ${pode ? `data-escdia="${iso}"` : ''} title="${f ? 'Dia full' + (f.motivo ? ': ' + vinEsc(f.motivo) : '') : (pode ? 'Clique para marcar como dia full' : '')}">${f ? '★' : ''}${rotDia(iso)}<br><small>${ESC_SEM[escDow(iso)]}</small></th>`; }).join('')}<th>Horas</th></tr></thead><tbody>`;
+    let h = `<table class="esc-tab"><thead><tr><th class="esc-nome">Funcionário</th>${dias.map(iso => {
+      const f = escDataFull(iso), l = escDataLivre(iso), m = f || l;
+      const dica = m ? (f ? 'Dia full' : 'Folga para todos') + (m.motivo ? ': ' + vinEsc(m.motivo) : '') : (pode ? 'Clique para marcar dia full ou folga para todos' : '');
+      return `<th class="${f ? 'esc-full' : l ? 'esc-livre' : escDow(iso) === 0 ? 'esc-dom' : ''}" ${pode ? `data-escdia="${iso}"` : ''} title="${dica}">${f ? '★' : l ? '☼' : ''}${rotDia(iso)}<br><small>${ESC_SEM[escDow(iso)]}</small></th>`; }).join('')}<th>Horas</th></tr></thead><tbody>`;
     escBlocos(esc.profs).forEach(bl => {
     h += `<tr class="esc-bloco"><td class="esc-nome" title="${vinEsc(bl.nome)}: ${bl.profs.length} funcionário(s); os números são quantos trabalham no dia">${vinEsc(bl.nome)} (${bl.profs.length})</td>${dias.map(iso => {
-      const n = escQtdTrabalhando(bl.profs, iso), tem = escTemDia(bl.profs, iso), zero = tem && !n && escAberto(iso);
-      return `<td class="${zero ? 'esc-zero' : ''}"${zero ? ' title="Ninguém desta função neste dia"' : ''}>${tem && escAberto(iso) ? n : ''}</td>`; }).join('')}<td></td></tr>`;
+      const n = escQtdTrabalhando(bl.profs, iso), tem = escTemDia(bl.profs, iso), zero = tem && !n && escAberto(iso) && !escDataLivre(iso);
+      return `<td class="${zero ? 'esc-zero' : ''}"${zero ? ' title="Ninguém deste grupo (${escRotGrupo()}) neste dia"' : ''}>${tem && escAberto(iso) ? n : ''}</td>`; }).join('')}<td></td></tr>`;
     bl.profs.forEach(p => {
       let total = 0;
       const tds = dias.map(iso => {
@@ -6982,7 +7127,7 @@
       document.getElementById('btnEdFechar').addEventListener('click', () => ov.classList.remove('show'));
     }
     const g = (id) => document.getElementById(id), hh = (m) => (m === null || m === undefined) ? '' : escHM(m);
-    g('edTitulo').textContent = `${p ? (p.apelido || p.nome_completo) + (escNomeFuncao(p) ? ' (' + escNomeFuncao(p) + ')' : '') : ''} — ${ESC_SEM[escDow(iso)]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}${escDataFull(iso) ? ' · ⭐ dia full' : ''}`;
+    g('edTitulo').textContent = `${p ? (p.apelido || p.nome_completo) + (escNomeFuncao(p) ? ' (' + escNomeFuncao(p) + ')' : '') : ''} — ${ESC_SEM[escDow(iso)]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}${escDataFull(iso) ? ' · ⭐ dia full' : escDataLivre(iso) ? ' · 🏖 folga geral' : ''}`;
     g('ed_tipo').value = r ? r.tipo : escTipoAuto(idx, iso);
     g('ed_ent').value = hh(r && r.entrada ? escMin(r.entrada) : par.entrada); g('ed_sai').value = hh(r && r.saida ? escMin(r.saida) : par.saida);
     g('ed_ii').value = hh(r && r.intervalo_inicio ? escMin(r.intervalo_inicio) : par.intervalo_inicio); g('ed_im').value = r && r.intervalo_min !== null && r.intervalo_min !== undefined ? r.intervalo_min : par.intervalo_min;
@@ -7023,14 +7168,15 @@
     const clt = todosProfissionais.filter(p => p.tipo_vinculo === 'clt' && p.ativo !== false).sort((a, b) => String(a.nome_completo).localeCompare(String(b.nome_completo), 'pt-BR'));
     const dsel = (d) => `<label style="display:inline-flex; gap:3px; align-items:center; margin-right:8px;"><input type="checkbox" class="ep-dia" value="${d}" ${c.dias_funcionamento.includes(d) ? 'checked' : ''}> ${ESC_SEM[d]}</label>`;
     document.getElementById('epCorpo').innerHTML = `
-      <p style="font-size:.8rem; color:var(--muted); margin:0 0 8px;">Regras da escala do comércio. A jornada diária e os dias por semana valem para todos; o <strong>horário base</strong> vale para quem não tem ajuste. A escala é gerada com <strong>domingo de folga</strong> e rodízio semanal do outro dia de folga, dentro de cada função. O dia full é marcado na própria grade (clique no número do dia).</p>
+      <p style="font-size:.8rem; color:var(--muted); margin:0 0 8px;">Regras da escala. A jornada diária e os dias por semana valem para todos; o <strong>horário base</strong> vale para quem não tem ajuste. A folga gira em <strong>rodízio</strong> semanal, dentro de cada grupo (função ou setor de atuação), entre os dias em que a empresa funciona; dia não marcado abaixo (ex.: domingo) é folga de todos. O dia full e a folga para todos são marcados na própria grade (clique no número do dia).</p>
       <div class="field-row"><div class="field-group"><label>Nome da escala</label><input type="text" id="ep_nome" value="${vinEsc(c.nome)}"></div>
         <div class="field-group"><label>Jornada por dia (h:min)</label><input type="text" id="ep_jor" value="${escHM(c.jornada_min)}" placeholder="08:24"></div>
         <div class="field-group"><label>Dias de trabalho por semana</label><input type="number" id="ep_dias" min="1" max="6" value="${c.dias_trabalho_semana}"></div></div>
       <div class="field-row"><div class="field-group"><label>Entrada base</label><input type="time" id="ep_ent" value="${escHM(escMin(c.entrada_base))}"></div>
         <div class="field-group"><label>Saída base</label><input type="time" id="ep_sai" value="${escHM(escMin(c.saida_base))}"></div>
         <div class="field-group"><label>Intervalo base (min)</label><input type="number" id="ep_int" min="0" step="5" value="${c.intervalo_min}"></div></div>
-      <div style="font-size:.82rem; margin:4px 0 10px;"><strong>A loja funciona:</strong> ${[1, 2, 3, 4, 5, 6, 0].map(dsel).join('')}</div>
+      <div style="font-size:.82rem; margin:4px 0 10px;"><strong>A empresa funciona:</strong> ${[1, 2, 3, 4, 5, 6, 0].map(dsel).join('')}</div>
+      <div class="field-row"><div class="field-group"><label>Agrupar e fazer o rodízio por</label><select id="ep_grupo" ${'agrupar_por' in c ? '' : 'disabled'}><option value="funcao"${c.agrupar_por !== 'setor' ? ' selected' : ''}>Função principal</option><option value="setor"${c.agrupar_por === 'setor' ? ' selected' : ''}>Setor de atuação</option></select>${'agrupar_por' in c ? '' : '<small style="color:#a15c00;">Para escolher o setor, rode staff-escala-agrupar.sql no Supabase.</small>'}</div></div>
       <div style="font-weight:700; font-size:.86rem; margin-bottom:4px;">Funcionários CLT e horários <span style="font-weight:400; color:var(--muted);">(vazio = horário base; entrada diferente sem saída: a saída é calculada para fechar a jornada)</span></div>
       <div style="max-height:40vh; overflow:auto; border:1px solid var(--border); border-radius:8px;"><table class="vin-tabela" style="font-size:.78rem;"><thead><tr><th>Funcionário</th><th>Na escala</th><th>Entrada</th><th>Saída</th><th>Início do intervalo</th><th>Intervalo (min)</th><th>Jornada</th></tr></thead><tbody>
       ${clt.length ? escBlocos(clt).map(bl => `<tr><td colspan="7" style="background:var(--brand-soft); font-weight:700; text-transform:uppercase;">${vinEsc(bl.nome)} (${bl.profs.length})</td></tr>` + bl.profs.map(p => { const o = esc.ovr.get(p.id) || {}; return `<tr data-ep="${p.id}"><td>${vinEsc(p.nome_completo)}</td><td><input type="checkbox" class="ep-na" ${o.na_escala === false ? '' : 'checked'}></td>
@@ -7054,6 +7200,7 @@
       const nDias = Number(document.getElementById('ep_dias').value) || 5;
       if(nDias > dias.length){ msg.style.color = 'var(--danger)'; msg.textContent = 'Os dias de trabalho por semana não podem passar dos dias em que a loja funciona.'; return; }
       const cfg = { unidade_negocio_id: agenciaId, nome: document.getElementById('ep_nome').value.trim() || 'Varejo', jornada_min: jor, dias_trabalho_semana: nDias, dias_funcionamento: dias, entrada_base: document.getElementById('ep_ent').value + ':00', saida_base: document.getElementById('ep_sai').value + ':00', intervalo_min: Number(document.getElementById('ep_int').value) || 0, ativo: true };
+      if('agrupar_por' in c) cfg.agrupar_por = document.getElementById('ep_grupo').value;
       const ordemAlfa = new Map(clt.map((p, i) => [String(p.id), i]));
       const linhas = [...document.querySelectorAll('#epCorpo tr[data-ep]')].map(tr => ({ unidade_negocio_id: agenciaId, profissional_id: tr.dataset.ep, na_escala: tr.querySelector('.ep-na').checked, entrada: tr.querySelector('.ep-e').value ? tr.querySelector('.ep-e').value + ':00' : null,
         saida: tr.querySelector('.ep-s').value ? tr.querySelector('.ep-s').value + ':00' : null, intervalo_inicio: tr.querySelector('.ep-ii').value ? tr.querySelector('.ep-ii').value + ':00' : null, intervalo_min: tr.querySelector('.ep-im').value === '' ? null : Number(tr.querySelector('.ep-im').value), ordem: ordemAlfa.get(tr.dataset.ep) }));
@@ -7062,8 +7209,10 @@
       const r2 = linhas.length ? await sb.from('staff_escala_profissional').upsert(linhas, { onConflict: 'unidade_negocio_id,profissional_id' }) : { error: null };
       b.disabled = false;
       if(r1.error || r2.error){ msg.style.color = 'var(--danger)'; msg.textContent = '⚠ ' + (r1.error || r2.error).message; return; }
-      await registrarSentinelaStaff('staff_escala_parametros', `Alterou os parâmetros da escala: jornada ${escHM(jor)}, ${nDias} dias por semana, base ${document.getElementById('ep_ent').value}–${document.getElementById('ep_sai').value}, intervalo ${cfg.intervalo_min} min`);
+      await registrarSentinelaStaff('staff_escala_parametros', `Alterou os parâmetros da escala: jornada ${escHM(jor)}, ${nDias} dias por semana, base ${document.getElementById('ep_ent').value}–${document.getElementById('ep_sai').value}, intervalo ${cfg.intervalo_min} min${cfg.agrupar_por ? ', blocos por ' + (cfg.agrupar_por === 'setor' ? 'setor de atuação' : 'função') : ''}`);
+      const mudouGrupo = 'agrupar_por' in c && cfg.agrupar_por !== c.agrupar_por;
       ov.classList.remove('show'); await escVerificar(); await escCarregar();
+      if(mudouGrupo) alert('Agrupamento alterado. Os dias já gerados continuam como estavam: use «Gerar escala» para refazer o rodízio dentro de cada ' + escRotGrupo() + '.');
     };
     ov.classList.add('show');
   }
@@ -7077,18 +7226,24 @@
     let y = 14;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(`Escala de trabalho — ${escRotulo()}`, M, y); y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
-    doc.text(`${agenciaNome || ''} · ${c.nome} · ${c.dias_trabalho_semana} dias por semana de ${escHM(c.jornada_min)} h (${escHM(c.dias_trabalho_semana * c.jornada_min)} h na semana) · domingo de folga`, M, y); y += 7; doc.setTextColor(0);
+    doc.text(`${agenciaNome || ''} · ${c.nome} · ${c.dias_trabalho_semana} dias por semana de ${escHM(c.jornada_min)} h (${escHM(c.dias_trabalho_semana * c.jornada_min)} h na semana) ${c.dias_funcionamento.includes(0) ? '' : ' · domingo de folga'}`, M, y); y += 7; doc.setTextColor(0);
     const fulls = dias.filter(escDataFull);
     if(fulls.length){
       doc.setFontSize(8.5);
       const linhasFull = doc.splitTextToSize('Dias full (todos trabalham), em destaque: ' + fulls.map(d => d.slice(8, 10) + '/' + d.slice(5, 7) + (escDataFull(d).motivo ? ' (' + escDataFull(d).motivo + ')' : '')).join(', '), W);
       doc.text(linhasFull, M, y - 2); y += linhasFull.length * 3.8;
     }
+    const folgas = dias.filter(escDataLivre);
+    if(folgas.length){
+      doc.setFontSize(8.5);
+      const linhasFolga = doc.splitTextToSize('Folga para todos, em destaque azul: ' + folgas.map(d => escDM(d) + (escDataLivre(d).motivo ? ' (' + escDataLivre(d).motivo + ')' : '')).join(', '), W);
+      doc.text(linhasFolga, M, y - 2); y += linhasFolga.length * 3.8;
+    }
     // cabeçalho dos dias (repetido em cada página nova)
     const cabDias = () => {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setFillColor(235); doc.rect(M, y, W, 9, 'F');
     doc.text('Funcionário', M + 1.5, y + 5.5);
-    dias.forEach((iso, k) => { const x = M + wNome + k * wDia; if(escDataFull(iso)){ doc.setFillColor(255, 214, 90); doc.rect(x, y, wDia, 9, 'F'); } else if(escDow(iso) === 0){ doc.setFillColor(215); doc.rect(x, y, wDia, 9, 'F'); } doc.text(doisMeses ? escDM(iso) : iso.slice(8, 10), x + wDia / 2, y + 4, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.text(ESC_SEM[escDow(iso)].slice(0, 3), x + wDia / 2, y + 7.6, { align: 'center' }); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); });
+    dias.forEach((iso, k) => { const x = M + wNome + k * wDia; if(escDataFull(iso)){ doc.setFillColor(255, 214, 90); doc.rect(x, y, wDia, 9, 'F'); } else if(escDataLivre(iso)){ doc.setFillColor(170, 208, 255); doc.rect(x, y, wDia, 9, 'F'); } else if(escDow(iso) === 0){ doc.setFillColor(215); doc.rect(x, y, wDia, 9, 'F'); } doc.text(doisMeses ? escDM(iso) : iso.slice(8, 10), x + wDia / 2, y + 4, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.text(ESC_SEM[escDow(iso)].slice(0, 3), x + wDia / 2, y + 7.6, { align: 'center' }); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); });
     doc.text('Horas', M + W - wHor / 2, y + 5.5, { align: 'center' });
     y += 9;
     };
@@ -7139,6 +7294,7 @@
 
   (function escLigar(){
     const tab = document.querySelector('[data-app-tab="escala"]'); if(tab) tab.addEventListener('click', escAbrir);
+    document.getElementById('cfgUsaEscala').addEventListener('change', escAlternarUso);
     document.getElementById('escMes').addEventListener('change', (e) => { if(e.target.value){ esc.mes = e.target.value; escCarregar(); } });
     document.getElementById('escModo').addEventListener('change', (e) => escTrocarModo(e.target.value));
     const irSemana = (iso) => { esc.semana = iso; esc.mes = iso.slice(0, 7); escCarregar(); };
