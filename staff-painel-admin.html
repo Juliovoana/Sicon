@@ -912,6 +912,7 @@
                 <button class="btn-upload-imagem" id="escBtnPdf">🖨 PDF da escala</button>
                 <span id="escAcoesPdf"></span>
               </span>
+              <label style="display:inline-flex; gap:5px; align-items:center; font-size:.8rem; cursor:pointer;" title="Desmarque para deixar em branco o dia trabalhado (na tela e no PDF). Vale neste navegador."><input type="checkbox" id="escMostrarT" checked> Mostrar «T» nos dias trabalhados</label>
               <span id="escResumo" style="font-size:.82rem;"></span>
             </div>
             <p id="escRegras" style="font-size:.78rem; color:var(--muted); margin:0 0 10px;"></p>
@@ -1815,7 +1816,7 @@
   // =================================================================
   const AJUDA_STAFF = {
     titulo: 'Staff — Equipe, Escalas, Ponto e Pagamentos',
-    ultimaRevisao: '07/12/2026',   // relatório simplificado agrupado por beneficiário, com total embaixo (07/12/2026); importar CSV filtra pela previsão de pagamento (07/12/2026); botões do PDF da escala ao lado do botão (05/12/2026); escala por função ou setor de atuação (05/12/2026); chave «usa escala» em Permissões (05/12/2026); período da importação só com Enter ou saída do campo (04/12/2026); importação da OS com todos os tipos e plano de contas por tipo (04/12/2026); filtro de status nos Profissionais (04/12/2026); folga para todos na escala (04/12/2026); escala por semana/período (03/12/2026); em blocos por função (02/12/2026); RECIBOS EM SIGILO (30/11/2026) + TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
+    ultimaRevisao: '07/12/2026',   // opção de mostrar o «T» na escala (07/12/2026); relatório simplificado agrupado por beneficiário, com total embaixo (07/12/2026); importar CSV filtra pela previsão de pagamento (07/12/2026); botões do PDF da escala ao lado do botão (05/12/2026); escala por função ou setor de atuação (05/12/2026); chave «usa escala» em Permissões (05/12/2026); período da importação só com Enter ou saída do campo (04/12/2026); importação da OS com todos os tipos e plano de contas por tipo (04/12/2026); filtro de status nos Profissionais (04/12/2026); folga para todos na escala (04/12/2026); escala por semana/período (03/12/2026); em blocos por função (02/12/2026); RECIBOS EM SIGILO (30/11/2026) + TERCEIRIZADOS no recibo (29/11/2026) + envio parcial do recibo + empresa/plano por lançamento (24/11/2026) + SETOR por lançamento (26/11/2026)
     secoes: [
       { id: 'geral', titulo: 'Visão geral', corpo: `
         <p>O Staff é onde a unidade organiza <strong>quem trabalha</strong> pra ela (equipe fixa ou freelancer),
@@ -1986,7 +1987,7 @@
           <li><strong>Clicar numa célula</strong> ajusta aquele dia (trabalha/folga, entrada, saída, intervalo) e mostra a jornada do dia; «Voltar ao automático» desfaz o ajuste.</li>
           <li><strong>⚙ Parâmetros e horários</strong>: jornada, dias por semana, dias em que a loja funciona e o <strong>horário base</strong> (ex.: 07:30 às 17:54 com 2 h de intervalo = 8h24). Cada funcionário pode ter entrada, saída e intervalo próprios — se você muda só a entrada, a saída é calculada para fechar as 8h24.</li>
           <li><strong>Conferência das regras</strong> (embaixo da grade): avisa semana fora de 5 dias/42 h, jornada diferente de 8h24, intervalo menor que 1 h ou maior que 2 h, menos de 11 h entre uma jornada e a outra, 7 dias seguidos e dia sem ninguém na loja. É um apoio — <strong>confirme as regras da sua convenção/contador</strong>.</li>
-          <li><strong>🖨 PDF da escala</strong>: grade do mês, da semana ou do período em paisagem, com os horários de cada um. Os botões Visualizar / Baixar / Compartilhar aparecem ao lado do botão e somem quando a escala muda (gere de novo).</li>
+          <li><strong>🖨 PDF da escala</strong>: grade do mês, da semana ou do período em paisagem, com os horários de cada um. Os botões Visualizar / Baixar / Compartilhar aparecem ao lado do botão e somem quando a escala muda (gere de novo). A caixa <strong>Mostrar «T» nos dias trabalhados</strong> (ao lado) controla a letra T na grade e no PDF: desmarcada, o dia trabalhado fica em branco e só a folga (F) aparece; a escolha fica guardada neste navegador.</li>
         </ul>
       ` },
       { id: 'verbas', titulo: 'Verbas de Operação', corpo: `
@@ -7072,7 +7073,10 @@
   }
 
   // ---------- tela
+  // «T» nos dias trabalhados: marcado = mostra (padrão); desmarcado = a célula do dia trabalhado fica em branco (folga continua «F»). Vale na tela e no PDF; guardado neste navegador, por unidade.
+  const escMostrarT = () => { try { return localStorage.getItem('staff_escala_mostrar_t_' + agenciaId) !== '0'; } catch(e){ return true; } };
   function escRender(){
+    { const cx = document.getElementById('escMostrarT'); if(cx) cx.checked = escMostrarT(); }
     const c = esc.config, dias = escDias(), grade = document.getElementById('escGrade');
     document.getElementById('escAcoesPdf').innerHTML = '';   // a grade mudou: o PDF gerado antes ficaria desatualizado
     const doisMeses = dias[0].slice(0, 7) !== dias[dias.length - 1].slice(0, 7), rotDia = (iso) => doisMeses ? escDM(iso) : iso.slice(8, 10);
@@ -7094,7 +7098,7 @@
         if(!r) return `<td class="esc-v${dom}" ${pode ? `data-esc="${p.id}|${iso}"` : ''}>·</td>`;
         if(r.tipo === 'folga') return `<td class="esc-f${dom}${ed}" title="Folga${r.editado ? ' (ajustada)' : ''}" ${pode ? `data-esc="${p.id}|${iso}"` : ''}>F</td>`;
         const liq = escLiquido(escMin(r.entrada), escMin(r.saida), r.intervalo_min) || 0; total += liq;
-        return `<td class="esc-t${dom}${ed}" title="${escHM(escMin(r.entrada))}–${escHM(escMin(r.saida))} · intervalo ${escHM(escMin(r.intervalo_inicio))} (${escHM(r.intervalo_min)}) · ${escHM(liq)} h${r.editado ? ' · ajustado' : ''}" ${pode ? `data-esc="${p.id}|${iso}"` : ''}>T</td>`;
+        return `<td class="esc-t${dom}${ed}" title="${escHM(escMin(r.entrada))}–${escHM(escMin(r.saida))} · intervalo ${escHM(escMin(r.intervalo_inicio))} (${escHM(r.intervalo_min)}) · ${escHM(liq)} h${r.editado ? ' · ajustado' : ''}" ${pode ? `data-esc="${p.id}|${iso}"` : ''}>${escMostrarT() ? 'T' : ''}</td>`;
       }).join('');
       // soma só dos dias mostrados (a coluna Horas é do período escolhido)
       h += `<tr><td class="esc-nome" title="${vinEsc(p.nome_completo)}">${vinEsc(p.apelido || p.nome_completo)}${escNomeFuncao(p) ? `<small class="esc-func">${vinEsc(escNomeFuncao(p))}</small>` : ''}</td>${tds}<td class="esc-hor">${escHM(total)}</td></tr>`;
@@ -7269,7 +7273,7 @@
         const x = M + wNome + k * wDia, r = esc.dias.get(p.id + '|' + iso);
         if(escDow(iso) === 0){ doc.setFillColor(238); doc.rect(x, y, wDia, rowH, 'F'); }
         if(r && r.tipo === 'folga'){ doc.setFillColor(205, 205, 205); doc.rect(x, y, wDia, rowH, 'F'); doc.setTextColor(90); doc.text('F', x + wDia / 2, y + 4.8, { align: 'center' }); doc.setTextColor(0); }
-        else if(r){ total += escLiquido(escMin(r.entrada), escMin(r.saida), r.intervalo_min) || 0; doc.setFont('helvetica', 'bold'); doc.text('T', x + wDia / 2, y + 4.8, { align: 'center' }); doc.setFont('helvetica', 'normal'); }
+        else if(r){ total += escLiquido(escMin(r.entrada), escMin(r.saida), r.intervalo_min) || 0; if(escMostrarT()){ doc.setFont('helvetica', 'bold'); doc.text('T', x + wDia / 2, y + 4.8, { align: 'center' }); doc.setFont('helvetica', 'normal'); } }
         doc.setDrawColor(220); doc.line(x, y, x, y + rowH);
       });
       doc.setFont('helvetica', 'bold'); doc.text(escHM(total), M + W - wHor / 2, y + 4.8, { align: 'center' }); y += rowH;
@@ -7305,6 +7309,7 @@
     document.getElementById('escBtnGerar').addEventListener('click', escGerar);
     document.getElementById('escBtnParam').addEventListener('click', escAbrirParametros);
     document.getElementById('escBtnPdf').addEventListener('click', escGerarPdf);
+    document.getElementById('escMostrarT').addEventListener('change', (e) => { try { localStorage.setItem('staff_escala_mostrar_t_' + agenciaId, e.target.checked ? '1' : '0'); } catch(err){} if(esc.profs && esc.profs.length) escRender(); });
   })();
 
   // BOTÕES NA JANELA DE LANÇAMENTOS (30/11/2026): «Duplicar recibo» e «Relatórios» (menu com os 3 PDFs)
