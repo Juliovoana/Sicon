@@ -1523,6 +1523,7 @@
       btn.classList.add('active');
       document.getElementById('app-panel-' + btn.dataset.appTab).classList.add('active');
       if(btn.dataset.appTab === 'dashboard') renderizarDashboardFinanceiro();
+      if(btn.dataset.appTab === 'titulos') carregarTitulos();   // títulos novos (ex.: gerados direto pelo Estoque) aparecem sem precisar recarregar a página
       if(btn.dataset.appTab === 'extrato') iniciarExtrato();
       if(btn.dataset.appTab === 'conciliacao') iniciarConciliacao();
       if(btn.dataset.appTab === 'protocolos') iniciarProtocolos();
@@ -1943,29 +1944,48 @@
   // valor total, vencendo na data de entrada; sem valor = não gera. Os títulos entram na operação da compra (origem 'estoque', com o rateio do Estoque).
   // O aceite marca o protocolo como sincronizado (o script do Sicon o ignora e o Estoque não deixa desfazer o protocolo).
   // =================================================================
-  const protEstado = { lista: [], aberto: null };
+  const protEstado = { lista: [], aberto: null, direto: false };   // direto = parâmetro do Estoque «gerar o financeiro direto» (estoque-financeiro-direto.sql)
   function protStatus(p){
+    if(p.aceito_em && p.aceito_modo === 'recebimento') return { chave: 'aceito', html: `✅ Recebimento confirmado em ${formatarData(String(p.aceito_em).slice(0, 10))}` };
     if(p.aceito_em) return { chave: 'aceito', html: `✅ Aceito em ${formatarData(String(p.aceito_em).slice(0, 10))}${p.aceito_modo === 'sem_titulos' ? ' <span class="ext-cod">(sem gerar títulos)</span>' : ''}` };
     if(p.sincronizado_em) return { chave: 'sicon', html: `Levado ao Sicon em ${formatarData(String(p.sincronizado_em).slice(0, 10))}` };
-    return { chave: 'pendente', html: '⏳ Pendente de aceite' };
+    return { chave: 'pendente', html: protEstado.direto ? '⏳ Aguardando confirmação do recebimento' : '⏳ Pendente de aceite' };
   }
   async function iniciarProtocolos(){
     const alvo = document.getElementById('protCorpo'); alvo.innerHTML = '<div class="vazio">Carregando...</div>';
     const { data, error } = await sb.from('estoque_protocolos').select('*').eq('unidade_negocio_id', agenciaId).order('nr_protocolo', { ascending: false }).limit(300);
     if(error){ alvo.innerHTML = '<div class="vazio">' + escapeHtml(error.message) + '</div>'; return; }
     protEstado.lista = (data || []).filter(p => !p.tipo || p.tipo === 'entrada');
+    try{ const rp = await sb.from('estoque_parametros').select('gerar_financeiro_direto').eq('unidade_negocio_id', agenciaId).maybeSingle(); protEstado.direto = !rp.error && !!(rp.data && rp.data.gerar_financeiro_direto); }
+    catch(e){ protEstado.direto = false; }
     protDesenharLista();
   }
   function protDesenharLista(){
     const alvo = document.getElementById('protCorpo'); const so = document.getElementById('protFiltro').value === 'pendentes';
     const L = protEstado.lista.filter(p => !so || protStatus(p).chave === 'pendente');
     const pend = protEstado.lista.filter(p => protStatus(p).chave === 'pendente');
-    document.getElementById('protContagem').textContent = `${pend.length} pendente(s) de aceite · ${protEstado.lista.length} protocolo(s)`;
+    document.getElementById('protContagem').textContent = `${pend.length} pendente(s) de ${protEstado.direto ? 'confirmação de recebimento' : 'aceite'} · ${protEstado.lista.length} protocolo(s)`
+      + (protEstado.direto ? ' · 💲 financeiro direto ligado: os títulos já foram gerados pelo Estoque' : '');
     alvo.innerHTML = L.length ? `<div class="ext-tabela-wrap"><table class="ext-tabela"><thead><tr><th>Nº</th><th>Gerado em</th><th class="num">Notas</th><th class="num">Valor total</th><th>Situação</th><th></th></tr></thead><tbody>
       ${L.map(p => `<tr><td><strong>#${p.nr_protocolo}</strong></td><td>${formatarData(String(p.criado_em).slice(0, 10))}</td><td class="num">${p.qtd_notas}</td><td class="num">${extNum(p.valor_total)}</td><td>${protStatus(p).html}</td>
-        <td style="white-space:nowrap;"><button class="ext-chip" data-prot-abrir="${p.nr_protocolo}">${protStatus(p).chave === 'pendente' ? 'Ver notas e aceitar' : 'Ver notas'}</button></td></tr>`).join('')}</tbody></table></div>`
+        <td style="white-space:nowrap;"><button class="ext-chip" data-prot-abrir="${p.nr_protocolo}">${protStatus(p).chave === 'pendente' ? (protEstado.direto ? 'Ver notas e confirmar recebimento' : 'Ver notas e aceitar') : 'Ver notas'}</button></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="vazio">' + (so ? 'Nenhum protocolo pendente de aceite.' : 'Nenhum protocolo de entrada nesta unidade.') + '</div>';
     alvo.querySelectorAll('[data-prot-abrir]').forEach(b => b.addEventListener('click', () => protAbrir(Number(b.dataset.protAbrir))));
+  }
+  // financeiro direto: quantos títulos esperados do protocolo ainda NÃO existem (o aceite cria só esses, por segurança)
+  async function protTitulosFaltando(nr, linhas, grupos){
+    const esperados = [];   // cada item = chaves aceitas para o mesmo título
+    linhas.filter(l => !l.grupo).forEach(l => {
+      if(l.ps.length) l.ps.forEach(x => esperados.push([`nota${l.n.id}:t${x.id}`, `prot${nr}:t${x.id}`]));
+      else if(l.valor > 0) esperados.push([`prot${nr}:n${l.n.id}`]);
+    });
+    grupos.filter(g => !g.problema).forEach(g => g.parcelas.forEach(x => esperados.push([`nota-g${g.id}:${x.id}`, `prot${nr}:g${g.id}:${x.id}`])));
+    const chaves = esperados.flat(), achadas = new Set();
+    for(const bl of protEmBlocos(chaves, 150)){
+      const r = await sb.from('financeiro_titulos').select('id_registro_na_origem').eq('unidade_negocio_id', agenciaId).eq('origem', 'estoque').in('id_registro_na_origem', bl);
+      (r.data || []).forEach(x => achadas.add(x.id_registro_na_origem));
+    }
+    return esperados.filter(ks => !ks.some(k => achadas.has(k))).length;
   }
   function protEmBlocos(lista, n){ const r = []; for(let i = 0; i < lista.length; i += n) r.push(lista.slice(i, i + n)); return r; }
   async function protAbrir(nr){
@@ -2003,8 +2023,11 @@
                     rateio: linhas.filter(l => l.rateio !== 'ok' && (l.gera || l.grupo)).length, diverge: linhas.filter(l => l.diverge).length };
       protEstado.linhas = linhas; protEstado.tot = tot;
       const st = protStatus(p);
+      const direto = protEstado.direto && st.chave === 'pendente';
+      const faltam = direto ? await protTitulosFaltando(nr, linhas, grupos) : 0;
+      protEstado.faltam = faltam;
       document.getElementById('protDetalhe').innerHTML = `
-        <div class="ext-nota" style="margin:0 0 10px; padding:8px 10px; background:var(--brand-soft); border-radius:8px;">${st.html} · ao aceitar: <strong>${linhas.length} nota(s) → ${tot.titulos} título(s) a pagar, ${extNum(tot.valor)}</strong>
+        <div class="ext-nota" style="margin:0 0 10px; padding:8px 10px; background:var(--brand-soft); border-radius:8px;">${st.html} · ${direto ? `💲 <strong>financeiro direto</strong>: ${linhas.length} nota(s), ${tot.titulos} título(s) previstos, ${extNum(tot.valor)} — os títulos já foram gerados quando o Estoque gravou as parcelas; aqui você só <strong>confirma o recebimento dos documentos</strong>.${faltam ? `<br>• ⚠️ ${faltam} título(s) ainda <strong>não existem</strong> no Financeiro (nota sem parcelas, por exemplo): a confirmação cria só esses.` : ''}` : `ao aceitar: <strong>${linhas.length} nota(s) → ${tot.titulos} título(s) a pagar, ${extNum(tot.valor)}</strong>`}
           ${tot.semParcela ? `<br>• ${tot.semParcela} nota(s) <strong>sem parcelas</strong>: viram 1 título com o valor total, vencendo na data de entrada (à vista).` : ''}
           ${tot.semValor ? `<br>• ${tot.semValor} nota(s) <strong>sem valor</strong>: não geram título.` : ''}
           ${tot.rateio ? `<br>• ${tot.rateio} nota(s) com <strong>rateio incompleto ou sem operação</strong> (setor, plano ou empresa em branco): o título é gerado mesmo assim; complete o rateio depois.` : ''}
@@ -2016,15 +2039,18 @@
           <td class="num">${l.grupo ? '<span class="ext-cod" title="As parcelas desta nota não geram título: vale o boleto unido">boleto unido</span>' : l.ps.length ? l.ps.length + ' · ' + extNum(l.soma) + (l.diverge ? ' ⚠️' : '') : '<span class="ext-cod">sem parcelas</span>'}</td><td class="num">${l.grupo ? '🔗 G' + l.grupo.id : l.gera ? l.gera + ' título(s)' : '<span class="ext-cod">nenhum</span>'}</td>
           <td>${l.rateio === 'ok' ? '✅' : l.rateio === 'sem' ? '<span class="ext-cod" title="A operação será criada com o rateio do cabeçalho da nota">⚠️ sem operação</span>' : '<span class="ext-cod" title="Há linha de rateio sem setor, plano ou empresa">⚠️ incompleto</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vazio">Este protocolo não tem notas de entrada.</td></tr>'}</tbody></table></div>`;
       revEstado.prot = null;
-      if(st.chave === 'pendente') revMontar('prot', document.getElementById('protRevisao'), await protLinhasRevisao(nr, linhas, grupos), null);
+      if(st.chave === 'pendente' && !direto) revMontar('prot', document.getElementById('protRevisao'), await protLinhasRevisao(nr, linhas, grupos), null);
       const ac = document.getElementById('protAcoes');
-      if(st.chave === 'pendente'){
+      if(st.chave === 'pendente' && direto){
+        ac.innerHTML = `<button class="btn-novo" id="btnProtAceitar" ${!grupos.some(g => g.problema) ? '' : 'disabled'}>✅ Confirmar recebimento dos documentos</button>`;
+        document.getElementById('btnProtAceitar').addEventListener('click', () => protAceitar(nr, true));
+      } else if(st.chave === 'pendente'){
         ac.innerHTML = `<button class="ext-chip" id="btnProtSemTitulos" title="Só marca o protocolo como lançado (para protocolos antigos que já foram lançados por outro meio)">Marcar como já lançado (sem gerar títulos)</button>
           <button class="btn-novo" id="btnProtAceitar" ${tot.titulos && !grupos.some(g => g.problema) ? '' : 'disabled'}>✅ Aceitar protocolo e gerar ${tot.titulos} título(s)</button>`;
         document.getElementById('btnProtAceitar').addEventListener('click', () => protAceitar(nr, true));
         document.getElementById('btnProtSemTitulos').addEventListener('click', () => protAceitar(nr, false));
       } else if(st.chave === 'aceito'){
-        ac.innerHTML = `<button class="ext-chip" id="btnProtDesfazer" style="color:var(--danger);">↩️ Desfazer o aceite</button>`;
+        ac.innerHTML = `<button class="ext-chip" id="btnProtDesfazer" style="color:var(--danger);">↩️ ${p.aceito_modo === 'recebimento' ? 'Desfazer a confirmação de recebimento' : 'Desfazer o aceite'}</button>`;
         document.getElementById('btnProtDesfazer').addEventListener('click', () => protDesfazer(nr));
       }
     } catch(e){ document.getElementById('protDetalhe').innerHTML = '<div class="vazio">' + escapeHtml(e.message) + '</div>'; }
@@ -2076,31 +2102,33 @@
   }
   async function protAceitar(nr, gerar){
     const tot = protEstado.tot || { titulos: 0, valor: 0 };
-    const rev = gerar ? revColetar('prot') : { ajustes: [] };
+    const direto = gerar && protEstado.direto;
+    const rev = (gerar && !direto) ? revColetar('prot') : { ajustes: [] };
     if(rev.erro){ alert(rev.erro); return; }
-    if(!confirm(gerar ? `Aceitar o protocolo #${nr}?\n\nVão ser gerados ${tot.titulos} título(s) a pagar, no total de ${extNum(tot.valor)}, ligados às operações das compras do Estoque.` + revTextoConfirmacao(rev) : `Marcar o protocolo #${nr} como JÁ LANÇADO, sem gerar nenhum título?\n(Use só para protocolos antigos que já foram lançados por outro meio.)`)) return;
+    if(!confirm(direto ? `Confirmar o recebimento dos documentos do protocolo #${nr}?\n\nOs títulos a pagar já estão no Financeiro (foram gerados quando o Estoque gravou as parcelas).` + (protEstado.faltam ? `\nSerão criados só os ${protEstado.faltam} título(s) que ainda não existem.` : '\nNenhum título novo será criado.') : gerar ? `Aceitar o protocolo #${nr}?\n\nVão ser gerados ${tot.titulos} título(s) a pagar, no total de ${extNum(tot.valor)}, ligados às operações das compras do Estoque.` + revTextoConfirmacao(rev) : `Marcar o protocolo #${nr} como JÁ LANÇADO, sem gerar nenhum título?\n(Use só para protocolos antigos que já foram lançados por outro meio.)`)) return;
     const btns = ['btnProtAceitar', 'btnProtSemTitulos'].map(id => document.getElementById(id)).filter(Boolean); btns.forEach(b => b.disabled = true);
     try{
       const { data, error } = rev.ajustes.length
         ? await sb.rpc('financeiro_aceitar_protocolo_estoque_revisado', { p_unidade: agenciaId, p_nr: nr, p_ajustes: rev.ajustes })
         : await sb.rpc('financeiro_aceitar_protocolo_estoque', { p_unidade: agenciaId, p_nr: nr, p_gerar_titulos: gerar });
       if(error) throw new Error(rev.ajustes.length ? revErroSemSql(error.message) : /does not exist|schema cache|financeiro_aceitar_protocolo/.test(error.message) ? 'rode o financeiro-protocolo-estoque.sql no Supabase (falta a função de aceite).' : error.message);
-      await registrarSentinela('financeiro_protocolo_aceito', `Aceitou o protocolo #${nr} do Estoque (${gerar ? (data && data.titulos) + ' título(s) gerado(s), ' + extNum(data && data.valor) : 'marcado como lançado, sem títulos'})`);
+      await registrarSentinela('financeiro_protocolo_aceito', `${direto ? 'Confirmou o recebimento do protocolo' : 'Aceitou o protocolo'} #${nr} do Estoque (${direto ? (data && data.titulos) + ' título(s) criado(s) por segurança; os demais já existiam' : gerar ? (data && data.titulos) + ' título(s) gerado(s), ' + extNum(data && data.valor) : 'marcado como lançado, sem títulos'})`);
       document.getElementById('modalProtocolo').classList.remove('show');
       if(gerar){ try{ if(rev.quitados){ invalidarTitulosPagos(); await carregarMovimentacoes(); } await carregarTitulos(); } catch(e){} }
       await iniciarProtocolos();
-      alert(gerar ? `Protocolo #${nr} aceito.\n${data.titulos} título(s) a pagar gerado(s), ${extNum(data.valor)}.` + (data.pessoas_criadas ? `\n${data.pessoas_criadas} fornecedor(es) novo(s) cadastrado(s).` : '') + (data.rateio_incompleto ? `\n${data.rateio_incompleto} nota(s) com rateio incompleto: complete em Títulos.` : '') + (data.quitados ? `\n${data.quitados} título(s) já quitado(s), ${extNum(data.valor_quitado)}.` : '') : `Protocolo #${nr} marcado como lançado.`);
+      alert(direto ? `Recebimento do protocolo #${nr} confirmado.\n${data.titulos ? data.titulos + ' título(s) que faltavam foram criados.' : 'Nenhum título novo: eles já estavam no Financeiro.'}` : gerar ? `Protocolo #${nr} aceito.\n${data.titulos} título(s) a pagar gerado(s), ${extNum(data.valor)}.` + (data.pessoas_criadas ? `\n${data.pessoas_criadas} fornecedor(es) novo(s) cadastrado(s).` : '') + (data.rateio_incompleto ? `\n${data.rateio_incompleto} nota(s) com rateio incompleto: complete em Títulos.` : '') + (data.quitados ? `\n${data.quitados} título(s) já quitado(s), ${extNum(data.valor_quitado)}.` : '') : `Protocolo #${nr} marcado como lançado.`);
     } catch(e){ alert('Não consegui aceitar: ' + e.message); btns.forEach(b => b.disabled = false); }
   }
   async function protDesfazer(nr){
-    if(!confirm(`Desfazer o aceite do protocolo #${nr}?\n\nOs títulos gerados por ele são APAGADOS e o protocolo volta a ficar pendente. Só é possível se nenhum deles foi pago ou baixado.`)) return;
+    const pDesf = protEstado.lista.find(x => x.nr_protocolo === nr), soRecebimento = !!(pDesf && pDesf.aceito_modo === 'recebimento');
+    if(!confirm(soRecebimento ? `Desfazer a confirmação de recebimento do protocolo #${nr}?\n\nO protocolo volta a ficar pendente. Os títulos gerados direto pelo Estoque NÃO são apagados.` : `Desfazer o aceite do protocolo #${nr}?\n\nOs títulos gerados por ele são APAGADOS e o protocolo volta a ficar pendente. Só é possível se nenhum deles foi pago ou baixado.`)) return;
     const { data, error } = await sb.rpc('financeiro_desfazer_aceite_protocolo_estoque', { p_unidade: agenciaId, p_nr: nr });
     if(error){ alert('Não consegui desfazer: ' + error.message); return; }
     await registrarSentinela('financeiro_protocolo_desfeito', `Desfez o aceite do protocolo #${nr} do Estoque (${data && data.titulos_removidos} título(s) removido(s))`);
     document.getElementById('modalProtocolo').classList.remove('show');
     try{ await carregarTitulos(); } catch(e){}
     await iniciarProtocolos();
-    alert(`Aceite desfeito: ${data.titulos_removidos} título(s) removido(s). O protocolo voltou a ficar pendente.`);
+    alert(soRecebimento ? `Confirmação desfeita${data.titulos_removidos ? ' (' + data.titulos_removidos + ' título(s) criado(s) pela confirmação foram removidos)' : ''}. O protocolo voltou a ficar pendente; os títulos do Estoque continuam no Financeiro.` : `Aceite desfeito: ${data.titulos_removidos} título(s) removido(s). O protocolo voltou a ficar pendente.`);
   }
   document.getElementById('protFiltro').addEventListener('change', protDesenharLista);
   document.getElementById('protAtualizar').addEventListener('click', iniciarProtocolos);
@@ -3740,7 +3768,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '02/12/2026',   // revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '08/12/2026',   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -3925,6 +3953,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           <li><strong>🔗 Boleto unido</strong>: quando o Estoque juntou várias notas num pagamento, o protocolo mostra o quadro «Boletos unidos» e o aceite gera <strong>um título por boleto</strong> (não um por nota). O título leva os números das notas, e o <strong>rateio</strong> é o de cada nota, na proporção do valor dela. Diferença entre o boleto e a soma das notas entra como <strong>acréscimo</strong> ou <strong>desconto</strong>. Se faltar nota do conjunto no protocolo, ou o valor das notas mudou, o aceite fica bloqueado até o Estoque corrigir.</li>
           <li><strong>✏️ Revisar valores e pagamento</strong> (protocolo do Estoque e ordem do Staff, antes de aceitar): em cada título dá para mudar o <strong>valor a pagar</strong>, o <strong>vencimento</strong> e a <strong>conta</strong>, e marcar <strong>Quitar</strong> com a data de pagamento (há atalhos para aplicar a todos). O valor diferente do previsto vira <strong>desconto</strong> ou <strong>acréscimo</strong>; a nota do Estoque e a ordem do Staff não mudam. Quitados já entram no caixa; 2 ou mais quitados no mesmo aceite formam um <strong>lote</strong> (desfazer a baixa do lote reabre todos). Para desfazer o aceite, primeiro desfaça as baixas.</li>
           <li><strong>Marcar como já lançado (sem gerar títulos)</strong>: para protocolos <strong>antigos</strong> que já foram lançados por outro meio — só tira da fila, sem criar nada.</li>
+          <li><strong>💲 Financeiro direto (parâmetro do Estoque)</strong>: se a unidade ligou «Gerar o financeiro direto» (Estoque → Cadastros → Parâmetros), os títulos das notas <strong>já estão em Títulos desde que o Estoque gravou as parcelas</strong> — alterar a parcela lá atualiza o título aqui (enquanto não estiver pago). Nesse caso o protocolo é só <strong>comprovação de recebimento dos documentos</strong>: o botão vira <strong>✅ Confirmar recebimento dos documentos</strong>, não há «Revisar valores e pagamento» (revise direto em Títulos) e o sistema só cria o título que por acaso faltar (nota sem parcelas, por exemplo). A situação aparece como «Recebimento confirmado» e <strong>desfazer a confirmação não apaga os títulos</strong>. Precisa do arquivo <code>estoque-financeiro-direto.sql</code> rodado.</li>
           <li><strong>Desfazer o aceite</strong>: apaga os títulos que o aceite gerou e devolve o protocolo a «pendente». <strong>Só vale se nenhum deles foi pago ou baixado</strong> (desfaça as baixas antes).</li>
           <li>Depois de aceito, o Estoque <strong>não deixa desfazer o protocolo</strong> e o script do Sicon o ignora. Precisa do arquivo <code>financeiro-protocolo-estoque.sql</code> rodado no Supabase.</li>
         </ul>
