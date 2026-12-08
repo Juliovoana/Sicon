@@ -88,6 +88,10 @@
     .modal-ajuda-conteudo p { margin:0 0 10px; }
     .modal-ajuda-conteudo ul { margin:0 0 12px 18px; }
     .modal-ajuda-conteudo li { margin-bottom:6px; }
+    .ajuda-busca { flex:1 1 200px; max-width:340px; min-width:0; margin:0 6px; padding:8px 11px; border:1px solid #bbb; border-radius:8px; font-size:.9em; }
+    .ajuda-busca:focus { outline:none; border-color:#1565c0; box-shadow:0 0 0 2px #dde6fb; }
+    .modal-ajuda-conteudo mark { background:#ffe58a; color:inherit; padding:0 1px; border-radius:2px; }
+    .modal-ajuda-nav-item .ajuda-qtd { float:right; font-size:.8em; opacity:.75; }
     .modal-ajuda-conteudo .ajuda-atualizado { font-size:0.75em; color:#888; margin-top:16px; padding-top:10px; border-top:1px solid #eee; }
     @media (max-width:680px) {
         .modal-ajuda-body { flex-direction:column; }
@@ -521,8 +525,9 @@
 
 <div class="modal-overlay" id="modalAjudaOverlay" style="z-index:1300;">
     <div class="modal-caixa larga" style="max-width:900px; height:min(640px, 85vh); display:flex; flex-direction:column; padding:0;">
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:16px 22px; border-bottom:1px solid #ddd; flex-shrink:0;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:14px 22px; border-bottom:1px solid #ddd; flex-shrink:0;">
             <h4 style="margin:0;" id="modalAjudaTitulo">❓ Ajuda — Estoque</h4>
+            <input type="search" class="ajuda-busca" id="ajudaBusca" placeholder="🔍 Buscar na ajuda (palavra-chave)" autocomplete="off">
             <button class="btn btn-cinza btn-pequeno" id="btnFecharModalAjuda">Fechar</button>
         </div>
         <div class="modal-ajuda-body">
@@ -556,6 +561,7 @@
         <button class="btn btn-cinza" id="btnPreencherNcm" style="margin-top:8px;" title="Preenche o NCM dos produtos sem NCM a partir dos dados fiscais das notas já importadas">🏷️ Preencher NCM (das notas)</button>
         <button class="btn btn-cinza" id="btnAtalhoRateioAlmox" style="margin-top:8px;" title="Cruzada plano de contas × setor do consumo do almoxarifado, com os percentuais e o rateio do valor real pago">📊 Rateio do almoxarifado</button>
         <button class="btn btn-azul" id="btnNovaTransferencia" style="margin-top:8px;" title="Transfere produtos entre almoxarifados ou cede em comodato (com evento, setor e data prevista de devolução)">🔁 Transferência / Comodato</button>
+        <button class="btn btn-verde" id="btnDevolverComodato" style="margin-top:8px;" title="Lista os produtos que saíram em comodato e ainda não voltaram: escolha o produto e registre a devolução">↩ Devolver comodato</button>
         <button class="btn btn-cinza" id="btnListaTransferencias" style="margin-top:8px;" title="Comodatos em aberto (com devolução), histórico de transferências e relatórios">📋 Comodatos e transferências</button>
     </div>
 
@@ -776,6 +782,17 @@
                 <label>Item avulso (nome ou parte do nome)</label>
                 <input type="text" id="movFiltroAvulsoNome" placeholder="Ex: madeira, areia...">
             </div>
+            <div class="campo">
+                <label>Tipo de movimento</label>
+                <select id="movFiltroTipoMov">
+                    <option value="">Todos</option>
+                    <option value="entrada">Entrada</option>
+                    <option value="saida">Saída</option>
+                    <option value="transferencia">Transferência</option>
+                    <option value="comodato">Comodato</option>
+                    <option value="devolucao">Devolução de comodato</option>
+                </select>
+            </div>
         </div>
         <div style="margin-top:10px; display:flex; gap:8px;">
             <button class="btn btn-azul" id="btnAplicarFiltrosMov">🔍 Buscar</button>
@@ -865,6 +882,10 @@
             é esse número que o financeiro usa do outro lado (Sicon) pra saber o que já foi aceito
             e sincronizar. Não altera nada financeiro aqui, só numera e agrupa.
         </p>
+        <p class="subtitulo" id="avisoProtocoloDireto" style="display:none; margin-bottom:12px; padding:8px 10px; background:#e8f1fb; border-left:4px solid #1565c0; border-radius:4px;">
+            💲 <strong>Financeiro direto ligado nesta unidade</strong>: os títulos das notas já foram para o Financeiro quando as parcelas foram gravadas.
+            O protocolo serve só como <strong>comprovação de recebimento dos documentos</strong> que serão pagos.
+        </p>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap;">
                 <label style="display:flex; align-items:center; gap:6px; font-weight:normal;">
@@ -938,6 +959,18 @@
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="paramLembrarSetor"> Lembrar <strong>Setor</strong></label>
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="paramLembrarEvento"> Lembrar <strong>Evento</strong></label>
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="paramLembrarPlano"> Lembrar <strong>Plano de Contas</strong></label>
+        </div>
+        <h4 style="margin:14px 0 0 0;">Financeiro</h4>
+        <label style="display:flex; align-items:flex-start; gap:6px; cursor:pointer; margin:8px 0 4px;"><input type="checkbox" id="paramFinanceiroDireto" style="margin-top:3px;"> <span><strong>Gerar o financeiro direto</strong>, sem esperar o protocolo</span></label>
+        <p class="subtitulo" style="margin:0 0 6px 22px;">Ligado: cada parcela da nota de entrada <strong>já vira título a pagar no Financeiro</strong> assim que é gravada aqui
+            (alterar a parcela atualiza o título; remover tira o título, se ainda não foi pago — se já foi pago, o Estoque não deixa remover). O <strong>protocolo</strong> passa a servir só como
+            <strong>comprovação de recebimento dos documentos</strong>: o Financeiro confirma o recebimento e nenhum título novo é criado por ele.
+            Desligado: continua como antes (o título só nasce quando o Financeiro aceita o protocolo).</p>
+        <div id="blocoFinanceiroDiretoAgora" style="display:none; margin:0 0 6px 22px; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="subtitulo" style="margin:0;">Notas já lançadas, desde</span>
+            <input type="date" id="paramFinanceiroDiretoDesde" style="width:auto;">
+            <button class="btn btn-azul btn-pequeno" id="btnGerarFinanceiroDiretoAgora" type="button" title="Cria os títulos das notas já lançadas (com parcelas) que ainda não foram para o Financeiro">⚡ Gerar agora</button>
+            <span class="status-msg" id="statusFinanceiroDiretoAgora"></span>
         </div>
         <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
             <button class="btn btn-verde btn-pequeno" id="btnSalvarParametrosLembrar">Salvar parâmetros</button>
@@ -1638,7 +1671,8 @@
 <!-- ===================== MODAL: Transferência / Comodato entre almoxarifados (26/11/2026) ===================== -->
 <div class="modal-overlay" id="modalTransferenciaEstoque">
     <div class="modal-caixa" style="max-width:860px;">
-        <h4 style="margin-top:0;">🔁 Transferência / Comodato entre almoxarifados</h4>
+        <h4 style="margin-top:0;" id="trModalTitulo">🔁 Transferência / Comodato entre almoxarifados</h4>
+        <div id="trAvisoEdicao" style="display:none; background:#FFF3D6; border:1px solid #F0D79A; border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:.88rem;"></div>
         <p class="subtitulo" style="margin-bottom:10px;">Monte a lista de produtos: tudo vai num <strong>mesmo número</strong> e gera um <strong>relatório em PDF</strong>. O estoque total não muda — a quantidade sai de um almoxarifado e entra no outro. No <strong>comodato</strong> você informa evento, setor e a <strong>data prevista de devolução</strong>; ele fica «em aberto» até voltar.</p>
 
         <div style="display:flex; gap:22px; flex-wrap:wrap; margin:6px 0 10px 0;">
@@ -1681,6 +1715,7 @@
             </div>
         </div>
 
+        <div id="trBlocoAdicionarProduto">
         <hr style="margin:12px 0; border:none; border-top:1px solid #e5e7eb;">
         <div class="linha-busca">
             <input type="text" id="trBuscaProduto" placeholder="Digite código ou descrição do produto...">
@@ -1691,6 +1726,7 @@
         <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
             <div class="campo" style="width:130px;"><label>Quantidade</label><input type="number" step="0.01" min="0" id="trQtd" value="1"></div>
             <button class="btn btn-verde" id="trBtnAdicionar" type="button">+ Adicionar à lista</button>
+        </div>
         </div>
         <div id="trCarrinho" style="margin-top:10px; border:1px solid #e5e7eb; border-radius:8px; max-height:240px; overflow:auto;"></div>
 
@@ -1714,6 +1750,7 @@
         <h4 style="margin-top:0;">📋 Comodatos e transferências</h4>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
             <button class="btn btn-azul btn-pequeno" id="trAbaComodatos" type="button">Comodatos</button>
+            <button class="btn btn-cinza btn-pequeno" id="trAbaProdutos" type="button">↩ Devolver por produto</button>
             <button class="btn btn-cinza btn-pequeno" id="trAbaHistorico" type="button">Histórico de transferências</button>
             <span style="flex:1;"></span>
             <select id="trFiltroComodato" style="width:auto;">
@@ -1896,6 +1933,7 @@
     <div class="modal-caixa larga">
         <h4 style="margin-top:0;">Editar movimentação</h4>
         <p class="subtitulo" id="editMovGeralInfo" style="margin-bottom:14px;"></p>
+        <p class="subtitulo" id="editMovGeralAvisoTransf" style="display:none; background:#FFF3D6; border:1px solid #F0D79A; border-radius:6px; padding:8px 10px; margin-bottom:12px;"></p>
 
         <div class="grade col2">
             <div class="campo"><label>Quantidade</label><input type="number" step="0.01" id="editMovGeralQtd"></div>
@@ -2648,7 +2686,7 @@
             <div class="campo"><label>Responsável pela retirada</label><input type="text" id="baixaItensNotaResponsavel"></div>
         </div>
         <div class="grade col4" style="margin-top:10px;">
-            <div class="campo"><label>Tag (opcional — vale pra todos os itens)</label><input type="text" id="baixaItensNotaTag"></div>
+            <div class="campo"><label>Tag (opcional — «Aplicar a todos» copia para todas as linhas; cada linha pode ter a sua)</label><input type="text" id="baixaItensNotaTag"></div>
         </div>
         <div style="margin-top:10px; text-align:right;">
             <button class="btn btn-cinza btn-pequeno" id="btnAplicarTodosBaixa">⬇️ Aplicar a todos os itens abaixo</button>
@@ -2659,7 +2697,7 @@
                 <tr>
                     <th>Produto</th><th class="num">Vlr Unit.</th><th class="num">Disponível</th><th class="num">Qtd a baixar</th>
                     <th>Almoxarifado</th><th>Setor</th><th>Subsetor</th><th>Veículo</th><th class="num">KM</th><th class="num">KM Próx.</th><th>Dt. Próx.</th>
-                    <th>Evento</th><th>Plano Contas</th><th>Ações</th>
+                    <th>Evento</th><th>Tag</th><th>Plano Contas</th><th>Ações</th>
                 </tr>
             </thead>
             <tbody id="corpoBaixaItensNota"></tbody>
@@ -3196,6 +3234,13 @@ async function chamarGet(acao, filtros) {
         if (filtros.setorId) query = query.eq('setor_id', filtros.setorId);
         if (filtros.subsetorId) query = query.eq('subsetor_id', filtros.subsetorId);
         if (filtros.tipo) query = query.eq('tipo', filtros.tipo);
+        if (filtros.tipoMov === 'entrada' || filtros.tipoMov === 'saida') {
+            // entrada/saída «de verdade»: as pernas das transferências/comodatos têm filtro próprio (coluna transferencia_id = estoque-transferencias.sql)
+            query = query.eq('tipo', filtros.tipoMov);
+            if (!filtros.semColunaTransf) query = query.is('transferencia_id', null);
+        } else if (filtros.tipoMov) {
+            query = query.not('transferencia_id', 'is', null);   // refinado por tipo no cliente (transferência/comodato/devolução)
+        }
         if (filtros.dataInicio) query = query.gte('data', filtros.dataInicio);
         if (filtros.dataFim) query = query.lte('data', filtros.dataFim);
         if (filtros.itensAvulsos) {
@@ -4285,7 +4330,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque & Projetos',
-    ultimaRevisao: '07/12/2026',   // OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '08/12/2026',   // parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p>O Estoque controla o material físico da unidade (contêiner/esquadria): o que entra
@@ -4325,10 +4370,10 @@ const AJUDA_ESTOQUE = {
             Há dois tipos: <strong>Transferência</strong> (definitiva) e <strong>Comodato</strong>, em que você informa <strong>evento</strong>, <strong>setor</strong> e a
             <strong>data prevista de devolução</strong> — o comodato fica «em aberto» até o material voltar.</p>
             <p><strong>↩ Devolução do comodato</strong>, total ou parcial, de duas formas: (1) <strong>📋 Comodatos e transferências</strong> → localize o comodato (atrasados aparecem em vermelho, com os dias de atraso) →
-            <strong>↩ Devolver</strong> e informe quanto voltou de cada item; ou (2) faça uma <strong>transferência reversa</strong> (do destino de volta para a origem do comodato): a tela reconhece
+            <strong>↩ Devolver</strong> e informe quanto voltou de cada item; ou (2) <strong>↩ Devolver comodato</strong> (botão ao lado de «Comodatos e transferências», ou a aba <strong>Devolver por produto</strong>): lista <strong>cada produto que saiu em comodato e ainda não voltou</strong> (com comodato, evento, setor, onde está e a data prevista) — ajuste a quantidade, clique no ↩ da linha (ou marque vários e use <strong>Devolver marcados</strong>); ou (3) faça uma <strong>transferência reversa</strong> (do destino de volta para a origem do comodato): a tela reconhece
             e pergunta se ela é a devolução do comodato nº X — se confirmar, ela é lançada como devolução e baixa o pendente. Nos dois casos o comodato passa a «devolvido parcial» e, quando tudo volta, a «devolvido».
             As movimentações geradas levam a observação «Transferência nº N ...», <strong>não contam como consumo</strong> no rateio do almoxarifado e a ação vai para a auditoria. Saldo negativo na origem
-            pede confirmação. Se algo for lançado errado, corrija com um lançamento contrário (o registro numerado não é apagado). Precisa do SQL <strong>estoque-transferencias.sql</strong> rodado no Supabase.</p>
+            pede confirmação. Se algo for lançado errado, use <strong>✏️ Editar</strong> (na lista de comodatos ou no histórico): abre o lançamento completo — <strong>data, almoxarifado de origem e de destino, evento, setor, devolução prevista, responsável, observação e a quantidade de cada produto</strong> (o × tira um produto; para acrescentar produto, faça outro lançamento). Ao salvar, o sistema acerta as duas movimentações geradas e o <strong>saldo dos almoxarifados</strong> (se o destino mudar, o material sai do destino antigo e vai para o novo) e registra na auditoria o que mudou. Se o comodato <strong>já tem devolução</strong>, origem e destino ficam travados e nenhum produto pode ficar com quantidade menor do que já voltou; a <strong>devolução em si não se edita</strong> (corrija o comodato dela). O registro numerado nunca é apagado. Precisa dos SQL <strong>estoque-transferencias.sql</strong> e, para o ✏️ Editar, <strong>estoque-transferencias-editar.sql</strong> rodados no Supabase.</p>
             <p>No cadastro de produto (novo ou edição), o campo <strong>Grupo</strong> é obrigatório —
             o botão <strong>"+"</strong> ao lado abre um cadastro rápido pra criar um grupo novo na hora,
             sem precisar sair da tela.</p>
@@ -4408,6 +4453,7 @@ const AJUDA_ESTOQUE = {
             Fornecedor, Tag, Evento ou <strong>Item avulso (nome ou parte do nome)</strong> — esse
             último busca pelo texto digitado no item avulso (ex: "madeira", "areia"), funciona
             sozinho ou junto com a guia de avulsos abaixo.</p>
+            <p><strong>Tipo de movimento</strong>: filtra por <strong>Entrada</strong>, <strong>Saída</strong> (só as «de verdade»), <strong>Transferência</strong>, <strong>Comodato</strong> ou <strong>Devolução de comodato</strong>. As transferências e comodatos aparecem na lista com um selo próprio (🔁 <em>Comodato nº 6 · Saída</em>), uma linha para a saída e outra para a entrada; no comodato a coluna Evento mostra o evento do comodato. O <strong>✏️ Editar</strong> de um lançamento de transferência deixa ajustar tag, evento, setor, plano de contas e observação, mas <strong>trava quantidade, valor e almoxarifado</strong> (para não desequilibrar os dois almoxarifados) — para corrigir isso use <strong>📋 Comodatos e transferências → ✏️ Editar</strong>.</p>
             <p><strong>Abrir a nota do lançamento:</strong> o selo <strong>Entrada ↗</strong> / <strong>Saída ↗</strong>
             (sublinhado) abre a nota que originou o movimento — a nota de entrada, ou a requisição de saída — pra você
             alterar. O mesmo vale no popup <strong>ℹ️</strong> do produto (histórico), que reabre sozinho ao fechar a nota.
@@ -4595,7 +4641,8 @@ const AJUDA_ESTOQUE = {
                 <li><strong>Baixar itens da nota</strong>: pega os itens de uma nota de entrada já
                 salva e gera as saídas pra setor/veículo/evento/plano de contas — dá pra dividir a
                 quantidade de um mesmo item entre destinos diferentes, e pra baixar aos poucos, em
-                sessões diferentes (o sistema rastreia quanto de cada item já foi baixado).</li>
+                sessões diferentes (o sistema rastreia quanto de cada item já foi baixado). Cada linha tem a sua
+                coluna <strong>Tag</strong>; o campo Tag do topo + «Aplicar a todos» copia a mesma tag para todas as linhas.</li>
                 <li><strong>Excluir uma nota</strong> remove títulos → movimentações → a nota, nessa
                 ordem, e reprocessa o estoque dos produtos afetados automaticamente.</li>
             </ul>
@@ -4606,6 +4653,10 @@ const AJUDA_ESTOQUE = {
             <p>Agrupa notas já lançadas (e os títulos delas) num número de protocolo sequencial — é
             esse número que o Financeiro (Sicon) usa do outro lado pra saber o que já foi aceito e
             sincronizar. <strong>Não altera nada financeiro aqui, só numera e agrupa.</strong></p>
+            <p><strong>💲 Se a unidade usa o «Gerar o financeiro direto»</strong> (Cadastros → Parâmetros → Financeiro), os títulos das notas já foram para o
+            Financeiro no momento em que as parcelas foram gravadas — então o protocolo deixa de ser o que “libera” o pagamento e passa a ser só a
+            <strong>comprovação de recebimento dos documentos</strong> que serão pagos: o Financeiro confirma o recebimento e não cria títulos novos por ele
+            (só completa, por segurança, o que por acaso estiver faltando). Desfazer o aceite no Financeiro também não apaga esses títulos.</p>
             <p>Filtre entre "Ainda não protocoladas" e "Já protocoladas (histórico)", e por tipo
             (entrada/saída), antes de selecionar o que entra num protocolo novo.</p>
             <p><strong>↩️ Desfazer o último protocolo</strong>: gerou e alguma nota não estava pronta? No histórico
@@ -4635,6 +4686,13 @@ const AJUDA_ESTOQUE = {
                 repetir sem querer o valor anterior. O <strong>Almoxarifado</strong> é sempre lembrado (almoxarifado padrão); Tag,
                 Subsetor, Veículo e KM nunca são lembrados. Só o Principal ou Administradores alteram; sem nada configurado, a unidade
                 continua lembrando tudo, como antes.</li>
+                <li><strong>Parâmetros → Financeiro → «Gerar o financeiro direto»</strong> — ligado, cada <strong>parcela</strong> da nota de entrada vira
+                título a pagar no Financeiro assim que é gravada, sem esperar o protocolo (na mesma operação da compra, com o rateio da nota, fornecedor como
+                pessoa e a conta da forma de pagamento). Alterar valor/vencimento/forma da parcela atualiza o título enquanto ele não estiver pago; remover a parcela
+                ou a nota tira o título não pago — e, se algum já foi pago no Financeiro, o Estoque <strong>bloqueia</strong> a remoção (desfaça a baixa lá antes).
+                Nota em <strong>boleto unido</strong> gera um título por boleto do conjunto (e desfazer a união também recolhe esses títulos). Nota <strong>sem parcelas</strong> não gera nada
+                sozinha — só no aceite do protocolo, como antes. O botão <strong>⚡ Gerar agora</strong> cria os títulos das notas já lançadas desde uma data. Notas cujo protocolo já foi
+                aceito antes de ligar o parâmetro não são tocadas. Só o Principal ou Administradores alteram.</li>
                 <li><strong>Almoxarifados</strong> — só o Principal ou Administradores podem criar/editar.</li>
                 <li><strong>Setores e Subsetores</strong> — só o Principal ou Administradores cadastram, editam ou excluem
                 (inclusive o "＋ cadastrar" dentro dos formulários). É um cadastro compartilhado com Financeiro, Eventos, Obras,
@@ -4684,7 +4742,7 @@ const AJUDA_ESTOQUE = {
                 só tem entrada (compra) com esse evento/tag, ele não aparece aqui de propósito, mesmo
                 com o evento/tag preenchido na entrada.</li>
                 <li><strong>Por Projeto</strong>: resumo ou detalhado.</li>
-                <li><strong>Rateio do consumo do almoxarifado</strong> (botão 📊 nesta aba): para o fechamento do mês.
+                <li><strong>Rateio do consumo do almoxarifado</strong> (botão 📊 nesta aba; explicação completa na seção <em>📊 Rateio do almoxarifado</em> desta Ajuda): para o fechamento do mês.
                 Escolha o período (e, se quiser, um almoxarifado) e clique em <em>Gerar</em>: o app soma as <strong>saídas</strong>
                 (quantidade × valor unitário) numa <strong>tabela cruzada plano de contas × setor</strong>, com o valor e o
                 <strong>percentual</strong> de cada célula. Entram as retiradas <strong>com evento preenchido</strong>, inclusive as lançadas em <strong>nota de saída</strong>.
@@ -4714,17 +4772,83 @@ const AJUDA_ESTOQUE = {
                 interrompida — isso só a contagem de itens da nota revela).</li>
             </ul>
         ` },
+        { id: 'rateioalmox', titulo: '📊 Rateio do almoxarifado', corpo: `
+            <p>Relatório de <strong>fechamento do mês</strong>: mostra quanto do <strong>consumo do almoxarifado</strong> pertence a cada <strong>setor</strong> e a cada <strong>plano de contas</strong>, e divide o <strong>valor real pago</strong> do almoxarifado entre eles, em proporção ao que cada um consumiu.</p>
+            <p><strong>Onde abrir:</strong> botão <strong>📊 Rateio do almoxarifado</strong> na aba <em>Estoque</em> (ao lado de «Importar NF-e») ou o botão <strong>📊 Abrir o rateio do almoxarifado</strong> na aba <em>Relatórios</em>.</p>
+            <ul>
+                <li><strong>Passo 1 — período e almoxarifado</strong>: informe data início e data fim (o app sugere o <strong>mês anterior inteiro</strong>) e, se quiser, um almoxarifado; em branco = todos. Clique em <strong>Gerar</strong>.</li>
+                <li><strong>O que é somado</strong>: as <strong>saídas</strong> do período (quantidade × valor unitário), numa <strong>tabela cruzada plano de contas (linhas) × setor (colunas)</strong>. Cada célula mostra o <strong>valor</strong> e o <strong>percentual</strong> dela no total; há totais por linha, por coluna e geral.</li>
+                <li><strong>Filtros (marcados por padrão; desmarque para contar)</strong>:
+                    <ul>
+                        <li><em>Só saídas com evento preenchido</em>: saída sem evento fica de fora.</li>
+                        <li><em>Não contar saída imediata de nota de entrada (baixa direta)</em>: a baixa direta já tem destino e rateio próprios na nota.</li>
+                        <li><em>Não contar ajustes de estoque e transferências</em>: inclui as transferências entre almoxarifados (também as geradas pelo Uniformes/EPI).</li>
+                    </ul>
+                    O resumo mostra quantas saídas e quanto em valor ficaram de fora de cada filtro. As retiradas lançadas em <strong>nota de saída</strong> entram normalmente.</li>
+                <li><strong>Passo 2 — valor real pago</strong>: digite o valor que a empresa realmente pagou pelo almoxarifado no período. O app mostra, para cada setor/plano de contas, <strong>quanto cabe a ele</strong> (valor real × percentual). Sem esse valor, você vê só o consumo calculado.</li>
+                <li><strong>Conferir e corrigir</strong>: <strong>clique numa célula</strong> (ou num total) para ver os lançamentos dela — data, item, quantidade, valor, setor, evento, plano de contas. Use <strong>✏️ Editar</strong> para corrigir o que estiver errado: ao salvar, o relatório é refeito e a célula reaberta.</li>
+                <li><strong>«Sem setor» / «Sem plano de contas»</strong>: saída sem essa informação cai nessas linhas/colunas e <strong>entra no percentual</strong>. O aviso no topo mostra quantas são; corrija (pelo ✏️ Editar ou na aba Movimentações) para o rateio ficar completo.</li>
+                <li><strong>Exportar</strong>: escolha <strong>Excel</strong> ou <strong>PDF</strong> e use Visualizar, Compartilhar ou Baixar. O Excel sai no desenho da planilha cruzada: abas <em>base</em> (valores), <em>percentuais</em> e <em>resultado</em> (com fórmulas — trocar o valor real na célula B1 recalcula tudo) e a aba <em>saidas</em>, com cada lançamento considerado, para conferência.</li>
+            </ul>
+            <p><strong>Observações:</strong> o valor usado é o da <strong>saída</strong> (o app não distingue «pago» de «lançado»); setor e plano de contas vêm do próprio movimento; o relatório <strong>não rateia por evento</strong>.</p>
+        ` },
     ]
 };
 
+// BUSCA NA AJUDA (07/12/2026): palavra-chave sem diferenciar maiúscula/acento; várias palavras = todas precisam aparecer na seção.
+const ajudaNorm = (t) => Array.from(String(t || '')).map(ch => { const n = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); return n.length === 1 ? n : ch.toLowerCase().slice(0, 1) || ch; }).join('');
+const ajudaTermos = () => ajudaNorm(document.getElementById('ajudaBusca').value).split(/\s+/).filter(t => t.length >= 2);
+const ajudaTextoSecao = (s) => (s._txt = s._txt || ajudaNorm(s.titulo + ' ' + s.corpo.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ')));
+function ajudaContar(s, termos) {
+    const txt = ajudaTextoSecao(s); let total = 0;
+    for (const t of termos) { const n = txt.split(t).length - 1; if (!n) return 0; total += n; }
+    return total;
+}
+function ajudaDestacar(raiz, termos) {
+    if (!termos.length) return;
+    const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT), nos = [];
+    while (walker.nextNode()) nos.push(walker.currentNode);
+    nos.forEach(no => {
+        const orig = no.nodeValue, norm = ajudaNorm(orig); if (norm.length !== orig.length) return;
+        const marcas = [];
+        termos.forEach(t => { let i = norm.indexOf(t); while (i >= 0) { marcas.push([i, i + t.length]); i = norm.indexOf(t, i + t.length); } });
+        if (!marcas.length) return;
+        marcas.sort((a, b) => a[0] - b[0]);
+        const uni = []; marcas.forEach(m => { const u = uni[uni.length - 1]; if (u && m[0] <= u[1]) u[1] = Math.max(u[1], m[1]); else uni.push(m.slice()); });
+        const frag = document.createDocumentFragment(); let pos = 0;
+        uni.forEach(([a, b]) => { if (a > pos) frag.appendChild(document.createTextNode(orig.slice(pos, a))); const mk = document.createElement('mark'); mk.textContent = orig.slice(a, b); frag.appendChild(mk); pos = b; });
+        if (pos < orig.length) frag.appendChild(document.createTextNode(orig.slice(pos)));
+        no.parentNode.replaceChild(frag, no);
+    });
+}
+function ajudaAtualizarNav() {
+    const termos = ajudaTermos();
+    document.querySelectorAll('.modal-ajuda-nav-item').forEach(btn => {
+        const s = AJUDA_ESTOQUE.secoes.find(x => x.id === btn.dataset.secao), n = termos.length ? ajudaContar(s, termos) : 0;
+        btn.style.display = !termos.length || n ? '' : 'none';
+        btn.innerHTML = s.titulo + (termos.length && n ? `<span class="ajuda-qtd">${n}</span>` : '');
+    });
+    return termos;
+}
 function renderizarAjudaModulo(secaoId) {
-    const secao = AJUDA_ESTOQUE.secoes.find(s => s.id === secaoId) || AJUDA_ESTOQUE.secoes[0];
+    const termos = ajudaTermos();
+    let secoes = AJUDA_ESTOQUE.secoes;
+    if (termos.length) secoes = secoes.filter(s => ajudaContar(s, termos));
+    const conteudo = document.getElementById('ajudaModuloConteudo');
+    if (termos.length && !secoes.length) {
+        document.querySelectorAll('.modal-ajuda-nav-item').forEach(el => el.classList.remove('ativa'));
+        conteudo.innerHTML = '<h4>Nada encontrado</h4><p>Nenhuma seção da Ajuda tem essas palavras. Tente uma palavra só, ou outra parecida (ex.: «rateio», «nota», «saldo», «evento»).</p>';
+        return;
+    }
+    const secao = secoes.find(s => s.id === secaoId) || secoes[0];
     document.querySelectorAll('.modal-ajuda-nav-item').forEach(el => el.classList.toggle('ativa', el.dataset.secao === secao.id));
-    document.getElementById('ajudaModuloConteudo').innerHTML = `
+    conteudo.innerHTML = `
         <h4>${secao.titulo}</h4>
         ${secao.corpo}
         <div class="ajuda-atualizado">Última revisão deste conteúdo: ${AJUDA_ESTOQUE.ultimaRevisao}</div>
     `;
+    if (termos.length) { ajudaDestacar(conteudo, termos); const m = conteudo.querySelector('mark'); if (m) m.scrollIntoView({ block: 'center' }); else conteudo.scrollTop = 0; }
+    else conteudo.scrollTop = 0;
 }
 
 function abrirModalAjuda(secaoInicial) {
@@ -4735,6 +4859,7 @@ function abrirModalAjuda(secaoInicial) {
     document.querySelectorAll('.modal-ajuda-nav-item').forEach(btn => {
         btn.addEventListener('click', () => renderizarAjudaModulo(btn.dataset.secao));
     });
+    document.getElementById('ajudaBusca').value = '';
     renderizarAjudaModulo(secaoInicial || 'geral');
     document.getElementById('modalAjudaOverlay').classList.add('aberto');
 }
@@ -4748,6 +4873,18 @@ document.getElementById('btnAjudaModulo').addEventListener('click', () => {
     abrirModalAjuda(secaoValida);
 });
 document.getElementById('btnFecharModalAjuda').addEventListener('click', () => document.getElementById('modalAjudaOverlay').classList.remove('aberto'));
+document.getElementById('ajudaBusca').addEventListener('input', () => {
+    const termos = ajudaAtualizarNav();
+    const ativa = document.querySelector('.modal-ajuda-nav-item.ativa');
+    let alvo = ativa ? ativa.dataset.secao : 'geral';
+    if (termos.length) {   // abre a seção cujo TÍTULO tem a palavra; senão, a que mais a repete
+        const achadas = AJUDA_ESTOQUE.secoes.map(s => ({ s, n: ajudaContar(s, termos) })).filter(x => x.n);
+        const noTitulo = achadas.find(x => termos.every(t => ajudaNorm(x.s.titulo).includes(t)));
+        const melhor = noTitulo || achadas.sort((a, b) => b.n - a.n)[0];
+        if (melhor) alvo = melhor.s.id;
+    }
+    renderizarAjudaModulo(alvo);
+});
 
 function popularRelatoriosSelects() {
     popularSelectProjetos(document.getElementById('relProjetoSelect'));
@@ -5529,6 +5666,11 @@ async function abrirInfoProduto(produtoId) {
 function pillTipoMovimentacao(m) {
     const ehEntrada = m.tipo === 'entrada';
     const rotulo = ehEntrada ? 'Entrada' : 'Saída';
+    if (m.transf) {   // perna de transferência / comodato / devolução de comodato
+        const t = m.transf, cor = t.tipo === 'comodato' ? ['#FFF3D6', '#8A5E12'] : t.tipo === 'devolucao' ? ['#E6F4EA', '#1E7E34'] : ['#E4EEFB', '#1F4E8C'];
+        const dica = `${TR_ROTULO_TIPO[t.tipo] || 'Transferência'} nº ${t.numero}: ${t.de_nome || ''} → ${t.para_nome || ''}${t.tipo === 'comodato' && t.evento ? ' · evento ' + t.evento : ''}${t.tipo === 'comodato' && t.setor_nome ? ' · setor ' + t.setor_nome : ''}`;
+        return `<span class="pill" style="background:${cor[0]}; color:${cor[1]};" title="${escapeHtml(dica)}">🔁 ${TR_ROTULO_TIPO[t.tipo] || 'Transferência'} nº ${escapeHtml(String(t.numero))} · ${rotulo}</span>`;
+    }
     const classe = ehEntrada ? 'pill-entrada' : 'pill-saida';
     if (m.estoqueNotaId == null) return `<span class="pill ${classe}">${rotulo}</span>`;
     return `<span class="pill ${classe}" data-abrir-nota-mov="${m.estoqueNotaId}" style="cursor:pointer; text-decoration:underline;" title="Abrir a nota que originou este lançamento (para alterar)">${rotulo} ↗</span>`;
@@ -6507,6 +6649,7 @@ document.getElementById('btnAbrirProtocolo').addEventListener('click', () => {
     document.querySelectorAll('.conteudo-aba').forEach(c => c.classList.remove('ativa'));
     document.querySelector('.aba-btn[data-aba="notasentrada"]').classList.add('ativa');
     document.getElementById('aba-protocolo').classList.add('ativa');
+    atualizarAvisoProtocoloDireto();
     carregarNotasParaProtocolo();
 });
 document.getElementById('btnVoltarParaNotas').addEventListener('click', () => {
@@ -7120,8 +7263,13 @@ document.getElementById('corpoTitulosNFe').addEventListener('click', (ev) => {
 });
 document.getElementById('btnNfeTitAdd').addEventListener('click', () => {
     const total = nfeTotalReferenciaTitulos(), soma = arred2(nfeTitulos.reduce((a, t) => a + (Number(t.valor) || 0), 0));
-    nfeTitulos.push({ numero: '', vencimento: '', valor: Math.max(0, arred2(total - soma)), origem: 'manual' });   // já sugere o que falta para fechar com a nota
+    // usa o que já foi preenchido acima, como o «Gerar parcelas iguais»: nº da nota/ordem do título e vencimento (1º vencimento + a regra de dias, contada pela posição do título)
+    const k = nfeTitulos.length + 1, primeiro = document.getElementById('nfeTitPrimeiro').value, regraSel = document.getElementById('nfeTitRegra').value;
+    let venc = '';
+    if (primeiro) venc = calcularVencimentosParcelas(primeiro, k, regraSel === 'mesmoDia' ? 'mesmoDia' : 'dias', parseInt(regraSel, 10) || 30)[k - 1] || '';
+    nfeTitulos.push({ numero: numeroTituloParcela(nfeDadosNota && nfeDadosNota.nNF, k, k), vencimento: venc, valor: Math.max(0, arred2(total - soma)), origem: 'manual' });   // já sugere o que falta para fechar com a nota
     renderizarTitulosNfe();
+    if (!primeiro) { const st = document.getElementById('statusImportarNFe'); st.className = 'status-msg'; st.textContent = 'Título adicionado sem vencimento: preencha o vencimento na linha (ou informe o 1º vencimento acima antes de adicionar).'; }
 });
 // Nº do título gerado em parcelas iguais: «<nº da nota>/1», «<nº da nota>/2»… (25/11/2026). Sem nº de NF informado, cai no antigo «1/3».
 function numeroTituloParcela(numeroNf, i, qtd) {
@@ -8900,6 +9048,7 @@ let trProdutoSel = null, trOrigem = null, trDestino = null, trEventoSel = null, 
 let trComodatosAbertos = [];    // comodatos com algo a devolver (para reconhecer a transferência reversa)
 let trLista = { aba: 'comodatos', comodatos: [], historico: [], devolucoes: {} };
 let trPdfAtual = null, trDevolvendo = null;
+let trEditando = null;          // modo «editar lançamento»: { id, reg, temDev, deOrig, paraOrig, origQtd:{produtoId:qtd}, itensOrig:[{id,nome,qtd}] }
 const trNum = (v) => Number(v) || 0;
 const trFmtQtd = (v) => trNum(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const trPode = () => temPermissaoEstoque('ver_movimentacoes');
@@ -8917,7 +9066,9 @@ const trProduto = (id) => produtos.find(p => p.id === id) || null;
 function trSaldoNaOrigem(produtoId) {
     if (!trOrigem) return null;
     const s = saldoDoProdutoNoAlmoxarifado(produtoId, Number(trOrigem.id));
-    return s ? trNum(s.estoque) : 0;
+    let v = s ? trNum(s.estoque) : 0;
+    if (trEditando && String(trOrigem.id) === String(trEditando.deOrig)) v += trNum(trEditando.origQtd[produtoId]);   // o que este lançamento já tirou da origem volta a estar disponível
+    return v;
 }
 
 // ---- buscas (mesmo padrão das demais telas)
@@ -8941,6 +9092,7 @@ async function trCarregarComodatosAbertos() {
 
 async function trAbrirModal(produtoIdPre) {
     if (!trPode()) { alert('Você não tem permissão para registrar transferências.'); return; }
+    trSairModoEdicao();
     try { await trGarantirCatalogos(); } catch (e) { alert('Não consegui carregar os cadastros: ' + (e.message || e)); return; }
     if ((catalogosBaixa.almoxarifados || []).length < 2) { alert('Só existe um almoxarifado nesta unidade. Cadastre outro em Cadastros Gerais → Almoxarifados para poder transferir.'); return; }
     document.querySelector('input[name="trTipo"][value="transferencia"]').checked = true;
@@ -8973,16 +9125,16 @@ function trRenderCarrinho() {
         const p = trProduto(x.produtoId), saldo = trSaldoNaOrigem(x.produtoId), falta = saldo != null && x.qtd > saldo;
         total += trNum(x.qtd);
         return `<div style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid #e5e7eb; ${i % 2 === 0 ? 'background:#f8fafc;' : ''}">
-            <input type="number" step="0.01" min="0" value="${x.qtd}" data-tr-qtd="${i}" style="width:90px;">
-            <span style="flex:1;"><span class="cod">#${x.produtoId}</span> — ${escapeHtml(p ? p.nome : 'produto')} <span class="subtitulo">(${escapeHtml(p ? (p.un || 'UN') : '')})</span></span>
+            <input type="number" step="0.01" min="${x.devolvida || 0}" value="${x.qtd}" data-tr-qtd="${i}" style="width:90px;">
+            <span style="flex:1;"><span class="cod">#${x.produtoId}</span> — ${escapeHtml(p ? p.nome : 'produto')} <span class="subtitulo">(${escapeHtml(p ? (p.un || 'UN') : '')})</span>${x.devolvida > 0 ? ` <span class="subtitulo" style="color:#1E7E34;">· já devolvido: ${trFmtQtd(x.devolvida)} (a quantidade não pode ficar menor)</span>` : ''}</span>
             <span style="font-size:.8rem; ${falta ? 'color:#b00020; font-weight:700;' : 'color:#6b7280;'}">${saldo == null ? 'escolha a origem' : 'saldo na origem: ' + trFmtQtd(saldo) + (falta ? ' ⚠' : '')}</span>
-            <button type="button" class="btn btn-cinza btn-pequeno" data-tr-remover="${i}" title="Remover">×</button></div>`;
+            <button type="button" class="btn btn-cinza btn-pequeno" data-tr-remover="${i}" title="${x.devolvida > 0 ? 'Este produto já teve devolução: não pode sair do comodato' : 'Remover'}" ${x.devolvida > 0 ? 'disabled' : ''}>×</button></div>`;
     }).join('') + `<div style="text-align:right; padding:6px 8px; font-weight:700;">${trCarrinho.length} ${trCarrinho.length > 1 ? 'itens' : 'item'} · ${trFmtQtd(total)} un no total</div>`;
 }
 
 // transferência REVERSA: destino → origem de um comodato em aberto, com produto(s) dele na lista => oferece vincular como devolução
 function trComodatosCorrespondentes() {
-    if (trTipoAtual() !== 'transferencia' || !trOrigem || !trDestino || !trCarrinho.length) return [];
+    if (trEditando || trTipoAtual() !== 'transferencia' || !trOrigem || !trDestino || !trCarrinho.length) return [];
     return trComodatosAbertos.filter(c => String(c.para_almoxarifado_id) === String(trOrigem.id) && String(c.de_almoxarifado_id) === String(trDestino.id)
         && (c.estoque_transferencias_itens || []).some(i => trNum(i.qtd) - trNum(i.qtd_devolvida) > 0 && trCarrinho.some(x => x.produtoId === i.produto_id)));
 }
@@ -9001,7 +9153,7 @@ function trAtualizarDevolucao() {
 
 document.querySelectorAll('input[name="trTipo"]').forEach(r => r.addEventListener('change', trTipoMudou));
 document.getElementById('btnNovaTransferencia').addEventListener('click', () => trAbrirModal(null));
-document.getElementById('btnCancelarTransferencia').addEventListener('click', () => document.getElementById('modalTransferenciaEstoque').classList.remove('aberto'));
+document.getElementById('btnCancelarTransferencia').addEventListener('click', () => { document.getElementById('modalTransferenciaEstoque').classList.remove('aberto'); trSairModoEdicao(); });
 document.getElementById('trBtnBuscarProduto').addEventListener('click', () => renderizarResultadosBusca('trResultadosProduto', document.getElementById('trBuscaProduto').value, (p) => {
     trProdutoSel = p;
     document.getElementById('trProdutoSelecionado').innerHTML = `Selecionado: <strong>#${p.id} — ${escapeHtml(p.nome)}</strong> (estoque total: ${trFmtQtd(p.estoque)} ${escapeHtml(p.un || '')})`;
@@ -9022,10 +9174,14 @@ document.getElementById('trBtnAdicionar').addEventListener('click', () => {
     trProdutoSel = null; document.getElementById('trProdutoSelecionado').innerHTML = ''; document.getElementById('trQtd').value = 1;
     st.textContent = ''; trAtualizarTudo();
 });
-document.getElementById('trCarrinho').addEventListener('click', (e) => { const b = e.target.closest('[data-tr-remover]'); if (b) { trCarrinho.splice(Number(b.dataset.trRemover), 1); trAtualizarTudo(); } });
+document.getElementById('trCarrinho').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tr-remover]'); if (!b) return;
+    if (trEditando && trCarrinho.length <= 1) { alert('O lançamento precisa ficar com pelo menos um produto.'); return; }
+    trCarrinho.splice(Number(b.dataset.trRemover), 1); trAtualizarTudo();
+});
 document.getElementById('trCarrinho').addEventListener('change', (e) => {
     const i = e.target.closest('[data-tr-qtd]'); if (!i) return;
-    const v = parseFloat(i.value); if (!v || v <= 0) { i.value = trCarrinho[Number(i.dataset.trQtd)].qtd; return; }
+    const v = parseFloat(i.value); if (!v || v <= 0 || v < (trCarrinho[Number(i.dataset.trQtd)].devolvida || 0)) { i.value = trCarrinho[Number(i.dataset.trQtd)].qtd; return; }
     trCarrinho[Number(i.dataset.trQtd)].qtd = v; trAtualizarTudo();
 });
 
@@ -9051,6 +9207,7 @@ async function trBuscarRegistro(id) {
 }
 
 document.getElementById('btnConfirmarTransferencia').addEventListener('click', async () => {
+    if (trEditando) { await trSalvarEdicao(); return; }
     const st = document.getElementById('statusTransferencia'); st.className = 'status-msg erro'; st.textContent = '';
     if (!trPode()) { st.textContent = 'Você não tem permissão para registrar transferências.'; return; }
     const tipo = trTipoAtual();
@@ -9197,6 +9354,7 @@ function trRenderLista() {
     const cont = document.getElementById('trListaConteudo'), aba = trLista.aba;
     document.getElementById('trAbaComodatos').className = 'btn btn-pequeno ' + (aba === 'comodatos' ? 'btn-azul' : 'btn-cinza');
     document.getElementById('trAbaHistorico').className = 'btn btn-pequeno ' + (aba === 'historico' ? 'btn-azul' : 'btn-cinza');
+    document.getElementById('trAbaProdutos').className = 'btn btn-pequeno ' + (aba === 'produtos' ? 'btn-verde' : 'btn-cinza');
     document.getElementById('trFiltroComodato').style.display = aba === 'comodatos' ? '' : 'none';
     const termo = document.getElementById('trFiltroBusca').value.trim();
     const texto = (r) => [r.numero, r.de_nome, r.para_nome, r.evento, r.evento_nome, r.setor_nome, r.observacao, r.responsavel, ...(r.estoque_transferencias_itens || []).map(i => i.nome)].filter(x => x != null && x !== '').join(' ');
@@ -9204,6 +9362,7 @@ function trRenderLista() {
         const q = pend ? trNum(i.qtd) - trNum(i.qtd_devolvida) : trNum(i.qtd);
         return `<div>${trFmtQtd(q)}${pend && trNum(i.qtd_devolvida) > 0 ? ' <span class="subtitulo">de ' + trFmtQtd(i.qtd) + '</span>' : ''} × ${escapeHtml(i.nome)}</div>`;
     }).join('');
+    if (aba === 'produtos') { trRenderProdutos(cont, termo); return; }
     if (aba === 'comodatos') {
         const f = document.getElementById('trFiltroComodato').value;
         let lista = trLista.comodatos.filter(c => f === 'todos' ? true : f === 'devolvido' ? c.status === 'devolvido' : f === 'atrasado' ? (trDiasAtraso(c) || 0) > 0 : c.status !== 'devolvido');
@@ -9216,7 +9375,7 @@ function trRenderLista() {
             return `<tr><td><strong>${c.numero}</strong></td><td>${formatarDataBR(c.data)}</td><td>${escapeHtml(c.de_nome)} → ${escapeHtml(c.para_nome)}</td>
                 <td>${escapeHtml(c.evento || '')}${c.evento_nome ? ' — ' + escapeHtml(c.evento_nome) : ''}<br><span class="subtitulo">${escapeHtml(c.setor_nome || '')}</span></td>
                 <td>${formatarDataBR(c.data_prevista_devolucao)}<br>${badge}</td><td>${itensTxt(c, c.status !== 'devolvido')}</td><td>${devs || '<span class="subtitulo">—</span>'}</td>
-                <td class="center" style="white-space:nowrap;">${c.status !== 'devolvido' ? `<button class="btn btn-verde btn-pequeno" data-tr-devolver="${c.id}">↩ Devolver</button> ` : ''}<button class="btn btn-cinza btn-pequeno" data-tr-pdf="${c.id}">🧾</button></td></tr>`;
+                <td class="center" style="white-space:nowrap;">${c.status !== 'devolvido' ? `<button class="btn btn-verde btn-pequeno" data-tr-devolver="${c.id}">↩ Devolver</button> ` : ''}<button class="btn btn-azul btn-pequeno" data-tr-editar="${c.id}" title="Editar o comodato inteiro: data, origem/destino, evento, setor, devolução prevista e quantidades">✏️ Editar</button> <button class="btn btn-cinza btn-pequeno" data-tr-pdf="${c.id}">🧾</button></td></tr>`;
         }).join('')}</tbody></table>`;
     } else {
         let lista = trLista.historico.slice();
@@ -9226,7 +9385,7 @@ function trRenderLista() {
             const ref = r.tipo === 'comodato' ? `<br><span class="subtitulo">evento ${escapeHtml(r.evento || '')} · ${escapeHtml(r.setor_nome || '')} · devolver até ${formatarDataBR(r.data_prevista_devolucao)}</span>`
                 : r.tipo === 'devolucao' ? `<br><span class="subtitulo">comodato nº ${((trLista.comodatos.find(c => c.id === r.comodato_id) || {}).numero) || '?'}</span>` : '';
             return `<tr><td><strong>${r.numero}</strong></td><td>${TR_ROTULO_TIPO[r.tipo] || r.tipo}${ref}</td><td>${formatarDataBR(r.data)}</td><td>${escapeHtml(r.de_nome)} → ${escapeHtml(r.para_nome)}</td><td>${itensTxt(r, false)}</td>
-                <td>${escapeHtml(r.observacao || '')}</td><td class="center"><button class="btn btn-cinza btn-pequeno" data-tr-pdf="${r.id}">🧾 Relatório</button></td></tr>`;
+                <td>${escapeHtml(r.observacao || '')}</td><td class="center" style="white-space:nowrap;">${r.tipo !== 'devolucao' ? `<button class="btn btn-azul btn-pequeno" data-tr-editar="${r.id}">✏️ Editar</button> ` : ''}<button class="btn btn-cinza btn-pequeno" data-tr-pdf="${r.id}">🧾 Relatório</button></td></tr>`;
         }).join('')}</tbody></table>`;
     }
 }
@@ -9243,7 +9402,8 @@ document.getElementById('trListaConteudo').addEventListener('click', async (e) =
         if (reg.comodato_id && !reg.comodato_numero) { const c = trLista.comodatos.find(x => x.id === reg.comodato_id); if (c) reg.comodato_numero = c.numero; }
         trMostrarPdf(reg); return;
     }
-    const bd = e.target.closest('[data-tr-devolver]'); if (bd) trAbrirDevolucao(bd.dataset.trDevolver);
+    const bd = e.target.closest('[data-tr-devolver]'); if (bd) { trAbrirDevolucao(bd.dataset.trDevolver); return; }
+    const be = e.target.closest('[data-tr-editar]'); if (be) trAbrirEdicao(be.dataset.trEditar);
 });
 
 // ---- devolver um comodato pela lista (total ou parcial)
@@ -9287,6 +9447,181 @@ document.getElementById('btnConfirmarDevolucao').addEventListener('click', async
         trMostrarPdf(reg);
     } catch (e) { st.textContent = 'Erro (nada foi alterado): ' + (e.message || e); }
     finally { btn.disabled = false; btn.textContent = 'Registrar devolução'; }
+});
+// ---- EDITAR um comodato / transferência já lançado (08/12/2026) — reaproveita o pop-up de lançamento em «modo edição».
+// Tudo vai para fn_estoque_editar_transferencia (estoque-transferencias-editar.sql): cabeçalho, quantidades, as duas movimentações geradas e o saldo dos almoxarifados.
+function trSairModoEdicao() {
+    if (!trEditando) return;
+    trEditando = null;
+    document.getElementById('modalTransferenciaEstoque').style.zIndex = '';
+    document.getElementById('trModalTitulo').textContent = '🔁 Transferência / Comodato entre almoxarifados';
+    document.getElementById('trAvisoEdicao').style.display = 'none';
+    document.getElementById('trBlocoAdicionarProduto').style.display = '';
+    document.querySelectorAll('input[name="trTipo"]').forEach(r => { r.disabled = false; });
+    ['trOrigemBusca', 'trDestinoBusca'].forEach(id => { document.getElementById(id).disabled = false; });
+    document.getElementById('btnConfirmarTransferencia').textContent = 'Registrar e gerar relatório';
+}
+async function trAbrirEdicao(id) {
+    if (!trPode()) { alert('Você não tem permissão para editar transferências.'); return; }
+    const reg = trLista.comodatos.find(x => x.id === id) || trLista.historico.find(x => x.id === id);
+    if (!reg || reg.tipo === 'devolucao') return;
+    try { await trGarantirCatalogos(); } catch (e) { alert('Não consegui carregar os cadastros: ' + (e.message || e)); return; }
+    trSairModoEdicao();
+    const itens = reg.estoque_transferencias_itens || [];
+    const temDev = reg.tipo === 'comodato' && (itens.some(i => trNum(i.qtd_devolvida) > 0) || (trLista.devolucoes[reg.id] || []).length > 0);
+    trEditando = { id: reg.id, reg, temDev, deOrig: reg.de_almoxarifado_id, paraOrig: reg.para_almoxarifado_id, origQtd: {}, itensOrig: itens.map(i => ({ id: i.id, nome: i.nome, qtd: trNum(i.qtd) })) };
+    itens.forEach(i => { trEditando.origQtd[i.produto_id] = trNum(i.qtd); });
+
+    document.querySelector(`input[name="trTipo"][value="${reg.tipo}"]`).checked = true;
+    document.querySelectorAll('input[name="trTipo"]').forEach(r => { r.disabled = true; });
+    document.getElementById('trBlocoComodato').style.display = reg.tipo === 'comodato' ? '' : 'none';
+    document.getElementById('trData').value = reg.data || hojeISO();
+    document.getElementById('trPrevDevolucao').value = reg.data_prevista_devolucao || '';
+    document.getElementById('trResponsavel').value = reg.responsavel || meuPerfil.nomeOperador || '';
+    document.getElementById('trObservacao').value = reg.observacao || '';
+    const alm = (id, nome) => id == null ? null : ((catalogosBaixa.almoxarifados || []).find(a => String(a.id) === String(id)) || { id, nome });
+    trOrigem = alm(reg.de_almoxarifado_id, reg.de_nome); trDestino = alm(reg.para_almoxarifado_id, reg.para_nome);
+    ['trOrigemBusca', 'trDestinoBusca', 'trEventoBusca', 'trSetorBusca'].forEach(i => { document.getElementById(i).value = ''; });
+    trBuscaOrigem.selecionar(trOrigem); trBuscaDestino.selecionar(trDestino);
+    trEventoSel = reg.evento ? { codigo: reg.evento, descricao: reg.evento_nome || ((eventos.find(e => e.codigo === reg.evento) || {}).descricao) || '' } : null;
+    const elEv = document.getElementById('trEventoSelecionado');
+    elEv.innerHTML = trEventoSel ? `Selecionado: <strong>${escapeHtml(trEventoSel.codigo)}${trEventoSel.descricao ? ' — ' + escapeHtml(trEventoSel.descricao) : ''}</strong> <a href="#" data-limpar-evento style="color:#b00020; font-size:.85em;">(remover)</a>` : '';
+    const lim = elEv.querySelector('[data-limpar-evento]'); if (lim) lim.addEventListener('click', (e) => { e.preventDefault(); elEv.innerHTML = ''; trEventoSel = null; });
+    trSetorSel = reg.setor_id != null ? ((catalogosBaixa.setores || []).find(x => String(x.id) === String(reg.setor_id)) || { id: reg.setor_id, nome: reg.setor_nome }) : null;
+    trBuscaSetor.selecionar(trSetorSel);
+    trCarrinho = itens.map(i => ({ produtoId: i.produto_id, qtd: trNum(i.qtd), itemId: i.id, devolvida: trNum(i.qtd_devolvida) }));
+    trProdutoSel = null;
+    const travaPontas = temDev;
+    ['trOrigemBusca', 'trDestinoBusca'].forEach(i => { document.getElementById(i).disabled = travaPontas; });
+    document.getElementById('trBlocoAdicionarProduto').style.display = 'none';
+    document.getElementById('trModalTitulo').textContent = `✏️ Editar ${TR_ROTULO_TIPO[reg.tipo].toLowerCase()} nº ${reg.numero}`;
+    const av = document.getElementById('trAvisoEdicao'); av.style.display = '';
+    av.innerHTML = `Você está editando o lançamento <strong>nº ${reg.numero}</strong>. Ao salvar, o sistema acerta as duas movimentações geradas (saída e entrada) e o <strong>saldo dos almoxarifados</strong> (se o destino mudar, o material sai do destino antigo e vai para o novo). Para <strong>acrescentar um produto</strong> faça outro lançamento; para tirar um, use o ×.`
+        + (travaPontas ? `<br>🔒 Este comodato <strong>já tem devolução</strong>: origem e destino não podem mais mudar, e nenhum produto pode ficar com quantidade menor do que já voltou. Data, evento, setor, devolução prevista e demais quantidades podem ser ajustados.` : '');
+    const st = document.getElementById('statusTransferencia'); st.className = 'status-msg'; st.textContent = '';
+    document.getElementById('btnConfirmarTransferencia').textContent = 'Salvar alterações';
+    document.getElementById('modalTransferenciaEstoque').style.zIndex = '1100';   // abre por cima da lista de comodatos
+    trAtualizarTudo();
+    document.getElementById('modalTransferenciaEstoque').classList.add('aberto');
+}
+async function trSalvarEdicao() {
+    const ed = trEditando; if (!ed) return;
+    const reg = ed.reg, st = document.getElementById('statusTransferencia'); st.className = 'status-msg erro'; st.textContent = '';
+    if (!trPode()) { st.textContent = 'Você não tem permissão para editar transferências.'; return; }
+    const deId = ed.temDev ? ed.deOrig : (trOrigem ? Number(trOrigem.id) : null), paraId = ed.temDev ? ed.paraOrig : (trDestino ? Number(trDestino.id) : null);
+    if (deId == null || paraId == null) { st.textContent = 'Escolha o almoxarifado de origem e o de destino.'; return; }
+    if (deId === paraId) { st.textContent = 'A origem e o destino precisam ser diferentes.'; return; }
+    if (!trCarrinho.length) { st.textContent = 'O lançamento precisa ficar com pelo menos um produto.'; return; }
+    const data = document.getElementById('trData').value || hojeISO(), prev = document.getElementById('trPrevDevolucao').value;
+    if (reg.tipo === 'comodato') {
+        if (!trEventoSel) { st.textContent = 'Comodato: escolha o evento.'; return; }
+        if (!trSetorSel) { st.textContent = 'Comodato: escolha o setor.'; return; }
+        if (!prev) { st.textContent = 'Comodato: informe a data prevista de devolução.'; return; }
+        if (prev < data) { st.textContent = 'A data prevista de devolução não pode ser anterior à data do comodato.'; return; }
+    }
+    for (const x of trCarrinho) if (x.qtd < (x.devolvida || 0) - 1e-9) { st.textContent = `«${(trProduto(x.produtoId) || {}).nome || x.produtoId}»: a quantidade não pode ficar menor que a já devolvida (${trFmtQtd(x.devolvida)}).`; return; }
+    const noCarrinho = new Set(trCarrinho.map(x => x.itemId));
+    const itensPayload = [...trCarrinho.map(x => ({ item_id: x.itemId, qtd: x.qtd })), ...ed.itensOrig.filter(i => !noCarrinho.has(i.id)).map(i => ({ item_id: i.id, qtd: 0 }))];
+    const falta = trCarrinho.filter(x => x.qtd > (trSaldoNaOrigem(x.produtoId) || 0) + 1e-9);
+    if (falta.length && !confirm(`Em «${trOrigem ? trOrigem.nome : 'origem'}», estes produtos ficarão negativos:\n\n` + falta.map(x => `• ${(trProduto(x.produtoId) || {}).nome}: saldo disponível ${trFmtQtd(trSaldoNaOrigem(x.produtoId))}, lançando ${trFmtQtd(x.qtd)}`).join('\n') + '\n\nContinuar?')) return;
+    const obs = document.getElementById('trObservacao').value.trim() || null, resp = document.getElementById('trResponsavel').value.trim() || meuPerfil.nomeOperador || null;
+    const btn = document.getElementById('btnConfirmarTransferencia'); btn.disabled = true; btn.textContent = 'Salvando...';
+    try {
+        const args = { p_unidade: meuPerfil.unidadeId, p_id: ed.id, p_data: data, p_de: deId, p_para: paraId, p_itens: itensPayload, p_observacao: obs, p_responsavel: resp };
+        if (reg.tipo === 'comodato') Object.assign(args, { p_evento: String(trEventoSel.codigo), p_evento_nome: trEventoSel.descricao || null, p_setor: Number(trSetorSel.id), p_prev_devolucao: prev });
+        const { error } = await sb.rpc('fn_estoque_editar_transferencia', args);
+        if (error) throw new Error(/fn_estoque_editar_transferencia/.test(error.message || '') && /(does not exist|schema cache|Could not find|não existe)/i.test(error.message || '') ? 'Falta rodar o SQL estoque-transferencias-editar.sql no Supabase (nada foi alterado).' : (trErroTabela(error) || error.message));
+        const mud = [];
+        if (reg.data !== data) mud.push(`data ${formatarDataBR(reg.data)} → ${formatarDataBR(data)}`);
+        if (deId !== ed.deOrig) mud.push(`origem ${reg.de_nome} → ${trOrigem.nome}`);
+        if (paraId !== ed.paraOrig) mud.push(`destino ${reg.para_nome} → ${trDestino.nome}`);
+        if (reg.tipo === 'comodato') {
+            if (String(reg.evento || '') !== String(trEventoSel.codigo)) mud.push(`evento ${reg.evento || '-'} → ${trEventoSel.codigo}`);
+            if (String(reg.setor_id) !== String(trSetorSel.id)) mud.push(`setor ${reg.setor_nome || '-'} → ${trSetorSel.nome}`);
+            if ((reg.data_prevista_devolucao || '') !== prev) mud.push(`devolução prevista ${formatarDataBR(reg.data_prevista_devolucao)} → ${formatarDataBR(prev)}`);
+        }
+        itensPayload.forEach(p => { const o = ed.itensOrig.find(i => i.id === p.item_id); if (o && Math.abs(o.qtd - p.qtd) > 1e-9) mud.push(p.qtd === 0 ? `«${o.nome}» removido (${trFmtQtd(o.qtd)})` : `«${o.nome}» ${trFmtQtd(o.qtd)} → ${trFmtQtd(p.qtd)}`); });
+        try { await registrarSentinela('transferencia_estoque', `Editou ${TR_ROTULO_TIPO[reg.tipo].toLowerCase()} nº ${reg.numero}: ${mud.length ? mud.join('; ') : 'só observação/responsável'}`); } catch (_) { /* auditoria não bloqueia */ }
+        document.getElementById('modalTransferenciaEstoque').classList.remove('aberto');
+        trSairModoEdicao();
+        await trAtualizarTelasEstoque(); await trCarregarLista();
+        const sl = document.getElementById('statusListaTransferencias'); sl.className = 'status-msg sucesso'; sl.textContent = `✅ ${TR_ROTULO_TIPO[reg.tipo]} nº ${reg.numero} atualizado${mud.length ? ': ' + mud.join('; ') : ''}.`;
+    } catch (e) {
+        st.className = 'status-msg erro'; st.textContent = 'Erro (nada foi alterado): ' + (e.message || e);
+    } finally { btn.disabled = false; if (trEditando) btn.textContent = 'Salvar alterações'; }
+}
+// ---- DEVOLVER POR PRODUTO (08/12/2026): lista os produtos que saíram em comodato e ainda não voltaram; escolhe o produto e registra a devolução.
+// Usa a mesma função da devolução pelo comodato (fn_estoque_transferir, tipo «devolucao»): baixa o pendente do comodato — e, com ele, a pendência do evento — e volta o saldo para a origem.
+function trLinhasProdutosComodato() {
+    const out = [];
+    trLista.comodatos.filter(c => c.status !== 'devolvido').forEach(c => (c.estoque_transferencias_itens || []).forEach(i => {
+        const pend = trNum(i.qtd) - trNum(i.qtd_devolvida);
+        if (pend > 1e-9) out.push({ c, i, pend });
+    }));
+    out.sort((a, b) => String(a.i.nome).localeCompare(String(b.i.nome), 'pt-BR') || a.c.numero - b.c.numero);
+    return out;
+}
+function trRenderProdutos(cont, termo) {
+    let linhas = trLinhasProdutosComodato();
+    if (termo) linhas = linhas.filter(l => casaBusca([l.i.nome, l.c.numero, l.c.evento, l.c.evento_nome, l.c.setor_nome, l.c.de_nome, l.c.para_nome].filter(x => x != null && x !== '').join(' '), termo));
+    if (!linhas.length) { cont.innerHTML = '<div class="vazio">Nenhum produto pendente de devolução em comodato.</div>'; return; }
+    const dataAtual = (document.getElementById('trPDData') || {}).value || hojeISO(), respAtual = document.getElementById('trPDResp') ? document.getElementById('trPDResp').value : (meuPerfil.nomeOperador || '');
+    cont.innerHTML = `<p class="subtitulo" style="margin:0 0 8px;">Produtos que saíram em comodato e ainda não voltaram. Ajuste a quantidade (padrão = tudo o que está pendente) e clique no <strong>↩</strong> da linha, ou marque vários e use <strong>Devolver marcados</strong>. A devolução baixa o pendente do comodato (e, com ele, a pendência do evento) e volta o saldo para o almoxarifado de origem.</p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:8px;">
+            <div class="campo" style="width:auto;"><label>Data da devolução</label><input type="date" id="trPDData" value="${escapeHtml(dataAtual)}"></div>
+            <div class="campo" style="min-width:200px;"><label>Responsável</label><input type="text" id="trPDResp" value="${escapeHtml(respAtual)}"></div>
+            <button class="btn btn-verde" id="trPDMarcados" type="button">↩ Devolver marcados</button><span class="status-msg" id="trPDStatus"></span>
+        </div>
+        <table class="tabela"><thead><tr><th><input type="checkbox" id="trPDTodos" title="Marcar todos"></th><th>Produto</th><th class="num">Pendente</th><th class="num">Devolver</th><th>Comodato</th><th>Evento / Setor</th><th>Está em</th><th>Devolver até</th><th></th></tr></thead><tbody>${linhas.map(l => {
+            const d = trDiasAtraso(l.c);
+            const badge = d > 0 ? `<br><span style="color:#b00020; font-weight:700;">⚠ ${d} dia(s) de atraso</span>` : d === 0 ? '<br><span style="color:#8A5E12; font-weight:700;">vence hoje</span>' : '';
+            return `<tr><td><input type="checkbox" data-pd-sel="${l.i.id}"></td><td><strong>${escapeHtml(l.i.nome)}</strong> <span class="subtitulo">(${escapeHtml(l.i.un || '')})</span></td>
+                <td class="num">${trFmtQtd(l.pend)}<br><span class="subtitulo">de ${trFmtQtd(l.i.qtd)}</span></td>
+                <td class="num"><input type="number" step="0.01" min="0" max="${l.pend}" value="${l.pend}" data-pd-qtd="${l.i.id}" style="width:90px;"></td>
+                <td>nº ${l.c.numero}<br><span class="subtitulo">${formatarDataBR(l.c.data)}</span></td>
+                <td>${escapeHtml(l.c.evento || '')}${l.c.evento_nome ? ' — ' + escapeHtml(l.c.evento_nome) : ''}<br><span class="subtitulo">${escapeHtml(l.c.setor_nome || '')}</span></td>
+                <td>${escapeHtml(l.c.para_nome)}<br><span class="subtitulo">volta para ${escapeHtml(l.c.de_nome)}</span></td>
+                <td>${formatarDataBR(l.c.data_prevista_devolucao)}${badge}</td>
+                <td class="center"><button class="btn btn-verde btn-pequeno" type="button" data-pd-um="${l.i.id}" title="Devolver este produto">↩ Devolver</button></td></tr>`;
+        }).join('')}</tbody></table>`;
+}
+async function trDevolverProdutos(itemIds) {
+    const st = document.getElementById('trPDStatus'); st.className = 'status-msg erro'; st.textContent = '';
+    const linhas = trLinhasProdutosComodato().filter(l => itemIds.includes(l.i.id));
+    if (!linhas.length) { st.textContent = 'Marque pelo menos um produto.'; return; }
+    const porComodato = new Map();
+    for (const l of linhas) {
+        const inp = document.querySelector(`#trListaConteudo [data-pd-qtd="${l.i.id}"]`), q = parseFloat(String(inp ? inp.value : '').replace(',', '.')) || 0;
+        if (q <= 0) { st.textContent = `Informe a quantidade devolvida de «${l.i.nome}».`; return; }
+        if (q > l.pend + 1e-9) { st.textContent = `«${l.i.nome}»: a devolução (${trFmtQtd(q)}) passa do pendente (${trFmtQtd(l.pend)}) no comodato nº ${l.c.numero}.`; return; }
+        if (!porComodato.has(l.c.id)) porComodato.set(l.c.id, { c: l.c, itens: [], txt: [] });
+        const g = porComodato.get(l.c.id); g.itens.push({ comodato_item_id: l.i.id, qtd: q }); g.txt.push(`${trFmtQtd(q)}x ${l.i.nome}`);
+    }
+    const data = document.getElementById('trPDData').value || hojeISO(), resp = document.getElementById('trPDResp').value.trim() || meuPerfil.nomeOperador || null;
+    if (!confirm('Registrar a devolução de:\n\n' + [...porComodato.values()].map(g => `Comodato nº ${g.c.numero} (${g.c.para_nome} → ${g.c.de_nome}): ${g.txt.join('; ')}`).join('\n') + '\n\nConfirma?')) return;
+    document.querySelectorAll('#trListaConteudo button').forEach(b => { b.disabled = true; });
+    let ultimo = null, feitos = 0, erro = '';
+    try {
+        for (const g of porComodato.values()) {
+            const r = await trRegistrar({ p_tipo: 'devolucao', p_data: data, p_de: null, p_para: null, p_itens: g.itens, p_comodato: g.c.id, p_observacao: null, p_responsavel: resp });
+            const reg = await trBuscarRegistro(r.id); reg.comodato_numero = g.c.numero; ultimo = reg; feitos++;
+            try { await registrarSentinela('transferencia_estoque', `Devolução nº ${reg.numero} do comodato nº ${g.c.numero}: ${reg.de_nome} → ${reg.para_nome} — ${g.txt.join('; ')}`); } catch (_) { /* auditoria não bloqueia */ }
+        }
+    } catch (e) { erro = e.message || String(e); }
+    await trAtualizarTelasEstoque(); await trCarregarLista();
+    const sl = document.getElementById('statusListaTransferencias');
+    if (erro) { sl.className = 'status-msg erro'; sl.textContent = (feitos ? `${feitos} comodato(s) já foram devolvidos; o restante NÃO foi alterado. ` : 'Nada foi alterado. ') + 'Erro: ' + erro; }
+    else { sl.className = 'status-msg sucesso'; sl.textContent = `✅ Devolução registrada (${feitos} comodato${feitos > 1 ? 's' : ''}). Os relatórios ficam em «Histórico de transferências».`; }
+    if (!erro && feitos === 1 && ultimo) trMostrarPdf(ultimo);
+}
+document.getElementById('trAbaProdutos').addEventListener('click', () => { trLista.aba = 'produtos'; trRenderLista(); });
+document.getElementById('btnDevolverComodato').addEventListener('click', () => trAbrirLista('produtos'));
+document.getElementById('trListaConteudo').addEventListener('click', (e) => {
+    const um = e.target.closest('[data-pd-um]'); if (um) { trDevolverProdutos([um.dataset.pdUm]); return; }
+    if (e.target.closest('#trPDMarcados')) trDevolverProdutos([...document.querySelectorAll('#trListaConteudo [data-pd-sel]:checked')].map(x => x.dataset.pdSel));
+});
+document.getElementById('trListaConteudo').addEventListener('change', (e) => {
+    if (e.target.id === 'trPDTodos') document.querySelectorAll('#trListaConteudo [data-pd-sel]').forEach(x => { x.checked = e.target.checked; });
 });
 // botão 🔁 da linha do produto (tabela da aba Estoque)
 document.getElementById('corpoTabelaEstoque').addEventListener('click', (e) => { const b = e.target.closest('[data-transferir]'); if (b) trAbrirModal(Number(b.dataset.transferir)); });
@@ -12848,8 +13183,10 @@ document.getElementById('btnLimparFiltrosMov').addEventListener('click', () => {
     document.getElementById('movFiltroFornecedor').value = '';
     document.getElementById('movFiltroTag').value = '';
     document.getElementById('movFiltroAvulsoNome').value = '';
+    document.getElementById('movFiltroTipoMov').value = '';
     buscarPainelMovimentacoes();
 });
+document.getElementById('movFiltroTipoMov').addEventListener('change', () => document.getElementById('btnAplicarFiltrosMov').click());
 
 ['movOrdemData', 'movOrdemCampo'].forEach(id => document.getElementById(id).addEventListener('change', () => buscarPainelMovimentacoes()));
 
@@ -12880,6 +13217,7 @@ document.getElementById('btnFiltrarPendentesDestino').addEventListener('click', 
     document.getElementById('movFiltroEventoBusca').value = '';
     document.getElementById('movFiltroFornecedor').value = '';
     document.getElementById('movFiltroTag').value = '';
+    document.getElementById('movFiltroTipoMov').value = '';
     filtroItensAvulsosAtivo = true;
     document.querySelectorAll('.col-so-avulso').forEach(el => el.style.display = '');
     buscarPainelMovimentacoes();
@@ -12903,7 +13241,7 @@ async function abrirModalEditarMovimentacaoGeral(movId) {
         document.getElementById('editMovGeralTag').value = mov.tag || '';
         document.getElementById('editMovGeralObservacao').value = mov.observacao || '';
         document.getElementById('editMovGeralEventoBusca').value = '';
-        eventoSelecionadoEditMovGeral = mov.evento ? (eventos.find(e => e.codigo === mov.evento) || { codigo: mov.evento, descricao: '' }) : null;
+        eventoSelecionadoEditMovGeral = (mov.evento && !(mov.transferencia_id && mov.evento === '0')) ? (eventos.find(e => e.codigo === mov.evento) || { codigo: mov.evento, descricao: '' }) : null;   // perna de transferência: «0» é só o padrão do banco (o evento do comodato fica no cabeçalho dele)
         document.getElementById('editMovGeralEventoSelecionado').innerHTML = eventoSelecionadoEditMovGeral
             ? `Selecionado: <strong>${escapeHtml(eventoSelecionadoEditMovGeral.codigo)}${eventoSelecionadoEditMovGeral.descricao ? ' — ' + escapeHtml(eventoSelecionadoEditMovGeral.descricao) : ''}</strong> <a href="#" data-limpar-evento style="color:#b00020; font-size:.85em;">(remover)</a>`
             : '';
@@ -12942,6 +13280,21 @@ async function abrirModalEditarMovimentacaoGeral(movId) {
             });
         }
 
+        // lançamento de transferência/comodato: cada transferência gera uma saída e uma entrada ligadas; mexer na quantidade/almoxarifado de uma perna desequilibraria o estoque dos dois almoxarifados
+        const bloqTr = !!mov.transferencia_id, avisoTr = document.getElementById('editMovGeralAvisoTransf');
+        ['editMovGeralQtd', 'editMovGeralValor', 'editMovGeralAlmoxarifadoBusca'].forEach(id => { document.getElementById(id).disabled = bloqTr; });
+        avisoTr.style.display = bloqTr ? '' : 'none';
+        if (bloqTr) {
+            let rotTr = 'Transferência', infoEv = '';
+            try {
+                const { data: tr } = await sb.from('estoque_transferencias').select('numero, tipo, evento, evento_nome, setor_nome, de_nome, para_nome').eq('id', mov.transferencia_id).maybeSingle();
+                if (tr) {
+                    rotTr = `${TR_ROTULO_TIPO[tr.tipo] || 'Transferência'} nº ${tr.numero}`;
+                    infoEv = `<br>📍 ${escapeHtml(tr.de_nome || '')} → ${escapeHtml(tr.para_nome || '')}` + (tr.evento ? ` · <strong>Evento do comodato: ${escapeHtml(tr.evento)}${tr.evento_nome ? ' — ' + escapeHtml(tr.evento_nome) : ''}</strong>${tr.setor_nome ? ' · setor ' + escapeHtml(tr.setor_nome) : ''} <span class="subtitulo">(fica no cabeçalho do comodato; esta linha não grava evento)</span>` : '');
+                }
+            } catch (_) { /* só o texto do aviso */ }
+            avisoTr.innerHTML = `🔁 Este lançamento faz parte da <strong>${escapeHtml(rotTr)}</strong>. <strong>Quantidade, valor e almoxarifado ficam travados</strong> para não desequilibrar o estoque dos dois almoxarifados; tag, evento, setor, plano de contas e observação podem ser ajustados. Para corrigir <strong>quantidade, almoxarifado de destino, evento ou setor</strong> use <strong>📋 Comodatos e transferências → ✏️ Editar</strong> (edita o lançamento inteiro de uma vez).${infoEv}`;
+        }
         document.getElementById('statusEditarMovGeral').textContent = '';
         document.getElementById('modalEditarMovGeral').classList.add('aberto');
     } catch (err) {
@@ -12956,8 +13309,9 @@ document.getElementById('btnCancelarEditarMovGeral').addEventListener('click', (
 
 document.getElementById('btnSalvarEditarMovGeral').addEventListener('click', async () => {
     const statusEl = document.getElementById('statusEditarMovGeral');
-    const novaQtd = parseFloat(document.getElementById('editMovGeralQtd').value);
-    const novoValorUnit = parseFloat(document.getElementById('editMovGeralValor').value);
+    const bloqTr = !!(movGeralOriginal && movGeralOriginal.transferencia_id);   // perna de transferência: quantidade/valor/almoxarifado não mudam
+    const novaQtd = bloqTr ? Number(movGeralOriginal.qtd) : parseFloat(document.getElementById('editMovGeralQtd').value);
+    const novoValorUnit = bloqTr ? Number(movGeralOriginal.valor_unit) : parseFloat(document.getElementById('editMovGeralValor').value);
     if (isNaN(novaQtd) || novaQtd <= 0 || isNaN(novoValorUnit) || novoValorUnit < 0) {
         statusEl.className = 'status-msg erro';
         statusEl.textContent = 'Preencha quantidade e valor unitário corretamente.';
@@ -12965,11 +13319,11 @@ document.getElementById('btnSalvarEditarMovGeral').addEventListener('click', asy
     }
     const novaObservacao = document.getElementById('editMovGeralObservacao').value.trim();
     const novaTag = document.getElementById('editMovGeralTag').value.trim();
-    const novoEvento = eventoSelecionadoEditMovGeral ? eventoSelecionadoEditMovGeral.codigo : '';
+    const novoEvento = eventoSelecionadoEditMovGeral ? eventoSelecionadoEditMovGeral.codigo : (bloqTr ? (movGeralOriginal.evento || '') : '');
     const novoSetorId = setorSelecionadoEditMovGeral ? setorSelecionadoEditMovGeral.id : null;
     const novoSubsetorId = subsetorSelecionadoEditMovGeral ? subsetorSelecionadoEditMovGeral.id : null;
     const novoVeiculoId = veiculoSelecionadoEditMovGeral ? veiculoSelecionadoEditMovGeral.id : null;
-    const novoAlmoxarifadoId = almoxarifadoSelecionadoEditMovGeral ? Number(almoxarifadoSelecionadoEditMovGeral.id) : null;
+    const novoAlmoxarifadoId = bloqTr ? (movGeralOriginal.almoxarifado_id == null ? null : Number(movGeralOriginal.almoxarifado_id)) : (almoxarifadoSelecionadoEditMovGeral ? Number(almoxarifadoSelecionadoEditMovGeral.id) : null);
     const novoPlanoContasId = planoContasSelecionadoEditMovGeral ? planoContasSelecionadoEditMovGeral.id : null;
 
     statusEl.className = '';
@@ -13040,11 +13394,18 @@ async function buscarPainelMovimentacoes() {
         evento: movFiltroEventoCodigo,
         fornecedor: document.getElementById('movFiltroFornecedor').value.trim(),
         avulsoNome: document.getElementById('movFiltroAvulsoNome').value.trim(),
-        itensAvulsos: filtroItensAvulsosAtivo
+        itensAvulsos: filtroItensAvulsosAtivo,
+        tipoMov: filtroItensAvulsosAtivo ? '' : document.getElementById('movFiltroTipoMov').value
     };
 
     try {
-        const dados = await chamarGet('listarMovimentacoesFiltradas', filtros);
+        let dados;
+        try { dados = await chamarGet('listarMovimentacoesFiltradas', filtros); }
+        catch (e) {
+            // sem o SQL das transferências a coluna transferencia_id não existe: Entrada/Saída continuam funcionando, só sem separar as transferências
+            if (/transferencia_id/.test(String((e && e.message) || e)) && (filtros.tipoMov === 'entrada' || filtros.tipoMov === 'saida')) dados = await chamarGet('listarMovimentacoesFiltradas', { ...filtros, semColunaTransf: true });
+            else throw e;
+        }
         let lista = (dados || []).map(m => ({
             id: Number(m.id), data: formatarData(m.data), dataOrdem: String(m.data || ''), produtoId: m.produto_id != null ? Number(m.produto_id) : null, tipo: m.tipo,
             qtd: Number(m.qtd) || 0, valorUnit: Number(m.valor_unit) || 0, tag: m.tag || '', evento: m.evento || '',
@@ -13055,8 +13416,19 @@ async function buscarPainelMovimentacoes() {
             movimentacaoOrigemId: m.movimentacao_origem_id != null ? Number(m.movimentacao_origem_id) : null,
             setorId: m.setor_id != null ? Number(m.setor_id) : null,
             estoqueNotaId: m.estoque_nota_id != null ? Number(m.estoque_nota_id) : null,
-            veiculoId: m.equipamento_veiculo_id != null ? Number(m.equipamento_veiculo_id) : null
+            veiculoId: m.equipamento_veiculo_id != null ? Number(m.equipamento_veiculo_id) : null,
+            transferenciaId: m.transferencia_id || null
         }));
+
+        // transferências / comodatos / devoluções: cada transferência gera uma saída e uma entrada ligadas; aqui elas ganham o selo do tipo e do número
+        const idsTransf = [...new Set(lista.map(m => m.transferenciaId).filter(Boolean))];
+        const metaTransf = {};
+        for (let i = 0; i < idsTransf.length; i += 150) {
+            const { data: trs } = await sb.from('estoque_transferencias').select('id, numero, tipo, evento, evento_nome, setor_nome, de_nome, para_nome, comodato_id').in('id', idsTransf.slice(i, i + 150));
+            (trs || []).forEach(t => { metaTransf[t.id] = t; });
+        }
+        lista.forEach(m => { m.transf = m.transferenciaId ? (metaTransf[m.transferenciaId] || { tipo: 'transferencia', numero: '?' }) : null; });
+        if (['transferencia', 'comodato', 'devolucao'].includes(filtros.tipoMov)) lista = lista.filter(m => m.transf && m.transf.tipo === filtros.tipoMov);
 
         // ordem da lista: por data/hora do lançamento (padrão) ou pela data
         // da nota; sentido padrão = mais recentes primeiro. Sempre desempata
@@ -13142,7 +13514,7 @@ async function buscarPainelMovimentacoes() {
                 <td>${(() => { const a = (catalogosBaixa.almoxarifados || []).find(x => x.id === m.almoxarifadoId); return a ? escapeHtml(a.nome) : '-'; })()}</td>
                 ${colunasAvulso}
                 <td>${escapeHtml(m.tag) || '-'}</td>
-                <td>${escapeHtml(m.evento) || '-'}</td>
+                <td>${(m.evento && m.evento !== '0') ? escapeHtml(m.evento) : (m.transf && m.transf.evento ? escapeHtml(m.transf.evento) + ' <span class="subtitulo" title="Evento informado no comodato">(comodato)</span>' : '-')}</td>
                 <td>${proj ? escapeHtml(proj.descricao) : '-'}</td>
                 <td>${fornecedorInfo}</td>
                 <td>${escapeHtml(m.responsavel) || '-'}</td>
@@ -16088,6 +16460,7 @@ function obterUltimaClassificacaoEntrada() {
 // O Requisição Rápida (estoque-requisicao-rapida.html) lê a mesma tabela.
 // =====================================================================
 var parametrosLembrar = { setor: true, evento: true, planoContas: true };
+var financeiroDiretoAtivo = false;   // estoque_parametros.gerar_financeiro_direto (estoque-financeiro-direto.sql)
 async function carregarParametrosLembrar() {
     try {
         const { data, error } = await sb.from('estoque_parametros')
@@ -16096,6 +16469,15 @@ async function carregarParametrosLembrar() {
         if (error || !data) { parametrosLembrar = { setor: true, evento: true, planoContas: true }; return; }
         parametrosLembrar = { setor: data.lembrar_setor !== false, evento: data.lembrar_evento !== false, planoContas: data.lembrar_plano_contas !== false };
     } catch (e) { parametrosLembrar = { setor: true, evento: true, planoContas: true }; }
+    // coluna à parte: sem o SQL estoque-financeiro-direto.sql rodado, só esta consulta falha e o resto segue
+    try {
+        const { data, error } = await sb.from('estoque_parametros').select('gerar_financeiro_direto').eq('unidade_negocio_id', meuPerfil.unidadeId).maybeSingle();
+        financeiroDiretoAtivo = !error && !!(data && data.gerar_financeiro_direto);
+    } catch (e) { financeiroDiretoAtivo = false; }
+}
+function atualizarAvisoProtocoloDireto() {
+    const av = document.getElementById('avisoProtocoloDireto');
+    if (av) av.style.display = financeiroDiretoAtivo ? '' : 'none';
 }
 function renderizarParametrosLembrar() {
     const pode = ehAdministradorOuPrincipal();
@@ -16103,6 +16485,10 @@ function renderizarParametrosLembrar() {
     document.getElementById('paramLembrarEvento').checked = parametrosLembrar.evento;
     document.getElementById('paramLembrarPlano').checked = parametrosLembrar.planoContas;
     ['paramLembrarSetor', 'paramLembrarEvento', 'paramLembrarPlano'].forEach(id => { document.getElementById(id).disabled = !pode; });
+    document.getElementById('paramFinanceiroDireto').checked = financeiroDiretoAtivo;
+    document.getElementById('paramFinanceiroDireto').disabled = !pode;
+    document.getElementById('blocoFinanceiroDiretoAgora').style.display = (pode && financeiroDiretoAtivo) ? 'flex' : 'none';
+    atualizarAvisoProtocoloDireto();
     document.getElementById('btnSalvarParametrosLembrar').style.display = pode ? '' : 'none';
     document.getElementById('avisoRestricaoParametros').style.display = pode ? 'none' : '';
 }
@@ -16114,22 +16500,53 @@ document.getElementById('btnSalvarParametrosLembrar').addEventListener('click', 
         evento: document.getElementById('paramLembrarEvento').checked,
         planoContas: document.getElementById('paramLembrarPlano').checked
     };
+    const novoDireto = document.getElementById('paramFinanceiroDireto').checked;
     const btn = document.getElementById('btnSalvarParametrosLembrar');
     btn.disabled = true; st.className = 'status-msg'; st.textContent = 'Salvando...';
     try {
-        const { error } = await sb.from('estoque_parametros').upsert({
+        const base = {
             unidade_negocio_id: meuPerfil.unidadeId,
             lembrar_setor: novo.setor, lembrar_evento: novo.evento, lembrar_plano_contas: novo.planoContas,
             atualizado_em: new Date().toISOString(), atualizado_por: meuPerfil.userId
-        }, { onConflict: 'unidade_negocio_id' });
+        };
+        let { error } = await sb.from('estoque_parametros').upsert({ ...base, gerar_financeiro_direto: novoDireto }, { onConflict: 'unidade_negocio_id' });
+        let faltaSqlDireto = false;
+        if (error && /gerar_financeiro_direto/i.test(error.message || '')) {
+            // SQL do financeiro direto ainda não rodado: grava só o resto e avisa
+            if (novoDireto !== financeiroDiretoAtivo || novoDireto) faltaSqlDireto = true;
+            ({ error } = await sb.from('estoque_parametros').upsert(base, { onConflict: 'unidade_negocio_id' }));
+        }
         if (error) {
             const semTabela = /does not exist|could not find|schema cache|relation/i.test(error.message || '');
             throw new Error(semTabela ? 'Falta rodar o SQL estoque-parametros-lembrar.sql no Supabase.' : error.message);
         }
         parametrosLembrar = novo;
         const lista = x => x ? 'lembra' : 'não lembra';
-        registrarSentinela('parametros_lembrar_alterados', `Setor: ${lista(novo.setor)}; Evento: ${lista(novo.evento)}; Plano de Contas: ${lista(novo.planoContas)}`);
-        st.className = 'status-msg sucesso'; st.textContent = '✓ Parâmetros salvos. Vale para a próxima vez que cada tela for aberta.';
+        const mudouDireto = !faltaSqlDireto && novoDireto !== financeiroDiretoAtivo;
+        if (!faltaSqlDireto) financeiroDiretoAtivo = novoDireto;
+        registrarSentinela('parametros_lembrar_alterados', `Setor: ${lista(novo.setor)}; Evento: ${lista(novo.evento)}; Plano de Contas: ${lista(novo.planoContas)}` + (mudouDireto ? `; Financeiro direto: ${novoDireto ? 'LIGADO' : 'desligado'}` : ''));
+        renderizarParametrosLembrar();
+        if (faltaSqlDireto) { st.className = 'status-msg erro'; st.textContent = 'Parâmetros de digitação salvos, mas o «financeiro direto» NÃO: falta rodar o SQL estoque-financeiro-direto.sql no Supabase.'; }
+        else { st.className = 'status-msg sucesso'; st.textContent = '✓ Parâmetros salvos. Vale para a próxima vez que cada tela for aberta.' + (mudouDireto && novoDireto ? ' Financeiro direto ligado: use «Gerar agora» para as notas já lançadas.' : ''); }
+    } catch (err) {
+        st.className = 'status-msg erro'; st.textContent = 'Erro: ' + err.message;
+    } finally { btn.disabled = false; }
+});
+
+document.getElementById('btnGerarFinanceiroDiretoAgora').addEventListener('click', async () => {
+    const st = document.getElementById('statusFinanceiroDiretoAgora');
+    const desde = document.getElementById('paramFinanceiroDiretoDesde').value;
+    if (!ehAdministradorOuPrincipal()) { st.className = 'status-msg erro'; st.textContent = 'Só o Principal ou Administradores podem gerar.'; return; }
+    if (!financeiroDiretoAtivo) { st.className = 'status-msg erro'; st.textContent = 'Ligue e salve o parâmetro antes.'; return; }
+    if (!desde) { st.className = 'status-msg erro'; st.textContent = 'Informe a data inicial.'; document.getElementById('paramFinanceiroDiretoDesde').focus(); return; }
+    if (!confirm(`Criar no Financeiro os títulos das notas de entrada com data de entrada a partir de ${formatarDataBR(desde)} que ainda não foram para lá?\n\nNotas cujo protocolo já foi aceito pelo Financeiro (ou sincronizado com o Sicon) não são tocadas.`)) return;
+    const btn = document.getElementById('btnGerarFinanceiroDiretoAgora');
+    btn.disabled = true; st.className = 'status-msg'; st.textContent = 'Gerando...';
+    try {
+        const { data, error } = await sb.rpc('financeiro_gerar_direto_estoque', { p_unidade: meuPerfil.unidadeId, p_desde: desde });
+        if (error) throw new Error(/does not exist|could not find|schema cache/i.test(error.message || '') ? 'Falta rodar o SQL estoque-financeiro-direto.sql no Supabase.' : error.message);
+        registrarSentinela('financeiro_direto_gerar_agora', `Gerou títulos do Estoque direto no Financeiro desde ${formatarDataBR(desde)}: ${data.titulos_criados} título(s) em ${data.notas_analisadas} nota(s) analisada(s)`);
+        st.className = 'status-msg sucesso'; st.textContent = `✓ ${data.titulos_criados} título(s) criado(s) (${data.notas_analisadas} nota(s) analisada(s)).`;
     } catch (err) {
         st.className = 'status-msg erro'; st.textContent = 'Erro: ' + err.message;
     } finally { btn.disabled = false; }
@@ -16769,7 +17186,7 @@ async function abrirModalBaixaItensNota() {
                 almoxarifadoId: almoxarifadoTrabalho || '',
                 setorId: '', subsetorId: '', veiculoId: '',
                 km: '', kmProximaTroca: '', dtProximaTroca: '',
-                evento: '', planoContasId: ''
+                evento: '', planoContasId: '', tag: ''
             };
         });
 
@@ -17108,6 +17525,7 @@ function renderGridBaixa() {
             <td><input type="number" step="1" style="width:60px;" class="baixa-kmprox" value="${linha.kmProximaTroca}"></td>
             <td><input type="date" style="width:130px;" class="baixa-dtprox" value="${linha.dtProximaTroca}"></td>
             <td>${htmlCbBaixa('evento', linha)}</td>
+            <td><input type="text" style="width:90px;" class="baixa-tag" value="${escapeHtml(linha.tag || '')}" placeholder="-"></td>
             <td>${htmlCbBaixa('planocontas', linha)}</td>
             <td class="center"><button type="button" class="btn btn-cinza btn-pequeno baixa-dividir">✂️ Dividir</button></td>
         </tr>
@@ -17125,6 +17543,7 @@ function renderGridBaixa() {
         tr.querySelector('.baixa-km').addEventListener('change', (e) => { linha.km = e.target.value; });
         tr.querySelector('.baixa-kmprox').addEventListener('change', (e) => { linha.kmProximaTroca = e.target.value; });
         tr.querySelector('.baixa-dtprox').addEventListener('change', (e) => { linha.dtProximaTroca = e.target.value; });
+        tr.querySelector('.baixa-tag').addEventListener('input', (e) => { linha.tag = e.target.value; });
 
         tr.querySelector('.baixa-dividir').addEventListener('click', () => {
             const disponivelNaLinha = Number(linha.qtdABaixar);
@@ -17162,8 +17581,10 @@ document.getElementById('btnAplicarTodosBaixa').addEventListener('click', () => 
     const kmProximaTroca = document.getElementById('baixaKmProximaTroca').value;
     const dtProximaTroca = document.getElementById('baixaDataProximaTroca').value;
     const evento = eventoSelecionadoBaixaItensNota ? eventoSelecionadoBaixaItensNota.codigo : '';
+    const tagGlobal = document.getElementById('baixaItensNotaTag').value.trim();   // só copia se preenchida (não apaga a tag que já foi digitada em cada linha)
 
     itensBaixaAtual.forEach(linha => {
+        if (tagGlobal) linha.tag = tagGlobal;
         linha.almoxarifadoId = almoxarifadoId;
         linha.setorId = setorId; linha.subsetorId = subsetorId; linha.veiculoId = veiculoId;
         linha.planoContasId = planoContasId; linha.km = km; linha.kmProximaTroca = kmProximaTroca;
@@ -17212,7 +17633,7 @@ document.getElementById('btnConfirmarBaixaItensNota').addEventListener('click', 
                     veiculoId: linha.veiculoId || null, planoContasId: linha.planoContasId || null,
                     km: linha.km || null, kmProximaTroca: linha.kmProximaTroca || null,
                     dtProximaTroca: linha.dtProximaTroca || null, evento: linha.evento || '',
-                    tag: document.getElementById('baixaItensNotaTag').value.trim(),
+                    tag: String(linha.tag || '').trim() || document.getElementById('baixaItensNotaTag').value.trim(),
                     movimentacaoOrigemId: linha.itemOrigemId,
                     observacao: `Baixa direto da nota #${notaEmEdicaoId}`
                 }
