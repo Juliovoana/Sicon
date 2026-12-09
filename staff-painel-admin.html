@@ -1937,7 +1937,7 @@
       { id: 'pagamentos', titulo: 'Pagamentos (enviados ao Financeiro)', corpo: `
         <p>Lista os <strong>protocolos de pagamento</strong> que o Staff enviou ao Financeiro. <strong>Cada envio é um protocolo</strong> (um recibo pode ter vários, um por conta): o envio é feito na janela de <em>Lançamentos</em> do recibo, marcando quem vai; a seção <em>Pagamento</em> do recibo mostra os protocolos já enviados.</p>
         <ul>
-          <li><strong>Dados de pagamento do recibo</strong> (no recibo): vencimento, competência, <strong>setor padrão e evento do Financeiro</strong> (o setor padrão só vale para o lançamento que não tiver setor próprio), uma observação (ex.: <em>COMPETENCIA 10/26</em>, que vai nos títulos) e os <strong>padrões</strong> de conta, empresa e plano de contas.
+          <li><strong>Dados de pagamento do recibo</strong> (no recibo): vencimento (<strong>não aceita data a mais de 400 dias no passado nem 5 anos no futuro</strong> — protege contra erro de ano, como 2015 no lugar de 2026), competência, <strong>setor padrão e evento do Financeiro</strong> (o setor padrão só vale para o lançamento que não tiver setor próprio), uma observação (ex.: <em>COMPETENCIA 10/26</em>, que vai nos títulos) e os <strong>padrões</strong> de conta, empresa e plano de contas.
           Um recibo novo já vem com a classificação do último recibo do mesmo tipo.</li>
           <li><strong>Empresa, plano de contas e setor são de CADA lançamento</strong>: na janela <em>Lançamentos</em>, cada linha tem os seus três campos de <strong>busca</strong> (digite <strong>parte do nome ou do código</strong>, como em «02.05», «diaria semanal» ou «aeroporto»; com o campo vazio, ao clicar, aparecem os 10 primeiros; apagar o campo = vale o padrão do recibo). A <strong>conta de pagamento</strong> do envio e os padrões do recibo usam a mesma busca. Assim, <strong>num mesmo recibo</strong>, cada guia/profissional pode ir por uma empresa do grupo, por um setor e por um plano diferentes — não é preciso criar um recibo para cada empresa ou setor. Para vários de uma vez, marque as linhas e use <strong>Aplicar aos marcados</strong> (empresa, plano e/ou setor).</li>
           <li><strong>Enviar ao Financeiro é feito na janela de Lançamentos, marcando quem vai</strong> (checkbox em cada linha; «Marcar todos os pendentes» marca o resto). O botão <strong>📤 Enviar marcados ao Financeiro</strong> pede o <strong>vencimento</strong> e a <strong>conta de pagamento DAQUELE envio</strong> — assim dá para mandar uns lançamentos para uma conta e outros para outra, no mesmo recibo, em envios separados.
@@ -3590,6 +3590,28 @@
     const b2 = document.getElementById('btnPagEnviar'); if(b2) b2.addEventListener('click', () => abrirModalItensRecibo());   // o envio é feito na janela de lançamentos, marcando quem vai
     document.querySelectorAll('[data-pag-cancelar]').forEach(b => b.addEventListener('click', () => pagCancelarProtocolo(b.dataset.pagCancelar, grupo)));
   }
+  /* TRAVA DE DATAS DE VENCIMENTO (09/12/2026) — espelha servir-trava-datas-vencimento.sql: o vencimento não pode ficar mais de 400 dias no passado
+     nem mais de 1825 no futuro (limites por unidade em servir_trava_datas; sem a tabela, vale o padrão). Só confere data NOVA ou ALTERADA (isoOriginal = a que já estava gravada). */
+  let travaDatas = null;
+  async function carregarTravaDatas() {
+      if (travaDatas) return travaDatas;
+      travaDatas = { ativa: true, passado: 400, futuro: 1825 };
+      try {
+          const { data, error } = await sb.from('servir_trava_datas').select('ativa, vencimento_passado_dias, vencimento_futuro_dias').eq('unidade_negocio_id', agenciaId).maybeSingle();
+          if (!error && data) travaDatas = { ativa: data.ativa !== false, passado: data.vencimento_passado_dias, futuro: data.vencimento_futuro_dias };
+      } catch (_) { /* sem a tabela: padrão */ }
+      return travaDatas;
+  }
+  async function erroVencimentoDigitado(iso, rotulo, isoOriginal) {
+      if (!iso || iso === isoOriginal) return '';
+      const t = await carregarTravaDatas(); if (!t.ativa) return '';
+      const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+      const dias = Math.round((new Date(iso + 'T00:00:00') - hoje) / 86400000), br = String(iso).split('-').reverse().join('/');
+      if (isNaN(dias)) return 'Data de ' + rotulo + ' inválida.';
+      if (dias < -t.passado) return `Data de ${rotulo} inválida (${br}): está a mais de ${t.passado} dias no passado. Confira o ano digitado.`;
+      if (dias > t.futuro) return `Data de ${rotulo} inválida (${br}): está a mais de ${t.futuro} dias no futuro. Confira o ano digitado.`;
+      return '';
+  }
   async function pagSalvar(grupo, silencioso){
     const txtEv = document.getElementById('pg_evento').value.trim(), ev = ordCodigoEvento(txtEv);
     if(txtEv && !ev){ alert('Evento não encontrado no cadastro do Financeiro. Escolha um da lista.'); return null; }
@@ -3597,6 +3619,7 @@
     const reg = { unidade_negocio_id: agenciaId, numero_recibo: grupo.numero, vencimento: document.getElementById('pg_venc').value || null, competencia: comp ? comp + '-01' : null,
       id_conta_pagamento: num('pg_conta'), empresa_id: num('pg_empresa'), setor_id: num('pg_setor'), plano_de_contas_id: num('pg_plano'), evento_codigo: ev || null,
       observacao: document.getElementById('pg_obs').value.trim() || null, updated_at: new Date().toISOString() };
+    { const eV = await erroVencimentoDigitado(reg.vencimento, 'vencimento do recibo', (todosReciboPag.get(grupo.numero) || {}).vencimento); if(eV){ alert(eV); return null; } }
     const { data, error } = await sb.from('staff_recibos_pagamento').upsert(reg, { onConflict: 'unidade_negocio_id,numero_recibo' }).select('*, staff_ordens_pagamento(status, numero)').single();
     if(error){ alert(/relation|does not exist|schema cache/i.test(error.message) ? 'Os dados de pagamento do recibo ainda não estão instalados neste banco. Rode o arquivo staff-ordens-pagamento.sql no Supabase e atualize a página.' : 'Não consegui salvar: ' + error.message); return null; }
     const antesPag = todosReciboPag.get(grupo.numero);
@@ -3748,6 +3771,7 @@
     const E = envEstado; if(!E) return;
     const venc = document.getElementById('env_venc').value, conta = pgBuscaValor(document.getElementById('env_conta'));
     if(!venc){ alert('Informe o vencimento (data de pagamento).'); return; }
+    { const eV = await erroVencimentoDigitado(venc, 'vencimento (data de pagamento)'); if(eV){ alert(eV); return; } }
     if(!conta){ alert('Escolha a conta de pagamento deste envio.'); return; }
     const btn = document.getElementById('btnConfirmarEnviar'); btn.disabled = true; btn.textContent = 'Enviando…';
     try{

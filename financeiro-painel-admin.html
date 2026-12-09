@@ -1119,6 +1119,21 @@
     </div>
   </div>
 
+  <div class="modal-lista-overlay" id="modalConcLanc">
+    <div class="modal-lista" style="max-width:520px;">
+      <div class="modal-lista-head"><h3>Corrigir lançamento — conta e data de pagamento</h3><button class="drawer-close" id="btnConcLancFechar">✕ Fechar</button></div>
+      <div class="modal-lista-body"><div id="concLancForm"></div>
+        <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;"><button class="ext-chip" id="btnConcLancCancelar">Fechar</button><button class="btn-novo" id="btnConcLancSalvar">Salvar correção</button></div></div>
+    </div>
+  </div>
+  <div class="modal-lista-overlay" id="modalConcRegraAcao">
+    <div class="modal-lista" style="max-width:440px;">
+      <div class="modal-lista-head"><h3 id="tituloModalConcRegraAcao">Regra</h3><button class="drawer-close" id="btnConcRegraAcaoFechar">✕ Fechar</button></div>
+      <div class="modal-lista-body"><div id="concRegraAcaoInfo" class="ext-nota" style="margin:0;"></div>
+        <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;"><button class="ext-chip" id="btnConcRegraAcaoExcluir" style="color:var(--danger);">🗑 Excluir regra</button><button class="btn-novo" id="btnConcRegraAcaoAlterar">✏️ Alterar regra</button></div></div>
+    </div>
+  </div>
+
   <!-- ================= MODAL: AÇÕES DO PDF ================= -->
   <div class="modal-lista-overlay" id="modalAcoesPdf">
     <div class="modal-lista" style="max-width:360px;">
@@ -3044,6 +3059,87 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   document.getElementById('btnConcJurosSalvar').addEventListener('click', concSalvarJuros);
   document.getElementById('btnConcJurosCancelar').addEventListener('click', () => document.getElementById('modalConcJuros').classList.remove('show'));
   document.getElementById('btnConcJurosFechar').addEventListener('click', () => document.getElementById('modalConcJuros').classList.remove('show'));
+
+  // ---- CORRIGIR LANÇAMENTO (09/12/2026): baixou na conta errada ou digitou a data de pagamento errada. Clicar no lançamento (coluna da esquerda de «Lançamentos sem conciliação»)
+  // abre esta janela. Muda a conta e/ou a data do lançamento de caixa e, se ele veio da baixa de UM título (mesma operação, mesma data e mesma conta), o título acompanha.
+  // Tudo vai para a Sentinela com o antes e o depois. Só vale para lançamento ainda sem conciliação (o conciliado se corrige desfazendo a conciliação).
+  let concLancId = null;
+  async function concTitulosDoLanc(m){
+    if(!m.operacao_id) return [];
+    const { data } = await sb.from('financeiro_titulos').select('id, codigo, titulo, valor_titulo, acrescimos, descontos, observacao').eq('unidade_negocio_id', agenciaId).eq('operacao_id', m.operacao_id).eq('data_pagamento', m.data).eq('id_conta_pagamento', m.id_conta);
+    return data || [];
+  }
+  async function concAbrirLanc(id){
+    const m = concEstado.movs.find(x => x.id === id); if(!m) return; concLancId = id;
+    const tits = await concTitulosDoLanc(m);
+    const nome = (m.pessoa && m.pessoa.nome) || (m.descricao_avulsa ? '0 — ' + m.descricao_avulsa : '');
+    const transf = /transf/i.test(String(m.origem || ''));
+    document.getElementById('concLancForm').innerHTML = `
+      <div class="ext-nota" style="margin:0 0 10px; padding:8px 10px; background:var(--brand-soft); border-radius:8px;"><strong>${escapeHtml(m.historico || '')}</strong>${nome ? ' · ' + escapeHtml(nome) : ''}<br>${formatarData(m.data)} · <strong>${concNum(concLiquidoMov(m))}</strong> · conta atual: <strong>${escapeHtml(extNomeConta(m.id_conta))}</strong></div>
+      <div class="field-group"><label>Conta pagadora</label><select id="clc_conta">${todasContas.filter(c => c.ativo !== false || c.id === m.id_conta).map(c => `<option value="${c.id}" ${c.id === m.id_conta ? 'selected' : ''}>${escapeHtml((c.codigo != null ? c.codigo + ' — ' : '') + c.nome)}</option>`).join('')}</select></div>
+      <div class="field-group" style="margin-top:8px;"><label>Data de pagamento</label><input type="date" id="clc_data" value="${escapeHtml(m.data || '')}"></div>
+      ${tits.length === 1 ? `<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
+        <div class="field-group"><label>Juros / multa (acréscimo)</label><input type="text" inputmode="decimal" id="clc_acr" value="${Number(tits[0].acrescimos) ? Number(tits[0].acrescimos).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></div>
+        <div class="field-group"><label>Desconto</label><input type="text" inputmode="decimal" id="clc_desc" value="${Number(tits[0].descontos) ? Number(tits[0].descontos).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"></div>
+      </div>
+      <div class="ext-nota" style="margin:4px 0 0;">Valor do título <strong>${concNum(tits[0].valor_titulo)}</strong> · valor pago (lançamento): <strong id="clc_pago"></strong></div>` : ''}
+      <div class="field-group" style="margin-top:8px;"><label>Motivo (opcional)</label><input type="text" id="clc_motivo" placeholder="Ex.: baixado na conta errada; data digitada errada; juros lançado a maior"></div>
+      <div class="ext-nota" style="margin-top:8px;">${tits.length === 1 ? `O título <strong>#${tits[0].codigo ?? tits[0].id}</strong>${tits[0].titulo ? ' «' + escapeHtml(tits[0].titulo) + '»' : ''}, pago por este lançamento, <strong>acompanha</strong> a nova conta e a nova data de pagamento. Se corrigir juros/desconto, o <strong>valor do lançamento de caixa</strong> muda junto (o saldo da conta é corrigido).` : 'Não achei um título único ligado a este lançamento: só o lançamento de caixa muda.'}${transf ? '<br><strong style="color:var(--danger);">⚠ Este lançamento parece ser uma perna de transferência entre contas: confira a outra perna depois.</strong>' : ''}<br>A correção fica registrada na Sentinela, com o antes e o depois.</div>`;
+    if(tits.length === 1){
+      const t = tits[0], vLiq0 = (Number(t.valor_titulo) || 0) + (Number(t.acrescimos) || 0) - (Number(t.descontos) || 0), vMov0 = Number(m.valor);
+      const atualizar = () => {
+        const a = concParseNum(document.getElementById('clc_acr').value), d = concParseNum(document.getElementById('clc_desc').value);
+        const novo = Math.round((vMov0 + ((Number(t.valor_titulo) || 0) + (isNaN(a) ? 0 : a) - (isNaN(d) ? 0 : d) - vLiq0)) * 100) / 100;
+        document.getElementById('clc_pago').innerHTML = `${concNum(novo)}${Math.abs(novo - vMov0) > 0.004 ? ` <span style="color:var(--danger);">(era ${concNum(vMov0)})</span>` : ''}${isNaN(a) || isNaN(d) ? ' <span style="color:var(--danger);">valor inválido</span>' : ''}`;
+      };
+      ['clc_acr', 'clc_desc'].forEach(i => document.getElementById(i).addEventListener('input', atualizar)); atualizar();
+    }
+    document.getElementById('modalConcLanc').classList.add('show');
+  }
+  async function concSalvarLanc(){
+    const m = concEstado.movs.find(x => x.id === concLancId); if(!m) return;
+    const novaConta = Number(document.getElementById('clc_conta').value) || null, novaData = document.getElementById('clc_data').value;
+    if(!novaConta || !novaData){ alert('Informe a conta pagadora e a data de pagamento.'); return; }
+    const tits = await concTitulosDoLanc(m), tit = tits.length === 1 ? tits[0] : null;
+    let novoAcr = null, novoDesc = null, novoValor = Number(m.valor), mudouJuros = false;
+    if(tit){
+      novoAcr = concParseNum(document.getElementById('clc_acr').value); novoDesc = concParseNum(document.getElementById('clc_desc').value);
+      if(isNaN(novoAcr) || isNaN(novoDesc) || novoAcr < 0 || novoDesc < 0){ alert('Informe juros e desconto válidos (zero ou maiores que zero).'); return; }
+      const liqAntes = (Number(tit.valor_titulo) || 0) + (Number(tit.acrescimos) || 0) - (Number(tit.descontos) || 0), liqDepois = (Number(tit.valor_titulo) || 0) + novoAcr - novoDesc;
+      if(liqDepois <= 0){ alert('O desconto não pode zerar ou passar do valor do título.'); return; }
+      mudouJuros = Math.abs(novoAcr - (Number(tit.acrescimos) || 0)) > 0.004 || Math.abs(novoDesc - (Number(tit.descontos) || 0)) > 0.004;
+      novoValor = Math.round((Number(m.valor) + (liqDepois - liqAntes)) * 100) / 100;
+      if(mudouJuros && novoValor <= 0){ alert('O valor do lançamento ficaria zerado ou negativo. Confira juros e desconto.'); return; }
+    }
+    if(novaConta === m.id_conta && novaData === m.data && !mudouJuros){ document.getElementById('modalConcLanc').classList.remove('show'); return; }
+    { const eV = await erroVencimentoDigitado(novaData, 'data de pagamento', m.data); if(eV){ alert(eV); return; } }
+    const motivo = document.getElementById('clc_motivo').value.trim();
+    const btn = document.getElementById('btnConcLancSalvar'); btn.disabled = true;
+    try{
+      const dadosMov = { id_conta: novaConta, data: novaData }; if(mudouJuros) dadosMov.valor = novoValor;
+      const { data: ok, error } = await sb.from('financeiro_movimentacao_contas').update(dadosMov).eq('id', m.id).eq('unidade_negocio_id', agenciaId).is('cod_conciliacao', null).select('id');
+      if(error) throw new Error(error.message);
+      if(!ok || !ok.length) throw new Error('O lançamento não foi alterado (já conciliado ou sem permissão). Atualize a tela.');
+      if(tit){
+        const dadosTit = { id_conta_pagamento: novaConta, data_pagamento: novaData };
+        if(mudouJuros){ dadosTit.acrescimos = novoAcr; dadosTit.descontos = novoDesc;
+          dadosTit.observacao = (tit.observacao ? tit.observacao + ' -- ' : '') + `Correção na conciliação (${new Date().toLocaleDateString('pt-BR')}): juros ${concNum(Number(tit.acrescimos) || 0)} → ${concNum(novoAcr)}, desconto ${concNum(Number(tit.descontos) || 0)} → ${concNum(novoDesc)}${motivo ? ' — ' + motivo : ''}`; }
+        const { error: e2 } = await sb.from('financeiro_titulos').update(dadosTit).eq('id', tit.id).eq('unidade_negocio_id', agenciaId);
+        if(e2){
+          await sb.from('financeiro_movimentacao_contas').update({ id_conta: m.id_conta, data: m.data, valor: m.valor }).eq('id', m.id).eq('unidade_negocio_id', agenciaId);   // desfaz: lançamento e título não podem ficar em contas/datas diferentes
+          throw new Error('Não consegui acertar o título ligado (' + e2.message + '). O lançamento voltou como estava.');
+        }
+      }
+      const mud = [novaConta !== m.id_conta ? `conta "${extNomeConta(m.id_conta)}" → "${extNomeConta(novaConta)}"` : '', novaData !== m.data ? `data ${formatarData(m.data)} → ${formatarData(novaData)}` : '', mudouJuros ? `juros ${concNum(Number(tit.acrescimos) || 0)} → ${concNum(novoAcr)}, desconto ${concNum(Number(tit.descontos) || 0)} → ${concNum(novoDesc)}, valor do lançamento ${concNum(Number(m.valor))} → ${concNum(novoValor)}` : ''].filter(Boolean).join('; ');
+      try{ await registrarSentinela('financeiro_lancamento_corrigido', `Conciliação: corrigiu o lançamento #${m.id} "${(m.historico || '').slice(0, 60)}" ${formatarMoeda(Math.abs(concLiquidoMov(m)))} — ${mud}${tit ? '; título #' + (tit.codigo ?? tit.id) + ' acompanhou' : ' (sem título único ligado)'}${motivo ? '; motivo: ' + motivo : ''}`); } catch(e){}
+      document.getElementById('modalConcLanc').classList.remove('show');
+      concAtualizarAposQuitar();
+      await concRenderConciliar();
+    } catch(e){ alert('Não consegui corrigir: ' + e.message); }
+    finally { btn.disabled = false; }
+  }
+  document.getElementById('btnConcLancSalvar').addEventListener('click', concSalvarLanc);
+  ['btnConcLancCancelar', 'btnConcLancFechar'].forEach(i => document.getElementById(i).addEventListener('click', () => document.getElementById('modalConcLanc').classList.remove('show')));
   async function concCarregarListas(){
     const contaId = Number(concEstado.contaId), de = concEstado.de, ate = concEstado.ate;
     let qe = sb.from('financeiro_extrato_bancario').select('*').eq('unidade_negocio_id', agenciaId).eq('id_conta', contaId).eq('situacao', 'pendente');
@@ -3051,7 +3147,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     const re = await qe.order('data').order('id').limit(3000);
     if(re.error) throw new Error(/relation|does not exist|schema cache/i.test(re.error.message) ? 'A conciliação ainda não está instalada neste banco. Rode o arquivo financeiro-conciliacao.sql no Supabase.' : re.error.message);
     // conta dos lançamentos (coluna da direita): padrão = a conta do extrato; «todas» ou OUTRA conta servem para achar o que foi baixado na conta errada
-    let qm = sb.from('financeiro_movimentacao_contas').select('id, id_conta, data, historico, valor, tipo_movimento, descricao_avulsa, pessoa(nome)').eq('unidade_negocio_id', agenciaId).is('cod_conciliacao', null);
+    let qm = sb.from('financeiro_movimentacao_contas').select('id, id_conta, data, historico, valor, tipo_movimento, descricao_avulsa, operacao_id, origem, pessoa(nome)').eq('unidade_negocio_id', agenciaId).is('cod_conciliacao', null);
     if(concEstado.contaMov === 'todas'){ /* sem filtro de conta */ }
     else if(concEstado.contaMov) qm = qm.eq('id_conta', Number(concEstado.contaMov));
     else qm = qm.eq('id_conta', contaId);
@@ -3070,7 +3166,6 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <button class="btn-novo" id="concSugerir">🔗 Sugestões automáticas</button>
         <button class="ext-chip" id="concIgnorar" title="Marca as linhas selecionadas do extrato como ignoradas (ficam fora da conciliação)">Ignorar linhas marcadas</button>
         <span style="flex:1;"></span><span id="concTotais" class="ext-nota"></span>
-        <button class="btn-novo" id="concConciliar" style="background:var(--brand-2);">✔ Conciliar marcados</button>
       </div>
       <div class="filtros" id="concJanBarra" style="margin:6px 0 10px; padding:8px 10px; background:var(--brand-soft); border-radius:8px; align-items:center;">
         <strong style="font-size:.8rem;">Lançamentos e títulos (coluna da direita):</strong>
@@ -3094,12 +3189,17 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:14px;">
         <div><h3 style="font-size:.9rem; margin-bottom:6px;">Extrato do banco — pendentes (${concEstado.extratos.length})</h3><div class="ext-tabela-wrap" style="max-height:60vh; overflow:auto;"><table class="ext-tabela"><thead><tr><th></th>${concThOrd('ext', 'data', 'Data')}${concThOrd('ext', 'historico', 'Histórico')}${concThOrd('ext', 'valor', 'Valor', 'num')}</tr></thead><tbody id="concTbE"></tbody></table></div></div>
         <div><h3 style="font-size:.9rem; margin-bottom:6px;">Lançamentos sem conciliação <span id="concMovContagem">(${concEstado.movs.length})</span></h3><div class="ext-tabela-wrap" style="max-height:30vh; overflow:auto;"><table class="ext-tabela"><thead><tr><th></th>${concThOrd('mov', 'data', 'Data')}${concThOrd('mov', 'historico', 'Histórico')}${concThOrd('mov', 'valor', 'Valor', 'num')}</tr></thead><tbody id="concTbM"></tbody></table></div>
+          <p class="ext-nota" style="margin-top:4px;">Baixou na <strong>conta errada</strong> ou digitou a <strong>data de pagamento</strong> errada? <strong>Clique no lançamento</strong> para corrigir a conta pagadora e a data (o título pago por ele acompanha).</p>
           <h3 style="font-size:.9rem; margin:14px 0 6px;">Títulos em aberto — contas a pagar/receber <span id="concTitContagem" class="ext-nota"></span></h3>
           <div class="filtros" style="margin-bottom:6px;"><input type="text" id="concTitBusca" placeholder="Buscar fornecedor, título ou valor..." value="${escapeHtml(concEstado.titBusca)}" style="flex:1; min-width:180px;"><label style="display:flex; align-items:center; gap:5px; font-size:.8rem;"><input type="checkbox" id="concTitTodos" ${concEstado.titTodos ? 'checked' : ''}> ignorar o período</label></div>
           <div class="ext-tabela-wrap" style="max-height:30vh; overflow:auto;"><table class="ext-tabela"><thead><tr><th></th>${concThOrd('tit', 'data', 'Venc.')}${concThOrd('tit', 'historico', 'Título / fornecedor')}${concThOrd('tit', 'valor', 'Valor líquido', 'num')}</tr></thead><tbody id="concTbT"></tbody></table></div>
           <p class="ext-nota" style="margin-top:6px;">Marcar um <strong>título em aberto</strong> e conciliar <strong>quita o título</strong> (data do extrato, conta do banco) e cria o lançamento de caixa. Se o pagamento já está no caixa, marque o lançamento acima: aí só concilia. O valor cobrado é diferente do título (juros, multa, desconto, <strong>acordo de pagamento alterado</strong>, lançamento errado)? <strong>Clique no título</strong> para ajustar o valor e fechar com o extrato.</p></div>
+      </div>
+      <div id="concFlutuante" style="position:fixed; right:22px; bottom:22px; z-index:90; display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+        <span id="concFlutDif" class="ext-nota" style="margin:0; background:var(--surface, #fff); border:1px solid var(--border, #ddd); border-radius:999px; padding:3px 12px; box-shadow:0 2px 8px rgba(0,0,0,.15);"></span>
+        <button class="btn-novo" id="concConciliar" style="background:var(--brand-2); border-radius:999px; padding:12px 22px; box-shadow:0 4px 14px rgba(0,0,0,.28);" title="Fica sempre à vista, mesmo rolando a tela. Habilita quando a diferença zera.">✔ Conciliar marcados</button>
       </div>`;
-    const linha = (tipo, id, d, h, sub, v) => `<tr><td><input type="checkbox" data-conc-${tipo}="${id}" ${(tipo === 'e' ? concEstado.selE : concEstado.selM).has(id) ? 'checked' : ''}></td><td style="white-space:nowrap;">${formatarData(d)}</td><td>${escapeHtml(h || '')}${sub ? `<div class="ext-cod" style="margin:0;">${escapeHtml(sub)}</div>` : ''}</td><td class="num ${v < 0 ? 'ext-neg' : ''}">${concNum(v)}</td></tr>`;
+    const linha = (tipo, id, d, h, sub, v) => { const aj = tipo === 'm' ? ` data-conc-ajm="${id}" title="Clique para corrigir a conta pagadora ou a data de pagamento deste lançamento" style="cursor:pointer;` : ' style="'; return `<tr><td><input type="checkbox" data-conc-${tipo}="${id}" ${(tipo === 'e' ? concEstado.selE : concEstado.selM).has(id) ? 'checked' : ''}></td><td${aj} white-space:nowrap;">${formatarData(d)}</td><td${aj}">${escapeHtml(h || '')}${sub ? `<div class="ext-cod" style="margin:0;">${escapeHtml(sub)}</div>` : ''}</td><td class="${v < 0 ? 'ext-neg' : ''} num"${aj}">${concNum(v)}</td></tr>`; };
     document.getElementById('concTbE').innerHTML = concOrdenar(concEstado.extratos, 'ext', CONC_ACC_E).map(e => linha('e', e.id, e.data, e.historico, e.documento, concLiquido(e))).join('') || '<tr><td colspan="4" class="vazio">Nenhuma linha pendente neste período.</td></tr>';
     const concDesenharMovs = () => {
       const contaExt = Number(concEstado.contaId);
@@ -3108,6 +3208,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         [(m.pessoa && m.pessoa.nome) || (m.descricao_avulsa ? '0 — ' + m.descricao_avulsa : ''), m.id_conta !== contaExt ? '🏦 conta: ' + extNomeConta(m.id_conta) : ''].filter(Boolean).join(' · '), concLiquidoMov(m))).join('')
         || `<tr><td colspan="4" class="vazio">${concEstado.movBusca ? 'Nenhum lançamento com essa busca.' : 'Nenhum lançamento sem conciliação neste período.'}</td></tr>`;
       document.querySelectorAll('[data-conc-m]').forEach(c => c.addEventListener('change', () => { const id = Number(c.dataset.concM); c.checked ? concEstado.selM.add(id) : concEstado.selM.delete(id); concAtualizarTotais(); }));
+      document.querySelectorAll('[data-conc-ajm]').forEach(el => el.addEventListener('click', () => concAbrirLanc(Number(el.dataset.concAjm))));
       const cont = document.getElementById('concMovContagem'); if(cont) cont.textContent = concEstado.movBusca ? `(${lista.length} de ${concEstado.movs.length})` : `(${concEstado.movs.length})`;
     };
     concDesenharMovs();
@@ -3154,6 +3255,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     const dif = se - (sm + st), ok = concEstado.selE.size && (concEstado.selM.size || tits.length) && Math.abs(dif) < 0.01;
     document.getElementById('concTotais').innerHTML = `Extrato marcado: <strong>${concNum(se)}</strong> (${concEstado.selE.size}) · Lançamentos: <strong>${concNum(sm)}</strong> (${concEstado.selM.size}) · Títulos: <strong>${concNum(st)}</strong> (${tits.length}) · Diferença: <strong style="color:${ok ? 'var(--brand-2)' : 'var(--danger)'};">${concNum(dif)}</strong>`;
     document.getElementById('concConciliar').disabled = !ok;
+    const fd = document.getElementById('concFlutDif');   // resumo ao lado do botão flutuante (o quadro de totais fica lá em cima)
+    if(fd) fd.innerHTML = `Diferença: <strong style="color:${ok ? 'var(--brand-2)' : 'var(--danger)'};">${concNum(dif)}</strong> · ${concEstado.selE.size} extrato · ${concEstado.selM.size} lanç. · ${tits.length} tít.`;
   }
   async function concChamarConciliar(extratos, movs, origem, obs, titulos, trocarConta){
     const comTitulos = titulos && titulos.length;
@@ -3369,13 +3472,14 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <tbody>${L.map(e => { const r = concRegraDaLinha(e); const c = r ? concCompletar(r) : null; const pl = c && c.plano_de_contas_id ? todosPlanosContas.find(x => x.id === c.plano_de_contas_id) : null; const pn = r && r.pessoa_id ? concEstado.pessoaNomes[r.pessoa_id] : '';
           const acao = concAcaoDaRegra(r), semCls = acao === 'transferencia', semTransf = acao === 'lancamento';
           const estiloOff = 'opacity:.4; cursor:not-allowed;';
-          return `<tr><td><input type="checkbox" data-conc-g="${e.id}" ${concEstado.selE.has(e.id) ? 'checked' : ''}></td><td style="white-space:nowrap;">${formatarData(e.data)}</td><td>${escapeHtml(e.historico || '')}</td><td class="num ${concLiquido(e) < 0 ? 'ext-neg' : ''}">${concNum(concLiquido(e))}</td><td>${concRotuloRegra(r)}</td><td style="white-space:nowrap;"><button class="ext-chip" data-conc-cls="${e.id}" ${semCls ? `disabled style="${estiloOff}" title="Esta linha tem regra de TRANSFERÊNCIA: use o botão ⇄ Transferência"` : 'title="Gera o lançamento e também o título já quitado no contas a pagar/receber"'}>Classificar…</button> <button class="ext-chip" data-conc-transf="${e.id}" ${semTransf ? `disabled style="${estiloOff}" title="Esta linha tem regra de CLASSIFICAÇÃO: use o botão Classificar"` : 'title="Veio de (ou foi para) outra conta (não gera título)"'}>⇄ Transferência…</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma linha pendente neste período.</td></tr>'}</tbody></table></div>`;
+          return `<tr><td><input type="checkbox" data-conc-g="${e.id}" ${concEstado.selE.has(e.id) ? 'checked' : ''}></td><td style="white-space:nowrap;">${formatarData(e.data)}</td><td>${escapeHtml(e.historico || '')}</td><td class="num ${concLiquido(e) < 0 ? 'ext-neg' : ''}">${concNum(concLiquido(e))}</td><td ${r ? `data-conc-regra="${r.id}" style="cursor:pointer;" title="Clique 2 vezes para alterar ou excluir esta regra"` : ''}>${concRotuloRegra(r)}</td><td style="white-space:nowrap;"><button class="ext-chip" data-conc-cls="${e.id}" ${semCls ? `disabled style="${estiloOff}" title="Esta linha tem regra de TRANSFERÊNCIA: use o botão ⇄ Transferência"` : 'title="Gera o lançamento e também o título já quitado no contas a pagar/receber"'}>Classificar…</button> <button class="ext-chip" data-conc-transf="${e.id}" ${semTransf ? `disabled style="${estiloOff}" title="Esta linha tem regra de CLASSIFICAÇÃO: use o botão Classificar"` : 'title="Veio de (ou foi para) outra conta (não gera título)"'}>⇄ Transferência…</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma linha pendente neste período.</td></tr>'}</tbody></table></div>`;
     const atualizar = () => { const s = L.filter(e => concEstado.selE.has(e.id)).reduce((a, e) => a + concLiquido(e), 0); document.getElementById('concGerarTotal').textContent = `${concEstado.selE.size} marcada(s) · ${concNum(s)}`; };
     document.querySelectorAll('[data-conc-g]').forEach(c => c.addEventListener('change', () => { const id = Number(c.dataset.concG); c.checked ? concEstado.selE.add(id) : concEstado.selE.delete(id); atualizar(); }));
     document.getElementById('concGerarTodas').addEventListener('click', () => { L.forEach(e => { if(concRegraDaLinha(e)) concEstado.selE.add(e.id); }); concRenderGerar(); });
     document.getElementById('concGerarRegras').addEventListener('click', concGerarPorRegras);
     document.getElementById('concGerarManual').addEventListener('click', () => concAbrirGerarManual(null));
     document.querySelectorAll('[data-conc-cls]').forEach(b => b.addEventListener('click', () => concAbrirGerarManual(Number(b.dataset.concCls))));
+    document.querySelectorAll('[data-conc-regra]').forEach(td => td.addEventListener('dblclick', () => concAbrirRegraAcao(Number(td.dataset.concRegra))));
     concLigarOrd(() => concRenderGerar(true));
     document.getElementById('concTransfMarcadas').addEventListener('click', () => concAbrirTransferencia(null));
     document.querySelectorAll('[data-conc-transf]').forEach(b => b.addEventListener('click', () => concAbrirTransferencia(Number(b.dataset.concTransf))));
@@ -3698,10 +3802,36 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     document.querySelectorAll('[data-conc-edit]').forEach(b => b.addEventListener('click', () => concAbrirRegra(Number(b.dataset.concEdit))));
     document.querySelectorAll('[data-conc-del]').forEach(b => b.addEventListener('click', async () => {
       const r = concEstado.regras.find(x => x.id === Number(b.dataset.concDel)); if(!r || !confirm(`Excluir a regra "${r.palavra}"?`)) return;
-      const { error } = await sb.from('financeiro_conciliacao_regras').delete().eq('id', r.id); if(error){ alert(error.message); return; } concRenderRegras();
+      if(await concExcluirRegra(r)) concRenderRegras();
     }));
   }
   let concRegraEditandoId = null;
+
+  // ---- (09/12/2026) duplo clique na regra da linha (aba «Gerar lançamento»): escolher entre ALTERAR (abre o mesmo editor de «Regras») ou EXCLUIR. Tudo na Sentinela.
+  let concRegraAcaoId = null;
+  function concAbrirRegraAcao(id){
+    const r = concEstado.regras.find(x => x.id === id); if(!r) return; concRegraAcaoId = id;
+    document.getElementById('tituloModalConcRegraAcao').textContent = `Regra «${r.palavra}»`;
+    document.getElementById('concRegraAcaoInfo').innerHTML = `${concRotuloRegra(r)}<br>${r.id_conta ? 'Vale só para a conta <strong>' + escapeHtml(extNomeConta(Number(r.id_conta))) + '</strong>' : 'Vale para <strong>todas as contas</strong>'} · ${r.tipo_movimento === 'D' ? 'só débito' : r.tipo_movimento === 'C' ? 'só crédito' : 'crédito e débito'} · ordem ${r.ordem}${r.ativo ? '' : ' · <strong>(inativa)</strong>'}<br><br>O que deseja fazer com esta regra?`;
+    document.getElementById('modalConcRegraAcao').classList.add('show');
+  }
+  async function concAposAlterarRegras(){
+    if(concEstado.aba === 'regras') return concRenderRegras();
+    await concRecarregarRegras();
+    if(concEstado.aba === 'gerar') return concRenderGerar(true);
+  }
+  async function concExcluirRegra(r){
+    const { error } = await sb.from('financeiro_conciliacao_regras').delete().eq('id', r.id).eq('unidade_negocio_id', agenciaId); if(error){ alert(error.message); return false; }
+    try{ await registrarSentinela('financeiro_conciliacao_regra_excluida', `Excluiu a regra de conciliação «${r.palavra}» (${r.acao === 'transferencia' ? 'transferência' : 'lançamento'}${r.id_conta ? ', conta "' + extNomeConta(Number(r.id_conta)) + '"' : ', todas as contas'}${r.tipo_movimento ? ', ' + (r.tipo_movimento === 'D' ? 'débito' : 'crédito') : ''})`); } catch(e){}
+    return true;
+  }
+  document.getElementById('btnConcRegraAcaoFechar').addEventListener('click', () => document.getElementById('modalConcRegraAcao').classList.remove('show'));
+  document.getElementById('btnConcRegraAcaoAlterar').addEventListener('click', () => { document.getElementById('modalConcRegraAcao').classList.remove('show'); concAbrirRegra(concRegraAcaoId); });
+  document.getElementById('btnConcRegraAcaoExcluir').addEventListener('click', async () => {
+    const r = concEstado.regras.find(x => x.id === concRegraAcaoId); if(!r || !confirm(`Excluir a regra "${r.palavra}"?`)) return;
+    document.getElementById('modalConcRegraAcao').classList.remove('show');
+    if(await concExcluirRegra(r)) await concAposAlterarRegras();
+  });
   function concAbrirRegra(id){
     concRegraEditandoId = id; const r = id ? concEstado.regras.find(x => x.id === id) : { ordem: 100, ativo: true };
     document.getElementById('tituloModalConcRegra').textContent = id ? 'Editar regra' : 'Nova regra';
@@ -3739,7 +3869,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     if(idContaRegra || concTemColunaConta()) reg.id_conta = idContaRegra;   // sem o SQL novo, só envia a coluna quando a conta foi escolhida (aí o erro explica)
     const { error } = concRegraEditandoId ? await sb.from('financeiro_conciliacao_regras').update(reg).eq('id', concRegraEditandoId) : await sb.from('financeiro_conciliacao_regras').insert(reg);
     if(error){ alert('Não consegui salvar: ' + (/id_conta/.test(error.message) ? 'rode de novo o financeiro-conciliacao.sql no Supabase (falta a coluna da conta na regra).' : /acao|conta_outra_id|plano_outra_id/.test(error.message) ? 'rode de novo o financeiro-conciliacao.sql no Supabase (faltam as colunas da regra de transferência).' : error.message)); return; }
-    document.getElementById('modalConcRegra').classList.remove('show'); concRenderRegras();
+    try{ await registrarSentinela(concRegraEditandoId ? 'financeiro_conciliacao_regra_alterada' : 'financeiro_conciliacao_regra_criada', `${concRegraEditandoId ? 'Alterou' : 'Criou'} a regra de conciliação «${palavra}» (${acao === 'transferencia' ? 'transferência' : 'lançamento'}${idContaRegra ? ', conta "' + extNomeConta(idContaRegra) + '"' : ', todas as contas'}${reg.tipo_movimento ? ', ' + (reg.tipo_movimento === 'D' ? 'débito' : 'crédito') : ''}, ordem ${reg.ordem}${reg.ativo ? '' : ', inativa'})`); } catch(e){}
+    document.getElementById('modalConcRegra').classList.remove('show'); await concAposAlterarRegras();
   }
 
   document.getElementById('concConta').addEventListener('change', () => { concEstado.selE.clear(); concEstado.selM.clear(); concEstado.selT.clear(); concEstado.previa = null; concLerFiltros(); concRender(); });
@@ -3768,7 +3899,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '08/12/2026',   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '09/12/2026',   // conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -3818,7 +3949,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           vencimentos por intervalo fixo em dias (7/10/15/30 ou outro) ou sempre no mesmo dia do mês.</li>
           <li><strong>Mínimo de dias p/ vencer</strong>: trava contra erro de digitação de data — não
           deixa lançar um vencimento distante demais no passado sem querer. Só aumente esse número se for
-          proposital (lançamento retroativo de verdade).</li>
+          proposital (lançamento retroativo de verdade). Além dela existe uma <strong>trava fixa de datas</strong> (09/12/2026): o vencimento não pode ficar a mais de <strong>400 dias no passado</strong> nem a mais de <strong>5 anos no futuro</strong> — vale para título novo, parcelas e para qualquer vencimento <em>alterado</em> (tela e banco recusam, com a mensagem «Confira o ano digitado»; título antigo já gravado continua podendo ser baixado). Esses limites podem ser ajustados por unidade (tabela <code>servir_trava_datas</code>, via SQL).</li>
           <li><strong>Dar baixa</strong> (pagar/receber): dá pra quitar um título por vez ("Pagamento
           rápido", inclusive parcial — pagando menos que o valor líquido) ou vários de uma vez
           ("Baixar selecionados", baixa em lote — <strong>cada título é baixado na conta de pagamento cadastrada nele</strong>; a janela mostra quantos vão em cada conta e,
@@ -3923,9 +4054,10 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           <li><strong>1 · Importar extrato</strong> (o mesmo período em <strong>outro formato</strong> — por exemplo o Itaú em .txt já importado e agora o .ofx — é reconhecido por <strong>mesmo dia e mesmo valor</strong> e não duplica; dá para desligar essa opção na tela): escolha o arquivo do banco — Bradesco (.csv), Itaú (.txt), Sicoob (.xlsx) ou OFX (o formato é detectado sozinho). Aparece uma prévia com o que é novo e o que já foi importado
           (linha igual — mesma data, histórico, documento e valor — não duplica; dá para importar de novo um período que se sobrepõe). Linhas de saldo e lançamentos futuros são ignorados.</li>
           <li><strong>2 · Conciliar</strong>: à esquerda as linhas pendentes do banco, à direita os lançamentos da conta ainda sem conciliação <strong>e os títulos em aberto do contas a pagar/receber</strong> — esses dois quadros obedecem à barra «Lançamentos e títulos»: <strong>período do filtro</strong> (De/Até do topo), <strong>dia exato</strong> ou <strong>outro período</strong>, com tolerância opcional de ± dias (padrão 0 = exato) e o botão <strong>Data da linha marcada</strong>, que usa a data das linhas do extrato selecionadas (lançamento pela data, título pelo vencimento). Marque dos dois lados — os valores precisam <strong>fechar</strong>
-          (crédito soma, débito subtrai; pode ser 1 linha do banco para vários lançamentos e o contrário) — e clique em <strong>Conciliar marcados</strong>: nasce um <strong>código de conciliação</strong>, gravado nas linhas do extrato e nos lançamentos. Se o pagamento <strong>já está no caixa</strong>, marque o lançamento: só recebe o código. Se ainda <strong>não está</strong>, marque o <strong>título em aberto</strong> (um ou vários, que somem o valor do PIX/pagamento): ao conciliar, o título é <strong>quitado</strong> (data do extrato, conta do banco), o <strong>lançamento de caixa é criado</strong> com o rateio do próprio título e tudo fica conciliado. Se o valor do banco não bate com o do título — <strong>juros ou multa, desconto, alteração do acordo de pagamento ou lançamento a maior/menor</strong> — <strong>clique no título</strong> da lista: abre a janela «Ajustar o valor do título», onde você lança o acréscimo ou o desconto (o valor original do título é preservado), escolhe o <strong>motivo</strong> (fica gravado na observação do título e na auditoria) e usa <strong>Preencher para fechar</strong>, que calcula o valor para igualar o extrato; ao salvar, o título fica marcado e os valores fecham. A lista de títulos mostra o sentido das linhas marcadas (débito = a pagar, crédito = a receber), pelo vencimento dentro da janela escolhida; a busca (fornecedor, título ou valor) também respeita a janela — marque «ignorar o período» para procurar em todos os vencimentos. <strong>Desfazer</strong> reabre os títulos e apaga o lançamento de caixa que a conciliação criou.
+          (crédito soma, débito subtrai; pode ser 1 linha do banco para vários lançamentos e o contrário) — e clique em <strong>✔ Conciliar marcados</strong> (botão <strong>flutuante</strong> no canto da tela: fica sempre à vista, mesmo rolando a lista, com a diferença ao lado; só habilita quando os valores fecham): nasce um <strong>código de conciliação</strong>, gravado nas linhas do extrato e nos lançamentos. Se o pagamento <strong>já está no caixa</strong>, marque o lançamento: só recebe o código. Se ainda <strong>não está</strong>, marque o <strong>título em aberto</strong> (um ou vários, que somem o valor do PIX/pagamento): ao conciliar, o título é <strong>quitado</strong> (data do extrato, conta do banco), o <strong>lançamento de caixa é criado</strong> com o rateio do próprio título e tudo fica conciliado. Se o valor do banco não bate com o do título — <strong>juros ou multa, desconto, alteração do acordo de pagamento ou lançamento a maior/menor</strong> — <strong>clique no título</strong> da lista: abre a janela «Ajustar o valor do título», onde você lança o acréscimo ou o desconto (o valor original do título é preservado), escolhe o <strong>motivo</strong> (fica gravado na observação do título e na auditoria) e usa <strong>Preencher para fechar</strong>, que calcula o valor para igualar o extrato; ao salvar, o título fica marcado e os valores fecham. A lista de títulos mostra o sentido das linhas marcadas (débito = a pagar, crédito = a receber), pelo vencimento dentro da janela escolhida; a busca (fornecedor, título ou valor) também respeita a janela — marque «ignorar o período» para procurar em todos os vencimentos. <strong>Desfazer</strong> reabre os títulos e apaga o lançamento de caixa que a conciliação criou.
           <strong>Sugestões automáticas</strong> procura pares de mesmo valor com data até 3 dias de diferença (as exatas já vêm marcadas; as prováveis e as em lote pedem conferência). <strong>Ignorar</strong> tira linhas da conciliação.</li>
           <li><strong>Baixou na conta errada?</strong> Acima da lista da direita, em <strong>Conta dos lançamentos</strong>, troque a conta da conciliação por <strong>outra conta</strong> (ou «Todas as contas») e use a busca para achar o lançamento. Marque-o com a linha do extrato e concilie: o sistema pede confirmação e o lançamento <strong>passa para a conta do extrato</strong> — o título que ele pagou (quando é um só) também. O saldo das duas contas é corrigido, a data acompanha o extrato e o <strong>Desfazer</strong> da conciliação devolve a conta anterior. A conta que o lançamento tinha antes fica registrada na Sentinela. As <strong>sugestões automáticas</strong> usam só lançamentos da própria conta.</li>
+          <li><strong>Corrigir conta pagadora, data de pagamento, juros ou desconto</strong>: errou a conta ou digitou a data da baixa errada? Na lista <strong>Lançamentos sem conciliação</strong>, <strong>clique no lançamento</strong> (como se clica no título para juros/multa): abre a janela «Corrigir lançamento», onde você troca a <strong>conta pagadora</strong> e/ou a <strong>data de pagamento</strong> e, quando há um título único, corrige os <strong>juros/multa e o desconto</strong> dele (o <strong>valor do lançamento de caixa muda junto</strong>, pela diferença, e o motivo vai na observação do título). O lançamento de caixa muda e, quando ele veio da baixa de <strong>um único título</strong>, o título acompanha (mesma conta e data). Vale só para lançamento ainda <strong>sem conciliação</strong> (o já conciliado se corrige desfazendo a conciliação). Datas absurdas são barradas pela trava de datas. Tudo fica na Sentinela, com o antes e o depois.</li>
           <li><strong>3 · Gerar lançamentos</strong>: tarifas, cesta, juros, IOF, rendimentos etc. que o banco lançou e <strong>não estão no contas a pagar</strong>. Marque as linhas e escolha <strong>Gerar com a regra de cada linha</strong> ou
           <strong>Gerar com a classificação que eu escolher</strong> (empresa, setor, plano de contas e evento são obrigatórios). Cada linha vira um lançamento na Movimentação, com rateio de 100%, já conciliado (um código por linha) <strong>e também um título já quitado</strong> no contas a pagar (se o banco debitou) ou a receber (se creditou), com vencimento e pagamento na data do extrato — assim a informação aparece no lugar certo. A <strong>transferência não gera título</strong>. «Desfazer» a conciliação apaga o lançamento e o título gerados.
           <strong>Os botões da linha respeitam a regra dela</strong>: linha com regra de <em>transferência</em> só pode usar ⇄ Transferência (Classificar fica desabilitado); linha com regra de <em>classificação</em> só pode usar Classificar (⇄ Transferência fica desabilitado); sem regra, as duas ficam livres.
@@ -3933,7 +4065,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           Ao lado de <strong>Fornecedor/cliente</strong>, <strong>Setor</strong> e <strong>Evento</strong> há um botão <strong>+</strong> de <strong>cadastro rápido</strong>: cadastra na hora (setor só administrador/principal; evento pede o nº — já sugerido — e o nome) e o campo já volta preenchido com o item novo.
           Marcando <strong>Lembrar como regra</strong>, a palavra do histórico (sugerida, editável) vira uma regra com o fornecedor e a classificação escolhidos; em seguida o sistema avisa se a regra reconhece <strong>outras linhas pendentes</strong> e oferece gerar todas de uma vez.</li>
           <li><strong>⇄ Transferência</strong>: use quando o dinheiro da linha <strong>veio de outra conta</strong> (PIX, cartões, outro banco) — ou foi para ela. É o botão «Transferência» do Sicon: em vez de um lançamento só, cria <strong>as duas pernas</strong>: no banco, já conciliada com a linha do extrato (entrada se o banco recebeu, saída se enviou), e na outra conta o lançamento contrário (a «baixa»). Você escolhe a <strong>outra conta</strong>, o <strong>plano do lado do banco</strong> (a receita, na entrada) e o <strong>plano da baixa</strong> na outra conta; a empresa vem da conta do banco; setor e evento são opcionais. A data é a do extrato nas duas contas (a da outra conta pode ser trocada numa linha só). Vale também para várias linhas marcadas (<strong>⇄ Transferência das marcadas…</strong>, todas entradas ou todas saídas) e <strong>sem loop</strong>: as 400 linhas «PIX RECEBIDO» viram transferências de uma vez pela regra. As duas pernas carregam o <strong>mesmo código de conciliação</strong>, então <strong>Desfazer</strong> apaga as duas juntas. O que é fixo (a outra conta e o plano da baixa) fica lembrado para a próxima; o plano da receita não, porque muda de recebimento para recebimento.</li>
-          <li><strong>Regras</strong>: cadastre palavras do histórico (TARIFA, CESTA, JUROS, IOF, RENDIMENTO...) com fornecedor e classificação padrão; cada regra vale para <strong>todas as contas</strong> (campo <em>Conta</em> em branco) ou <strong>só para uma conta corrente</strong> (campo preenchido) — útil quando empresa e plano de contas variam por conta. Entre as que reconhecem a linha, a da <strong>conta específica vence a geral</strong>; dentro de cada grupo, a de menor ordem vence. Ao classificar uma linha com «Lembrar como regra», a caixa <strong>Valer só para esta conta</strong> grava a regra só para a conta que está sendo conciliada (desmarcada, vale para todas; a regra geral e a da conta com a mesma palavra são regras separadas). A regra pode ser <strong>parcial</strong>: o que faltar (empresa, setor, plano, evento) é completado pela conta e pelos padrões da empresa; se ainda faltar algo, a linha fica de fora do "gerar por regra".
+          <li><strong>Regras</strong>: cadastre palavras do histórico (TARIFA, CESTA, JUROS, IOF, RENDIMENTO...) com fornecedor e classificação padrão; cada regra vale para <strong>todas as contas</strong> (campo <em>Conta</em> em branco) ou <strong>só para uma conta corrente</strong> (campo preenchido) — útil quando empresa e plano de contas variam por conta. Entre as que reconhecem a linha, a da <strong>conta específica vence a geral</strong>; dentro de cada grupo, a de menor ordem vence. Na aba <strong>Gerar lançamentos</strong>, <strong>clique 2 vezes na regra</strong> mostrada na linha para <strong>alterar</strong> (abre o mesmo editor de Regras) ou <strong>excluir</strong> a regra; criar, alterar e excluir regras ficam registrados na Sentinela. Ao classificar uma linha com «Lembrar como regra», a caixa <strong>Valer só para esta conta</strong> grava a regra só para a conta que está sendo conciliada (desmarcada, vale para todas; a regra geral e a da conta com a mesma palavra são regras separadas). A regra pode ser <strong>parcial</strong>: o que faltar (empresa, setor, plano, evento) é completado pela conta e pelos padrões da empresa; se ainda faltar algo, a linha fica de fora do "gerar por regra".
           A regra tem uma <strong>ação</strong>: <em>Gerar um lançamento</em> (tarifa, juros, rendimento...) ou <em>Transferência de/para outra conta</em> (palavra como «PIX RECEBIDO» ou «RECEBIMENTO REDE» → a outra conta, o plano da baixa nela e, no campo «Plano de contas», o plano do lado do banco; o sentido crédito/débito é obrigatório). Um pagador com classificação diferente (por exemplo uma agência, cujo recebimento não é venda direta) ganha <strong>a sua própria regra com ordem menor</strong> que a regra geral — a de menor ordem vence.</li>
           <li><strong>Data do lançamento = data do extrato</strong>: ao conciliar um lançamento que já estava no caixa com a linha do banco, o lançamento <strong>passa a ter a data do extrato</strong> (se forem várias linhas, a mais recente), pois é quando o banco realmente movimentou. O sistema avisa antes («alterar a data de N lançamento(s)»), <strong>guarda a data anterior</strong> (aparece como «data original» em <strong>Conciliações feitas → Ver</strong> e na auditoria) e <strong>Desfazer</strong> devolve a data anterior. Se o lançamento veio da <strong>baixa de um título</strong>, a <strong>data de pagamento do título</strong> também passa para a do extrato (só quando o sistema identifica um único título naquele pagamento; em caso de dúvida, o título não é alterado). A <strong>data de competência</strong> e o <strong>vencimento</strong> não mudam.</li>
           <li><strong>Conciliações feitas</strong>: lista os códigos (com as linhas e lançamentos de cada um). <strong>Desfazer</strong> devolve as linhas ao pendente e solta os lançamentos; se a conciliação foi gerada a partir do extrato, o lançamento gerado também é apagado.</li>
@@ -5006,6 +5138,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   document.getElementById('btnSalvarAjustesParcelas').addEventListener('click', async () => {
     const linhas = document.querySelectorAll('[data-linha-parcela-vinculada]');
     const btn = document.getElementById('btnSalvarAjustesParcelas');
+    for(const linha of linhas){ const iv = linha.querySelector('[data-campo-vinc="vencimento"]'); if(iv.disabled) continue; const eV = await erroVencimentoDigitado(iv.value, 'vencimento da parcela', iv.defaultValue); if(eV){ alert(eV); return; } }
     btn.disabled = true; btn.textContent = 'Salvando...';
     try{
       let qtdAjustadas = 0;
@@ -5110,7 +5243,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     document.getElementById('t_valor').value = '';
     document.getElementById('t_desconto').value = 0;
     document.getElementById('t_acrescimo').value = 0;
-    document.getElementById('t_vencimento').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('t_vencimento').value = new Date().toISOString().slice(0, 10); document.getElementById('t_vencimento').dataset.original = '';
     document.getElementById('t_minimo_dias_vencimento').value = -30;
     document.getElementById('t_competencia').value = mesAtualLocal();   // padrão: mês atual (editável)
     document.getElementById('t_pagamento').value = '';
@@ -5144,7 +5277,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       document.getElementById('t_valor').value = t.valor_titulo;
       document.getElementById('t_desconto').value = t.descontos || 0;
       document.getElementById('t_acrescimo').value = t.acrescimos || 0;
-      document.getElementById('t_vencimento').value = t.data_vencimento || '';
+      document.getElementById('t_vencimento').value = t.data_vencimento || ''; document.getElementById('t_vencimento').dataset.original = t.data_vencimento || '';
       document.getElementById('t_competencia').value = t.data_competencia ? t.data_competencia.slice(0, 7) : '';
       document.getElementById('t_pagamento').value = t.data_pagamento || '';
       document.getElementById('t_conta_pagamento').value = t.id_conta_pagamento || '';
@@ -5796,6 +5929,28 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
   // -----------------------------------------------------------------
   // SALVAR TÍTULO
   // -----------------------------------------------------------------
+  /* TRAVA DE DATAS DE VENCIMENTO (09/12/2026) — espelha servir-trava-datas-vencimento.sql: o vencimento não pode ficar mais de 400 dias no passado
+     nem mais de 1825 no futuro (limites por unidade em servir_trava_datas; sem a tabela, vale o padrão). Só confere data NOVA ou ALTERADA (isoOriginal = a que já estava gravada). */
+  let travaDatas = null;
+  async function carregarTravaDatas() {
+      if (travaDatas) return travaDatas;
+      travaDatas = { ativa: true, passado: 400, futuro: 1825 };
+      try {
+          const { data, error } = await sb.from('servir_trava_datas').select('ativa, vencimento_passado_dias, vencimento_futuro_dias').eq('unidade_negocio_id', agenciaId).maybeSingle();
+          if (!error && data) travaDatas = { ativa: data.ativa !== false, passado: data.vencimento_passado_dias, futuro: data.vencimento_futuro_dias };
+      } catch (_) { /* sem a tabela: padrão */ }
+      return travaDatas;
+  }
+  async function erroVencimentoDigitado(iso, rotulo, isoOriginal) {
+      if (!iso || iso === isoOriginal) return '';
+      const t = await carregarTravaDatas(); if (!t.ativa) return '';
+      const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+      const dias = Math.round((new Date(iso + 'T00:00:00') - hoje) / 86400000), br = String(iso).split('-').reverse().join('/');
+      if (isNaN(dias)) return 'Data de ' + rotulo + ' inválida.';
+      if (dias < -t.passado) return `Data de ${rotulo} inválida (${br}): está a mais de ${t.passado} dias no passado. Confira o ano digitado.`;
+      if (dias > t.futuro) return `Data de ${rotulo} inválida (${br}): está a mais de ${t.futuro} dias no futuro. Confira o ano digitado.`;
+      return '';
+  }
   async function salvarTituloParcelado(){
     const valorTotal = parseFloat(document.getElementById('t_valor_total_parcelado').value) || 0;
     const qtd = parseInt(document.getElementById('t_qtd_parcelas').value) || 0;
@@ -5804,6 +5959,7 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
     if(!valorTotal || valorTotal <= 0){ alert('Informe o valor total.'); return; }
     if(!qtd || qtd < 2){ alert('Informe pelo menos 2 parcelas.'); return; }
     if(!dataPrimeira){ alert('Informe o vencimento da 1ª parcela.'); return; }
+    { const eV = await erroVencimentoDigitado(dataPrimeira, 'vencimento da 1ª parcela'); if(eV){ alert(eV); return; } }
     if(!document.getElementById('t_conta_pagamento').value){ alert('Informe a conta de pagamento.'); return; }
 
     const erroRateioParcelado = validarLinhasRateio(lerLinhasRateio('t_caixa_rateio'));
@@ -5850,6 +6006,7 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
         btn.disabled = false; btn.textContent = 'Salvar título';
         return;
       }
+      for(const l of linhasParcelas){ const eV = await erroVencimentoDigitado(l.vencimento, 'vencimento da parcela'); if(eV){ alert(eV); btn.disabled = false; btn.textContent = 'Salvar título'; return; } }
       for(let i = 0; i < qtd; i++){
         const vencimentoISO = linhasParcelas[i].vencimento;
         await sb.from('financeiro_titulos').insert({
@@ -5914,6 +6071,7 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
     const vencimento = document.getElementById('t_vencimento').value;
     if(!valor || valor <= 0){ alert('Informe um valor válido.'); return; }
     if(!vencimento){ alert('Informe a data de vencimento.'); return; }
+    { const eV = await erroVencimentoDigitado(vencimento, 'vencimento do título', document.getElementById('t_vencimento').dataset.original || ''); if(eV){ alert(eV); return; } }
     if(!document.getElementById('t_conta_pagamento').value){ alert('Informe a conta de pagamento.'); return; }
 
     const erroRateio = validarLinhasRateio(lerLinhasRateio('t_caixa_rateio'));

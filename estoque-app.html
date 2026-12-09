@@ -3491,6 +3491,28 @@ async function aplicarAjustesDeSaldo(ajustes, depois) {
     }
 }
 
+/* TRAVA DE DATAS DE VENCIMENTO (09/12/2026) — espelha servir-trava-datas-vencimento.sql: o vencimento não pode ficar mais de 400 dias no passado
+   nem mais de 1825 no futuro (limites por unidade em servir_trava_datas; sem a tabela, vale o padrão). Só confere data NOVA ou ALTERADA (isoOriginal = a que já estava gravada). */
+let travaDatas = null;
+async function carregarTravaDatas() {
+    if (travaDatas) return travaDatas;
+    travaDatas = { ativa: true, passado: 400, futuro: 1825 };
+    try {
+        const { data, error } = await sb.from('servir_trava_datas').select('ativa, vencimento_passado_dias, vencimento_futuro_dias').eq('unidade_negocio_id', meuPerfil.unidadeId).maybeSingle();
+        if (!error && data) travaDatas = { ativa: data.ativa !== false, passado: data.vencimento_passado_dias, futuro: data.vencimento_futuro_dias };
+    } catch (_) { /* sem a tabela: padrão */ }
+    return travaDatas;
+}
+async function erroVencimentoDigitado(iso, rotulo, isoOriginal) {
+    if (!iso || iso === isoOriginal) return '';
+    const t = await carregarTravaDatas(); if (!t.ativa) return '';
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    const dias = Math.round((new Date(iso + 'T00:00:00') - hoje) / 86400000), br = String(iso).split('-').reverse().join('/');
+    if (isNaN(dias)) return 'Data de ' + rotulo + ' inválida.';
+    if (dias < -t.passado) return `Data de ${rotulo} inválida (${br}): está a mais de ${t.passado} dias no passado. Confira o ano digitado.`;
+    if (dias > t.futuro) return `Data de ${rotulo} inválida (${br}): está a mais de ${t.futuro} dias no futuro. Confira o ano digitado.`;
+    return '';
+}
 async function chamarPost(acao, d) {
     if (acao === 'desfazerProtocolo') {
         // função atômica no banco (estoque-desfazer-protocolo.sql): só o ÚLTIMO protocolo, e só se o Sicon ainda não sincronizou
@@ -3960,6 +3982,7 @@ async function chamarPost(acao, d) {
         return notaCriada;
     }
     if (acao === 'salvarTitulosNota') {
+        for (const t of (d.titulos || [])) { const eV = await erroVencimentoDigitado(t.dataVencimento, 'vencimento do título'); if (eV) throw new Error(eV); }
         const linhas = (d.titulos || []).map(t => ({
             unidade_negocio_id: meuPerfil.unidadeId,
             estoque_nota_id: d.estoqueNotaId,
@@ -3978,6 +4001,7 @@ async function chamarPost(acao, d) {
         return data;
     }
     if (acao === 'editarTitulo') {
+        if (d.dataVencimento) { const { data: ant } = await sb.from('estoque_titulos_notas').select('data_vencimento').eq('id', d.tituloId).maybeSingle(); const eV = await erroVencimentoDigitado(d.dataVencimento, 'vencimento do título', ant && ant.data_vencimento); if (eV) throw new Error(eV); }
         const campos = {
             numero_titulo: d.numeroTitulo || null,
             data_vencimento: d.dataVencimento || null,
