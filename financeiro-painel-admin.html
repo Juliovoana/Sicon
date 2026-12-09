@@ -2614,7 +2614,7 @@
   // Movimentação de Contas por um CÓDIGO DE CONCILIAÇÃO sequencial e gera (com regras por palavra-chave) o que o banco cobrou e não está
   // no contas a pagar (tarifa, cesta, juros, IOF, rendimento...). Tabelas/funções: financeiro-conciliacao.sql.
   // =================================================================
-  const concEstado = { aba: 'importar', contaId: '', de: '', ate: '', extratos: [], movs: [], selE: new Set(), selM: new Set(), selT: new Set(), titBusca: '', titTodos: false, contaMov: '', movBusca: '', jan: { modo: 'periodo', dia: '', de: '', ate: '', tol: 0 }, ord: {}, feitas: null, regras: [], previa: null, iniciado: false, pessoaNomes: {} };
+  const concEstado = { aba: 'importar', contaId: '', de: '', ate: '', extratos: [], movs: [], selE: new Set(), selM: new Set(), selT: new Set(), titBusca: '', titTodos: false, contaMov: '', movBusca: '', jan: { modo: 'periodo', dia: '', de: '', ate: '', tol: 0 }, ord: {}, feitas: null, regras: [], previa: null, iniciado: false, pessoaNomes: {}, verPernas: true, vincOk: false };
   const concNum = v => extFmt.format(Number(v) || 0);
   const concNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
   const concValorBR = s => { const t = String(s == null ? '' : s).trim(); if(!t) return 0; const n = parseFloat(t.replace(/\./g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
@@ -3154,7 +3154,19 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     const wj = concJanela(); if(wj.ini) qm = qm.gte('data', wj.ini); if(wj.fim) qm = qm.lte('data', wj.fim);
     const rm = await qm.order('data').order('id').limit(3000);
     if(rm.error) throw new Error(rm.error.message);
-    concEstado.extratos = re.data || []; concEstado.movs = rm.data || [];
+    // (09/12/2026) pernas de TRANSFERÊNCIA já lançadas pela conciliação da OUTRA conta: já têm código, então não entram em «sem conciliação», mas a linha do extrato desta conta
+    // precisa ser vinculada a elas (sem gerar nada de novo). Só para a conta da conciliação; sem o SQL novo (tabela de vínculos) a lista simplesmente não aparece.
+    let pernas = []; concEstado.vincOk = false;
+    if(!concEstado.contaMov){
+      try{
+        let qp = sb.from('financeiro_movimentacao_contas').select('id, id_conta, data, historico, valor, tipo_movimento, descricao_avulsa, operacao_id, origem, cod_conciliacao, id_registro_na_origem, pessoa(nome)')
+          .eq('unidade_negocio_id', agenciaId).eq('id_conta', contaId).not('cod_conciliacao', 'is', null).like('id_registro_na_origem', 'CONC-T%-O');
+        if(wj.ini) qp = qp.gte('data', wj.ini); if(wj.fim) qp = qp.lte('data', wj.fim);
+        const [rp, rv] = await Promise.all([qp.order('data').order('id').limit(1000), sb.from('financeiro_conciliacao_vinculos').select('id_movimentacao').eq('unidade_negocio_id', agenciaId).limit(20000)]);
+        if(!rp.error && !rv.error){ const ja = new Set((rv.data || []).map(x => x.id_movimentacao)); concEstado.vincOk = true; pernas = (rp.data || []).filter(m => !ja.has(m.id)).map(m => ({ ...m, jaConc: true })); }
+      } catch(e){}
+    }
+    concEstado.extratos = re.data || []; concEstado.movs = (rm.data || []).concat(pernas);
     concEstado.selE = new Set([...concEstado.selE].filter(id => concEstado.extratos.some(e => e.id === id)));
     concEstado.selM = new Set([...concEstado.selM].filter(id => concEstado.movs.some(m => m.id === id)));
   }
@@ -3184,6 +3196,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           ${todasContas.filter(c => c.id !== Number(concEstado.contaId) && (c.ativo !== false || String(c.id) === concEstado.contaMov)).map(c => `<option value="${c.id}">${escapeHtml(c.nome)}</option>`).join('')}
         </select>
         <input type="text" id="concMovBusca" placeholder="Buscar lançamento: histórico, fornecedor ou valor..." value="${escapeHtml(concEstado.movBusca)}" style="flex:1; min-width:200px; padding:6px;">
+        ${concEstado.vincOk ? `<label style="font-size:.78rem; display:flex; align-items:center; gap:4px;" title="Transferências entre contas que a conciliação da OUTRA conta já lançou. Marque a perna junto com a linha do extrato para vincular, sem lançar nada de novo."><input type="checkbox" id="concVerPernas" ${concEstado.verPernas ? 'checked' : ''}> 🔗 transferências já lançadas</label>` : ''}
         <span class="ext-nota" id="concContaMovAviso" style="margin:0;">${concEstado.contaMov ? '⚠ Lançamento de OUTRA conta: ao conciliar, ele <strong>passa para a conta do extrato</strong> (' + escapeHtml(extNomeConta(Number(concEstado.contaId))) + ').' : ''}</span>
       </div>
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:14px;">
@@ -3199,13 +3212,13 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <span id="concFlutDif" class="ext-nota" style="margin:0; background:var(--surface, #fff); border:1px solid var(--border, #ddd); border-radius:999px; padding:3px 12px; box-shadow:0 2px 8px rgba(0,0,0,.15);"></span>
         <button class="btn-novo" id="concConciliar" style="background:var(--brand-2); border-radius:999px; padding:12px 22px; box-shadow:0 4px 14px rgba(0,0,0,.28);" title="Fica sempre à vista, mesmo rolando a tela. Habilita quando a diferença zera.">✔ Conciliar marcados</button>
       </div>`;
-    const linha = (tipo, id, d, h, sub, v) => { const aj = tipo === 'm' ? ` data-conc-ajm="${id}" title="Clique para corrigir a conta pagadora ou a data de pagamento deste lançamento" style="cursor:pointer;` : ' style="'; return `<tr><td><input type="checkbox" data-conc-${tipo}="${id}" ${(tipo === 'e' ? concEstado.selE : concEstado.selM).has(id) ? 'checked' : ''}></td><td${aj} white-space:nowrap;">${formatarData(d)}</td><td${aj}">${escapeHtml(h || '')}${sub ? `<div class="ext-cod" style="margin:0;">${escapeHtml(sub)}</div>` : ''}</td><td class="${v < 0 ? 'ext-neg' : ''} num"${aj}">${concNum(v)}</td></tr>`; };
+    const linha = (tipo, id, d, h, sub, v, semAj) => { const aj = tipo === 'm' && !semAj ? ` data-conc-ajm="${id}" title="Clique para corrigir a conta pagadora ou a data de pagamento deste lançamento" style="cursor:pointer;` : ' style="'; return `<tr><td><input type="checkbox" data-conc-${tipo}="${id}" ${(tipo === 'e' ? concEstado.selE : concEstado.selM).has(id) ? 'checked' : ''}></td><td${aj} white-space:nowrap;">${formatarData(d)}</td><td${aj}">${escapeHtml(h || '')}${sub ? `<div class="ext-cod" style="margin:0;">${escapeHtml(sub)}</div>` : ''}</td><td class="${v < 0 ? 'ext-neg' : ''} num"${aj}">${concNum(v)}</td></tr>`; };
     document.getElementById('concTbE').innerHTML = concOrdenar(concEstado.extratos, 'ext', CONC_ACC_E).map(e => linha('e', e.id, e.data, e.historico, e.documento, concLiquido(e))).join('') || '<tr><td colspan="4" class="vazio">Nenhuma linha pendente neste período.</td></tr>';
     const concDesenharMovs = () => {
       const contaExt = Number(concEstado.contaId);
-      const lista = concEstado.movs.filter(concMovCasaBusca);
+      const lista = concEstado.movs.filter(m => (!m.jaConc || concEstado.verPernas) && concMovCasaBusca(m));
       document.getElementById('concTbM').innerHTML = concOrdenar(lista, 'mov', CONC_ACC_M).map(m => linha('m', m.id, m.data, m.historico,
-        [(m.pessoa && m.pessoa.nome) || (m.descricao_avulsa ? '0 — ' + m.descricao_avulsa : ''), m.id_conta !== contaExt ? '🏦 conta: ' + extNomeConta(m.id_conta) : ''].filter(Boolean).join(' · '), concLiquidoMov(m))).join('')
+        [(m.pessoa && m.pessoa.nome) || (m.descricao_avulsa ? '0 — ' + m.descricao_avulsa : ''), m.id_conta !== contaExt ? '🏦 conta: ' + extNomeConta(m.id_conta) : '', m.jaConc ? '🔗 perna de transferência já lançada (conciliação #' + m.cod_conciliacao + ')' : ''].filter(Boolean).join(' · '), concLiquidoMov(m), !!m.jaConc)).join('')
         || `<tr><td colspan="4" class="vazio">${concEstado.movBusca ? 'Nenhum lançamento com essa busca.' : 'Nenhum lançamento sem conciliação neste período.'}</td></tr>`;
       document.querySelectorAll('[data-conc-m]').forEach(c => c.addEventListener('change', () => { const id = Number(c.dataset.concM); c.checked ? concEstado.selM.add(id) : concEstado.selM.delete(id); concAtualizarTotais(); }));
       document.querySelectorAll('[data-conc-ajm]').forEach(el => el.addEventListener('click', () => concAbrirLanc(Number(el.dataset.concAjm))));
@@ -3236,6 +3249,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     document.getElementById('concContaMov').value = concEstado.contaMov;
     document.getElementById('concContaMov').addEventListener('change', (ev) => { concEstado.contaMov = ev.target.value; concEstado.selM.clear(); concRenderConciliar(); });
     document.getElementById('concMovBusca').addEventListener('input', (ev) => { concEstado.movBusca = ev.target.value; concDesenharMovs(); });
+    const cvp = document.getElementById('concVerPernas');
+    if(cvp) cvp.addEventListener('change', () => { concEstado.verPernas = cvp.checked; if(!cvp.checked) concEstado.movs.filter(m => m.jaConc).forEach(m => concEstado.selM.delete(m.id)); concDesenharMovs(); concAtualizarTotais(); });
     concLigarOrd(() => concRenderConciliar(true));
     document.getElementById('concConciliar').addEventListener('click', () => concConciliarMarcados());
     document.getElementById('concSugerir').addEventListener('click', concMostrarSugestoes);
@@ -3277,6 +3292,21 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     const btn = document.getElementById('concConciliar'); btn.disabled = true;
     const tits = concTitulosSelecionados();
     const linhas = concEstado.extratos.filter(e => concEstado.selE.has(e.id)); const dataBaixa = linhas.map(e => e.data).sort().pop();
+    // perna de transferência já lançada pela outra conta: vincula a linha do extrato a ela (nenhum lançamento novo, nenhum saldo muda)
+    const movsSel = concEstado.movs.filter(m => concEstado.selM.has(m.id)), pernasSel = movsSel.filter(m => m.jaConc);
+    if(pernasSel.length){
+      if(pernasSel.length !== movsSel.length || tits.length){ alert('A perna de transferência já lançada só se vincula sozinha: desmarque os outros lançamentos e os títulos (ou desmarque a perna).'); concAtualizarTotais(); return; }
+      if(!confirm(`Vincular ${linhas.length} linha(s) do extrato à(s) ${pernasSel.length} perna(s) de transferência já lançada(s) pela conciliação ${[...new Set(pernasSel.map(m => '#' + m.cod_conciliacao))].join(', ')}?\n\nNão cria nem altera lançamento e não mexe em saldo: só marca a linha do banco como conciliada. «Desfazer» devolve a linha a pendente.`)){ concAtualizarTotais(); return; }
+      try{
+        const { data: codV, error: errV } = await sb.rpc('financeiro_conciliar_transferencia_lancada', { p_unidade: agenciaId, p_extratos: [...concEstado.selE], p_movimentacoes: pernasSel.map(m => m.id) });
+        if(errV) throw new Error(/does not exist|schema cache/.test(errV.message) ? 'rode o financeiro-conciliacao-transferencia-vinculada.sql no Supabase.' : errV.message);
+        await registrarSentinela('financeiro_conciliacao_transferencia_vinculada', `Conciliação #${codV}: ${linhas.length} linha(s) do extrato da conta "${extNomeConta(Number(concEstado.contaId))}" vinculada(s) a ${pernasSel.length} perna(s) de transferência já lançada(s) (conciliação ${[...new Set(pernasSel.map(m => '#' + m.cod_conciliacao))].join(', ')}): ${pernasSel.slice(0, 5).map(m => `"${(m.historico || '').slice(0, 40)}" ${formatarMoeda(Math.abs(concLiquidoMov(m)))}`).join('; ')}`);
+        concEstado.selE.clear(); concEstado.selM.clear(); concEstado.selT.clear();
+        await concRenderConciliar();
+        alert('Vinculado com o código de conciliação #' + codV + '. Nenhum lançamento novo foi criado.');
+      } catch(e){ alert('Não consegui vincular: ' + e.message); concAtualizarTotais(); }
+      return;
+    }
     const mudaData = concEstado.movs.filter(m => concEstado.selM.has(m.id) && m.data !== dataBaixa);     // a data do lançamento passa a ser a do extrato
     const contaExtrato = Number(concEstado.contaId);
     const trocam = concEstado.movs.filter(m => concEstado.selM.has(m.id) && m.id_conta !== contaExtrato);  // baixados em OUTRA conta: passam para a conta do extrato
@@ -3316,7 +3346,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     return qtd === 1 ? achada : null;
   }
   function concCalcularSugestoes(){
-    const movsDaConta = concEstado.movs.filter(m => m.id_conta === Number(concEstado.contaId));   // a troca de conta é sempre uma escolha manual
+    const movsDaConta = concEstado.movs.filter(m => m.id_conta === Number(concEstado.contaId) && !m.jaConc);   // a troca de conta é sempre uma escolha manual
     const livresM = new Map(movsDaConta.map(m => [m.id, m])); const pares = [];
     const porValor = new Map();
     movsDaConta.forEach(m => { const k = concLiquidoMov(m).toFixed(2); (porValor.get(k) || porValor.set(k, []).get(k)).push(m); });
@@ -3455,6 +3485,16 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
              plano_de_contas_id: Number(document.getElementById(p + '_plano').value) || null, evento: document.getElementById(p + '_evento').value.trim() || null,
              pessoa_id: Number(document.getElementById(p + '_pessoa').value) || null };
   }
+  // (09/12/2026) a linha do extrato já tem a perna da transferência lançada (pela conciliação da outra conta)? Gerar de novo duplicaria o dinheiro nas duas contas.
+  function concPernaDaLinha(e){
+    const v = concLiquido(e); if(!concEstado.vincOk) return null;
+    return concEstado.movs.find(m => m.jaConc && Math.abs(concLiquidoMov(m) - v) < 0.01 && concDiasEntre(m.data, e.data) <= 5) || null;
+  }
+  function concConfirmarSemPernas(ids){
+    const com = ids.map(id => concEstado.extratos.find(e => e.id === id)).filter(Boolean).filter(e => concPernaDaLinha(e));
+    if(!com.length) return true;
+    return confirm(`${com.length} linha(s) já têm a perna da transferência lançada pela conciliação da outra conta (mesmo valor e data próxima).\n\nGerar de novo DUPLICA o lançamento nas duas contas. O certo é ir na aba «Conciliar» e vincular a linha à perna (🔗).\n\nGerar mesmo assim?`);
+  }
   async function concRenderGerar(semRecarregar){
     if(!semRecarregar){ concMsg('Carregando...');
       try{ await concCarregarListas(); } catch(e){ concMsg(escapeHtml(e.message)); return; } }
@@ -3472,7 +3512,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <tbody>${L.map(e => { const r = concRegraDaLinha(e); const c = r ? concCompletar(r) : null; const pl = c && c.plano_de_contas_id ? todosPlanosContas.find(x => x.id === c.plano_de_contas_id) : null; const pn = r && r.pessoa_id ? concEstado.pessoaNomes[r.pessoa_id] : '';
           const acao = concAcaoDaRegra(r), semCls = acao === 'transferencia', semTransf = acao === 'lancamento';
           const estiloOff = 'opacity:.4; cursor:not-allowed;';
-          return `<tr><td><input type="checkbox" data-conc-g="${e.id}" ${concEstado.selE.has(e.id) ? 'checked' : ''}></td><td style="white-space:nowrap;">${formatarData(e.data)}</td><td>${escapeHtml(e.historico || '')}</td><td class="num ${concLiquido(e) < 0 ? 'ext-neg' : ''}">${concNum(concLiquido(e))}</td><td ${r ? `data-conc-regra="${r.id}" style="cursor:pointer;" title="Clique 2 vezes para alterar ou excluir esta regra"` : ''}>${concRotuloRegra(r)}</td><td style="white-space:nowrap;"><button class="ext-chip" data-conc-cls="${e.id}" ${semCls ? `disabled style="${estiloOff}" title="Esta linha tem regra de TRANSFERÊNCIA: use o botão ⇄ Transferência"` : 'title="Gera o lançamento e também o título já quitado no contas a pagar/receber"'}>Classificar…</button> <button class="ext-chip" data-conc-transf="${e.id}" ${semTransf ? `disabled style="${estiloOff}" title="Esta linha tem regra de CLASSIFICAÇÃO: use o botão Classificar"` : 'title="Veio de (ou foi para) outra conta (não gera título)"'}>⇄ Transferência…</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma linha pendente neste período.</td></tr>'}</tbody></table></div>`;
+          return `<tr><td><input type="checkbox" data-conc-g="${e.id}" ${concEstado.selE.has(e.id) ? 'checked' : ''}></td><td style="white-space:nowrap;">${formatarData(e.data)}</td><td>${escapeHtml(e.historico || '')}${(() => { const pj = concPernaDaLinha(e); return pj ? `<div class="ext-cod" style="margin:0; color:var(--danger);" title="A transferência já foi lançada pela conciliação #${pj.cod_conciliacao} da outra conta. Vá em Conciliar e vincule a linha à perna (🔗) em vez de gerar de novo.">🔗 transferência já lançada (conc. #${pj.cod_conciliacao}) — use Conciliar</div>` : ''; })()}</td><td class="num ${concLiquido(e) < 0 ? 'ext-neg' : ''}">${concNum(concLiquido(e))}</td><td ${r ? `data-conc-regra="${r.id}" style="cursor:pointer;" title="Clique 2 vezes para alterar ou excluir esta regra"` : ''}>${concRotuloRegra(r)}</td><td style="white-space:nowrap;"><button class="ext-chip" data-conc-cls="${e.id}" ${semCls ? `disabled style="${estiloOff}" title="Esta linha tem regra de TRANSFERÊNCIA: use o botão ⇄ Transferência"` : 'title="Gera o lançamento e também o título já quitado no contas a pagar/receber"'}>Classificar…</button> <button class="ext-chip" data-conc-transf="${e.id}" ${semTransf ? `disabled style="${estiloOff}" title="Esta linha tem regra de CLASSIFICAÇÃO: use o botão Classificar"` : 'title="Veio de (ou foi para) outra conta (não gera título)"'}>⇄ Transferência…</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhuma linha pendente neste período.</td></tr>'}</tbody></table></div>`;
     const atualizar = () => { const s = L.filter(e => concEstado.selE.has(e.id)).reduce((a, e) => a + concLiquido(e), 0); document.getElementById('concGerarTotal').textContent = `${concEstado.selE.size} marcada(s) · ${concNum(s)}`; };
     document.querySelectorAll('[data-conc-g]').forEach(c => c.addEventListener('change', () => { const id = Number(c.dataset.concG); c.checked ? concEstado.selE.add(id) : concEstado.selE.delete(id); atualizar(); }));
     document.getElementById('concGerarTodas').addEventListener('click', () => { L.forEach(e => { if(concRegraDaLinha(e)) concEstado.selE.add(e.id); }); concRenderGerar(); });
@@ -3493,6 +3533,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   }
   async function concGerarPorRegras(){
     const sel = concEstado.extratos.filter(e => concEstado.selE.has(e.id)); const base = sel.length ? sel : concEstado.extratos;
+    if(!concConfirmarSemPernas(base.map(e => e.id))) return;
     const grupos = new Map(), gruposT = new Map(); let semRegra = 0, incompletas = 0;
     // a regra pode ser parcial: empresa vem da conta e setor/plano/evento dos "Padrões por empresa" (Parâmetros)
     base.forEach(e => { const r = concRegraDaLinha(e); if(!r){ semRegra++; return; } if(r.acao === 'transferencia'){ const t = concCompletarTransf(r); if(!t){ incompletas++; return; } const kt = JSON.stringify([t, r.descricao || '']); (gruposT.get(kt) || gruposT.set(kt, { r, t, ids: [] }).get(kt)).ids.push(e.id); return; } const c = concCompletar(r);
@@ -3518,6 +3559,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   function concAbrirGerarManual(idUnico){
     let alvo = idUnico ? [idUnico] : [...concEstado.selE];
     if(!alvo.length){ alert('Marque ao menos uma linha do extrato.'); return; }
+    if(!concConfirmarSemPernas(alvo)) return;
     // linha com regra de TRANSFERÊNCIA não é classificada (transferência não gera título): fica de fora
     const deTransf = alvo.filter(id => concAcaoDaLinhaId(id) === 'transferencia');
     if(deTransf.length){
@@ -3634,6 +3676,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   function concAbrirTransferencia(idUnico){
     let alvo = idUnico ? [idUnico] : [...concEstado.selE];
     if(!alvo.length){ alert('Marque ao menos uma linha do extrato.'); return; }
+    if(!concConfirmarSemPernas(alvo)) return;
     // linha com regra de CLASSIFICAÇÃO não vira transferência: fica de fora
     const deCls = alvo.filter(id => concAcaoDaLinhaId(id) === 'lancamento');
     if(deCls.length){
@@ -3920,6 +3963,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         </ul>
       ` },
       { id: 'geral', titulo: 'Visão geral', corpo: `
+        <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
         <p><strong>🔄 Sincronizar dados</strong> (no topo, ao lado de Ajuda): busca de novo no servidor o que outros usuários ou telas mudaram — cadastros, parâmetros, títulos (abertos e baixados recentes), movimentações e os dados da aba que está aberta —
         <strong>sem recarregar a página</strong> (você não perde a aba, os filtros nem a conta do Extrato). Mostra «atualizado às HH:MM». <strong>Shift + clique</strong> também refaz a lista de títulos já pagos (mais demorado).
         Em Cadastros/Parâmetros pede confirmação, porque a tela é refeita e o que não foi salvo se perde.</p>
@@ -4057,6 +4101,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           (crédito soma, débito subtrai; pode ser 1 linha do banco para vários lançamentos e o contrário) — e clique em <strong>✔ Conciliar marcados</strong> (botão <strong>flutuante</strong> no canto da tela: fica sempre à vista, mesmo rolando a lista, com a diferença ao lado; só habilita quando os valores fecham): nasce um <strong>código de conciliação</strong>, gravado nas linhas do extrato e nos lançamentos. Se o pagamento <strong>já está no caixa</strong>, marque o lançamento: só recebe o código. Se ainda <strong>não está</strong>, marque o <strong>título em aberto</strong> (um ou vários, que somem o valor do PIX/pagamento): ao conciliar, o título é <strong>quitado</strong> (data do extrato, conta do banco), o <strong>lançamento de caixa é criado</strong> com o rateio do próprio título e tudo fica conciliado. Se o valor do banco não bate com o do título — <strong>juros ou multa, desconto, alteração do acordo de pagamento ou lançamento a maior/menor</strong> — <strong>clique no título</strong> da lista: abre a janela «Ajustar o valor do título», onde você lança o acréscimo ou o desconto (o valor original do título é preservado), escolhe o <strong>motivo</strong> (fica gravado na observação do título e na auditoria) e usa <strong>Preencher para fechar</strong>, que calcula o valor para igualar o extrato; ao salvar, o título fica marcado e os valores fecham. A lista de títulos mostra o sentido das linhas marcadas (débito = a pagar, crédito = a receber), pelo vencimento dentro da janela escolhida; a busca (fornecedor, título ou valor) também respeita a janela — marque «ignorar o período» para procurar em todos os vencimentos. <strong>Desfazer</strong> reabre os títulos e apaga o lançamento de caixa que a conciliação criou.
           <strong>Sugestões automáticas</strong> procura pares de mesmo valor com data até 3 dias de diferença (as exatas já vêm marcadas; as prováveis e as em lote pedem conferência). <strong>Ignorar</strong> tira linhas da conciliação.</li>
           <li><strong>Baixou na conta errada?</strong> Acima da lista da direita, em <strong>Conta dos lançamentos</strong>, troque a conta da conciliação por <strong>outra conta</strong> (ou «Todas as contas») e use a busca para achar o lançamento. Marque-o com a linha do extrato e concilie: o sistema pede confirmação e o lançamento <strong>passa para a conta do extrato</strong> — o título que ele pagou (quando é um só) também. O saldo das duas contas é corrigido, a data acompanha o extrato e o <strong>Desfazer</strong> da conciliação devolve a conta anterior. A conta que o lançamento tinha antes fica registrada na Sentinela. As <strong>sugestões automáticas</strong> usam só lançamentos da própria conta.</li>
+          <li><strong>Transferência entre contas já lançada pela outra conta</strong>: o «⇄ Transferência» (ou a regra de transferência) feito a partir do extrato da conta A cria <strong>as duas pernas</strong> e já as marca como conciliadas; por isso, ao abrir a conta B, a linha do banco aparece <strong>pendente</strong> e não há lançamento livre para marcar. Na aba <strong>Conciliar</strong> da conta B, a perna aparece na lista da direita com <strong>🔗 perna de transferência já lançada (conciliação #N)</strong>: marque a linha do extrato e a perna e clique em <strong>Conciliar marcados</strong> — o sistema só <strong>vincula</strong> (nenhum lançamento novo, nenhum saldo muda) e a linha fica conciliada. Não misture a perna com outros lançamentos ou títulos. Na aba <strong>Gerar lançamentos</strong>, a linha que já tem a perna mostra o aviso «🔗 transferência já lançada» e pede confirmação antes de gerar de novo (gerar duplicaria o valor nas duas contas). <strong>Desfazer</strong> a conciliação vinculada só devolve a linha a pendente; desfazer a conciliação original (que apaga as duas pernas) também devolve a linha vinculada a pendente. Exige rodar <code>financeiro-conciliacao-transferencia-vinculada.sql</code> uma vez.</li>
           <li><strong>Corrigir conta pagadora, data de pagamento, juros ou desconto</strong>: errou a conta ou digitou a data da baixa errada? Na lista <strong>Lançamentos sem conciliação</strong>, <strong>clique no lançamento</strong> (como se clica no título para juros/multa): abre a janela «Corrigir lançamento», onde você troca a <strong>conta pagadora</strong> e/ou a <strong>data de pagamento</strong> e, quando há um título único, corrige os <strong>juros/multa e o desconto</strong> dele (o <strong>valor do lançamento de caixa muda junto</strong>, pela diferença, e o motivo vai na observação do título). O lançamento de caixa muda e, quando ele veio da baixa de <strong>um único título</strong>, o título acompanha (mesma conta e data). Vale só para lançamento ainda <strong>sem conciliação</strong> (o já conciliado se corrige desfazendo a conciliação). Datas absurdas são barradas pela trava de datas. Tudo fica na Sentinela, com o antes e o depois.</li>
           <li><strong>3 · Gerar lançamentos</strong>: tarifas, cesta, juros, IOF, rendimentos etc. que o banco lançou e <strong>não estão no contas a pagar</strong>. Marque as linhas e escolha <strong>Gerar com a regra de cada linha</strong> ou
           <strong>Gerar com a classificação que eu escolher</strong> (empresa, setor, plano de contas e evento são obrigatórios). Cada linha vira um lançamento na Movimentação, com rateio de 100%, já conciliado (um código por linha) <strong>e também um título já quitado</strong> no contas a pagar (se o banco debitou) ou a receber (se creditou), com vencimento e pagamento na data do extrato — assim a informação aparece no lugar certo. A <strong>transferência não gera título</strong>. «Desfazer» a conciliação apaga o lançamento e o título gerados.
@@ -5605,11 +5650,23 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
   }
   function ligarBuscaAutocomplete(inputBusca, inputOculto, listaResultados, buscarFn, propriedadeGuardada){
     propriedadeGuardada = propriedadeGuardada || 'codigo'; // 'codigo' pra campos de texto livre (evento/equipamento), 'id' pra chave estrangeira (setor/plano/empresa/pessoa)
+    // O campo guarda o texto «código — nome» depois de escolher. Se esse texto voltar a ser buscado inteiro (campo já preenchido com o padrão da
+    // unidade, evento 'input' do navegador/autopreenchimento, ajuste de uma letra), a busca por «1 — Banco» não casa com código NEM nome e dizia
+    // «Nada encontrado» mesmo com a conta certa na lista (09/12/2026): agora tenta também só a parte do nome e, se o texto é exatamente
+    // «código — nome» de UM item, mantém esse item escolhido em vez de zerar a seleção.
+    const buscarTolerante = async (termo) => {
+      let res = await buscarFn(termo);
+      if(!res.length && termo.includes(' — ')) res = await buscarFn(termo.split(' — ').slice(1).join(' — ').trim());
+      const igual = res.filter(r => `${r.codigo} — ${r.nome}`.toLowerCase() === termo.toLowerCase());
+      return { res, unico: igual.length === 1 ? igual[0] : null };
+    };
+    const escolher = (r) => { inputBusca.value = `${r.codigo} — ${r.nome}`; inputOculto.value = propriedadeGuardada === 'id' ? String(r.id ?? '') : String(r.codigo); inputOculto.dispatchEvent(new Event('change')); };
     inputBusca.addEventListener('input', async () => {
       const termo = inputBusca.value.trim();
       inputOculto.value = ''; // se a pessoa digitar de novo sem escolher, invalida o valor anterior
       if(!termo){ listaResultados.classList.remove('show'); listaResultados.innerHTML = ''; return; }
-      const resultados = await buscarFn(termo);
+      const { res: resultados, unico } = await buscarTolerante(termo);
+      if(unico && inputBusca.value.trim() === termo){ escolher(unico); listaResultados.classList.remove('show'); listaResultados.innerHTML = ''; return; }
       if(!resultados.length){ listaResultados.innerHTML = '<div class="sugestao-autocomplete-vazia">Nada encontrado.</div>'; listaResultados.classList.add('show'); return; }
       listaResultados.innerHTML = resultados.map(r => `<div class="sugestao-autocomplete" data-codigo="${escapeHtml(r.codigo)}" data-nome="${escapeHtml(r.nome)}" data-id="${escapeHtml(r.id ?? '')}">${escapeHtml(r.codigo)} — ${escapeHtml(r.nome)}</div>`).join('');
       listaResultados.classList.add('show');
@@ -5623,6 +5680,11 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
         });
       });
     });
+    // saiu do campo com o texto «código — nome» de um item mas sem seleção gravada: resolve agora (evita «Informe a conta» com a conta à vista)
+    inputBusca.addEventListener('blur', () => setTimeout(async () => {
+      const termo = inputBusca.value.trim(); if(!termo || inputOculto.value) return;
+      const { unico } = await buscarTolerante(termo); if(unico && !inputOculto.value) escolher(unico);
+    }, 250));
     document.addEventListener('click', (e) => {
       if(!inputBusca.contains(e.target) && !listaResultados.contains(e.target)) listaResultados.classList.remove('show');
     });
@@ -7314,6 +7376,56 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
   });
 
   checkSession();
+</script>
+<script>
+/* POP-UPS MÓVEIS (09/12/2026): arraste qualquer pop-up pela faixa do topo (título) para tirá-lo da frente do que está lendo.
+   Vale para todo .modal-caixa (Estoque) e .modal-lista (Financeiro/Staff), inclusive os criados depois. Ao fechar, volta ao centro. */
+(function(){
+  const CAIXA = '.modal-caixa, .modal-lista', FAIXA = 54, INTERATIVO = 'button,input,select,textarea,a,label,canvas,iframe,[contenteditable="true"]';
+  const movidos = new Set(); let arr = null;
+  const naFaixa = (e, box) => {
+    if(!box || e.target.closest(INTERATIVO)) return false;
+    const r = box.getBoundingClientRect();
+    return e.clientY - r.top <= FAIXA && e.clientX < r.left + box.clientWidth;   // não pega a barra de rolagem
+  };
+  document.addEventListener('mousemove', (e) => {
+    if(arr) return; const box = e.target.closest && e.target.closest(CAIXA);
+    document.querySelectorAll('[data-popup-cursor]').forEach(b => { if(b !== box){ b.style.cursor = ''; b.removeAttribute('data-popup-cursor'); } });
+    if(box && naFaixa(e, box)){ box.style.cursor = 'move'; box.setAttribute('data-popup-cursor', '1'); }
+    else if(box && box.hasAttribute('data-popup-cursor')){ box.style.cursor = ''; box.removeAttribute('data-popup-cursor'); }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if(e.button !== 0 || (e.pointerType && e.pointerType === 'touch')) return;
+    const box = e.target.closest && e.target.closest(CAIXA); if(!naFaixa(e, box)) return;
+    const x0 = box._pmX || 0, y0 = box._pmY || 0, r = box.getBoundingClientRect();
+    arr = { box, sx: e.clientX, sy: e.clientY, x0, y0, base: { l: r.left - x0, t: r.top - y0, w: r.width }, mexeu: false };
+    document.body.style.userSelect = 'none';
+  });
+  document.addEventListener('pointermove', (e) => {
+    if(!arr) return;
+    let x = arr.x0 + e.clientX - arr.sx, y = arr.y0 + e.clientY - arr.sy;
+    if(!arr.mexeu && Math.abs(e.clientX - arr.sx) + Math.abs(e.clientY - arr.sy) < 4) return;
+    arr.mexeu = true;
+    // mantém uma parte do cabeçalho sempre à vista
+    x = Math.min(Math.max(x, 90 - arr.base.l - arr.base.w), innerWidth - 90 - arr.base.l);
+    y = Math.min(Math.max(y, -arr.base.t), innerHeight - 44 - arr.base.t);
+    arr.box._pmX = x; arr.box._pmY = y; arr.box.style.translate = x + 'px ' + y + 'px'; movidos.add(arr.box);
+  });
+  const soltar = () => {
+    if(!arr) return; document.body.style.userSelect = '';
+    if(arr.mexeu){   // soltar fora da caixa dispararia o «clicar fora fecha»: engole esse clique
+      const engolir = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener('click', engolir, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', engolir, true), 0);
+    }
+    arr = null;
+  };
+  document.addEventListener('pointerup', soltar); document.addEventListener('pointercancel', soltar);
+  // pop-up fechado → volta ao centro na próxima abertura
+  new MutationObserver(() => {
+    if(!movidos.size) return;
+    movidos.forEach(b => { if(!b.isConnected || b.getClientRects().length === 0){ b.style.translate = ''; b._pmX = 0; b._pmY = 0; movidos.delete(b); } });
+  }).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'], subtree: true });
+})();
 </script>
 </body>
 </html>
