@@ -850,6 +850,10 @@
                     <input type="text" id="notasFiltroNumero" placeholder="Número da nota...">
                 </div>
                 <div class="campo">
+                    <label>Observação</label>
+                    <input type="text" id="notasFiltroObservacao" placeholder="Parte do texto da observação..." autocomplete="off">
+                </div>
+                <div class="campo">
                     <label>Valor da nota — de (R$)</label>
                     <input type="text" id="notasFiltroValorDe" inputmode="decimal" placeholder="ex.: 150,25" autocomplete="off">
                 </div>
@@ -3369,6 +3373,8 @@ async function chamarGet(acao, filtros) {
         let query = sb.from('estoque_notas').select('*').eq('unidade_negocio_id', meuPerfil.unidadeId).order('data_entrada', { ascending: false }).order('id', { ascending: false }).limit(5000);
         if (filtros.fornecedor) query = query.or(`nome_fornecedor.ilike.%${filtros.fornecedor}%,cnpj_fornecedor.ilike.%${filtros.fornecedor}%`);
         if (filtros.numero) query = query.ilike('numero_nf', `%${filtros.numero}%`);
+        // observação: cada palavra digitada precisa aparecer no texto (qualquer ordem, sem diferenciar maiúscula)
+        if (filtros.observacao) filtros.observacao.split(/\s+/).filter(Boolean).forEach(p => { query = query.ilike('observacoes', `%${p}%`); });
         const { data, error } = await query;
         if (error) throw error;
         return data;
@@ -4585,6 +4591,7 @@ const AJUDA_ESTOQUE = {
             </ul>
         ` },
         { id: 'notasentrada', titulo: 'Notas', corpo: `
+            <p><strong>Pesquisa:</strong> a lista de notas pode ser filtrada por <strong>Fornecedor</strong>, <strong>Nº da NF</strong>, <strong>Observação</strong> (parte do texto — cada palavra digitada precisa aparecer na observação, em qualquer ordem) e faixa de <strong>valor</strong>; Enter também busca.</p>
             <p>Reúne tanto notas de <strong>entrada</strong> (compra, manual ou importada por XML)
             quanto notas de <strong>saída avulsa</strong> — a coluna Tipo diferencia uma da outra.</p>
             <ul>
@@ -14925,7 +14932,8 @@ async function carregarListaNotasEntrada() {
 
     const filtros = {
         fornecedor: document.getElementById('notasFiltroFornecedor').value.trim(),
-        numero: document.getElementById('notasFiltroNumero').value.trim()
+        numero: document.getElementById('notasFiltroNumero').value.trim(),
+        observacao: document.getElementById('notasFiltroObservacao').value.trim()
     };
 
     // faixa de valor da nota (inclusive nas duas pontas); aceita 150,25 / 150.25 / 1.234,56; vazio = sem limite
@@ -15047,7 +15055,7 @@ async function carregarListaNotasEntrada() {
 }
 
 document.getElementById('btnBuscarNotasEntrada').addEventListener('click', carregarListaNotasEntrada);
-['notasFiltroFornecedor', 'notasFiltroNumero', 'notasFiltroValorDe', 'notasFiltroValorAte'].forEach(id => {
+['notasFiltroFornecedor', 'notasFiltroNumero', 'notasFiltroObservacao', 'notasFiltroValorDe', 'notasFiltroValorAte'].forEach(id => {
     document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') carregarListaNotasEntrada(); });
 });
 document.getElementById('btnNovaNotaEntrada').addEventListener('click', abrirNovaNotaEntrada);
