@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Controle de Estoque & Projetos</title>
+<title>Controle de Estoque</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23e65100'/%3E%3Cstop offset='1' stop-color='%231565c0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='url(%23g)'/%3E%3Cpath d='M20 34 L32 20 L48 20 L48 36 L34 50 Z' fill='%23ffffff' fill-opacity='0.95'/%3E%3Ccircle cx='41' cy='27' r='4' fill='url(%23g)'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -135,12 +135,12 @@
        sem efeito nenhum, porque não existia regra que escondesse por
        padrão. Resultado: a lista ficava sempre visível assim que
        tinha conteúdo, nunca recolhia depois de escolher um item. */
-    #baixaResultadosProduto, #movFiltroEventoResultados, #movFiltroProdutoResultados,
+    #baixaResultadosProduto, #movFiltroEventoResultados, #movFiltroProdutoResultados, #movFiltroVeiculoResultados,
     #nfeVinculoResultados, #relResultadosEvento, #resultadosBuscaEvento, #resultadosBuscaItemProjeto {
         max-width: 620px; border: 1px solid #ddd; border-radius: 6px; margin-top: 6px;
         max-height: 260px; overflow-y: auto; display: none;
     }
-    #baixaResultadosProduto.aberto, #movFiltroEventoResultados.aberto, #movFiltroProdutoResultados.aberto,
+    #baixaResultadosProduto.aberto, #movFiltroEventoResultados.aberto, #movFiltroProdutoResultados.aberto, #movFiltroVeiculoResultados.aberto,
     #nfeVinculoResultados.aberto, #relResultadosEvento.aberto, #resultadosBuscaEvento.aberto, #resultadosBuscaItemProjeto.aberto {
         display: block;
     }
@@ -304,6 +304,9 @@
 .usuario-papel-row .email{ flex:1; min-width:0; font-weight:600; font-size:.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .usuario-papel-row select{ padding:7px 10px; border-radius:8px; border:1.5px solid #e2e2e2; font-size:.82rem; }
 .tag-principal{ font-size:.7rem; font-weight:700; color:#8A5E12; background:#FEF3E2; padding:4px 10px; border-radius:20px; text-transform:uppercase; }
+  /* card da embalagem padrão ao lado do saldo */
+  .card-embalagem { display:inline-block; margin-left:8px; padding:3px 8px; border:1px solid #BFD7FF; border-radius:8px; background:#EFF6FF; color:#1565c0; font-size:.76rem; font-weight:600; white-space:nowrap; vertical-align:middle; }
+  .card-embalagem.negativo { border-color:#E6B4AE; background:#FBEAE8; color:#C0392B; }
 </style>
 <script>
 /* Aviso padrão quando o banco recusa a ação por falta de permissão (RLS) */
@@ -326,7 +329,7 @@
   <div class="login-card">
     <div id="bloco-entrar">
       <p class="wordmark">SICON</p>
-      <p class="tag">Controle de Estoque &amp; Projetos — entre com seu usuário</p>
+      <p class="tag">Controle de Estoque — entre com seu usuário</p>
       <div class="field">
         <label for="login-email">E-mail</label>
         <input type="email" id="login-email" autocomplete="username" placeholder="seu@email.com">
@@ -495,7 +498,7 @@
 
 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
     <div>
-        <h2 style="margin-bottom:4px;">Controle de Estoque &amp; Projetos</h2>
+        <h2 style="margin-bottom:4px;">Controle de Estoque</h2>
         <p class="subtitulo">Contêiner &amp; Esquadria — controle de produção, estoque e movimentações</p>
     </div>
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -586,6 +589,8 @@
             <div class="campo"><label>Unidade</label><input type="text" id="npUn" value="UN"></div>
             <div class="campo"><label>Valor unitário (R$)</label><input type="number" step="0.01" id="npValor"></div>
             <div class="campo"><label>NCM (opcional)</label><input type="text" id="npNcm" maxlength="10" inputmode="numeric" placeholder="8 dígitos"></div>
+            <div class="campo"><label>Embalagem padrão (opcional)</label><select id="npEmbTipo"><option value="">Sem embalagem</option><option>Fardo</option><option>Caixa</option><option>Pacote</option><option>Engradado</option><option>Saco</option><option>Cartela</option><option>Rolo</option><option>Galão</option><option>Balde</option></select></div>
+            <div class="campo"><label>Quantidade por embalagem</label><input type="number" step="0.001" min="0" id="npEmbQtd" placeholder="ex.: 12"></div>
             <div class="campo"><label>Estoque inicial</label><input type="number" step="0.01" id="npEstoque" value="0"></div>
             <div class="campo" style="position:relative;">
                 <label>Grupo</label>
@@ -771,7 +776,7 @@
         <div class="grade col4">
             <div class="campo">
                 <label>Produto</label>
-                <input type="text" id="movFiltroProdutoBusca" placeholder="Buscar produto...">
+                <input type="text" id="movFiltroProdutoBusca" placeholder="Nome ou parte do nome..." autocomplete="off">
                 <div id="movFiltroProdutoResultados"></div>
                 <div id="movFiltroProdutoSelecionado" style="margin-top:4px; font-size:0.82em;"></div>
             </div>
@@ -797,6 +802,12 @@
             <div class="campo">
                 <label>Item avulso (nome ou parte do nome)</label>
                 <input type="text" id="movFiltroAvulsoNome" placeholder="Ex: madeira, areia...">
+            </div>
+            <div class="campo">
+                <label>Veículo (nome ou placa)</label>
+                <input type="text" id="movFiltroVeiculoBusca" placeholder="Ex: micro 80, SJP8G05..." autocomplete="off">
+                <div id="movFiltroVeiculoResultados"></div>
+                <div id="movFiltroVeiculoSelecionado" style="margin-top:4px; font-size:0.82em;"></div>
             </div>
             <div class="campo">
                 <label>Tipo de movimento</label>
@@ -828,7 +839,7 @@
     <div style="max-height:65vh; overflow:auto;">
         <table class="tabela" id="tabelaPainelMov">
             <thead>
-                <tr><th>Data</th><th>Tipo</th><th>Produto</th><th class="num">Qtd</th><th class="num">Vlr Unit.</th><th>Almoxarifado</th><th class="col-so-avulso" style="display:none;">Status</th><th class="col-so-avulso" style="display:none;">Setor</th><th class="col-so-avulso" style="display:none;">Veículo</th><th>Tag</th><th>Evento</th><th>Projeto</th><th>Fornecedor / NF</th><th>Responsável</th><th>Obs.</th></tr>
+                <tr><th>Data</th><th>Tipo</th><th>Produto</th><th class="num">Qtd</th><th class="num">Vlr Unit.</th><th>Almoxarifado</th><th class="col-so-avulso" style="display:none;">Status</th><th class="col-so-avulso col-destino" style="display:none;">Setor</th><th class="col-so-avulso col-destino" style="display:none;">Veículo</th><th>Tag</th><th>Evento</th><th>Projeto</th><th>Fornecedor / NF</th><th>Responsável</th><th>Obs.</th></tr>
             </thead>
             <tbody id="corpoTabelaPainelMov"></tbody>
         </table>
@@ -1846,6 +1857,8 @@
             <div class="campo"><label>Valor unitário (R$)</label><input type="number" step="0.01" min="0" id="npnValor"></div>
             <div class="campo" style="grid-column: span 2;"><label>Código externo (opcional)</label><input type="text" id="npnCodExt" placeholder="código no sistema externo"></div>
             <div class="campo" style="grid-column: span 2;"><label>NCM (opcional)</label><input type="text" id="npnNcm" maxlength="10" inputmode="numeric" placeholder="8 dígitos"></div>
+            <div class="campo" style="grid-column: span 2;"><label>Embalagem padrão (opcional)</label><select id="npnEmbTipo"><option value="">Sem embalagem</option><option>Fardo</option><option>Caixa</option><option>Pacote</option><option>Engradado</option><option>Saco</option><option>Cartela</option><option>Rolo</option><option>Galão</option><option>Balde</option></select></div>
+            <div class="campo" style="grid-column: span 2;"><label>Quantidade por embalagem</label><input type="number" step="0.001" min="0" id="npnEmbQtd" placeholder="ex.: 12"></div>
         </div>
         <div class="campo" style="position:relative;">
             <label>Grupo *</label>
@@ -1948,6 +1961,11 @@
         <div class="grade col2" style="margin-top:10px;">
             <div class="campo"><label>NCM (8 dígitos — usado nos relatórios fiscais)</label><input type="text" id="editProdutoNcm" maxlength="10" inputmode="numeric" placeholder="ex.: 70060000"></div>
             <div class="campo"><label>CEST (opcional)</label><input type="text" id="editProdutoCest" maxlength="9" inputmode="numeric"></div>
+        </div>
+
+        <div class="grade col2" style="margin-top:10px;">
+            <div class="campo"><label>Embalagem padrão (opcional)</label><select id="editProdutoEmbTipo"><option value="">Sem embalagem</option><option>Fardo</option><option>Caixa</option><option>Pacote</option><option>Engradado</option><option>Saco</option><option>Cartela</option><option>Rolo</option><option>Galão</option><option>Balde</option></select></div>
+            <div class="campo"><label>Quantidade por embalagem</label><input type="number" step="0.001" min="0" id="editProdutoEmbQtd" placeholder="ex.: 12"></div>
         </div>
 
         <div class="grade col2" style="margin-top:10px;">
@@ -3307,8 +3325,10 @@ async function chamarGet(acao, filtros) {
     }
     if (acao === 'listarMovimentacoesFiltradas') {
         filtros = filtros || {};
+        const montar = () => {
         let query = sb.from('estoque_movimentacoes').select('*').eq('unidade_negocio_id', meuPerfil.unidadeId).order('data', { ascending: false }).limit(5000);
         if (filtros.produtoId) query = query.eq('produto_id', filtros.produtoId);
+        if (filtros.veiculoIds) query = query.in('equipamento_veiculo_id', filtros.veiculoIds);
         if (filtros.tag) query = query.ilike('tag', `%${filtros.tag}%`);
         if (filtros.evento) query = query.eq('evento', filtros.evento);
         if (filtros.fornecedor) query = query.or(`fornecedor_nome.ilike.%${filtros.fornecedor}%,fornecedor_cnpj.ilike.%${filtros.fornecedor}%`);
@@ -3334,7 +3354,24 @@ async function chamarGet(acao, filtros) {
             // a ela por movimentacao_origem_id (ver buscarPainelMovimentacoes)
             query = query.not('descricao_avulsa', 'is', null);
         }
-        const { data, error } = await query;
+        return query;
+        };
+        if (filtros.produtoTexto) {
+            // parte do nome: movimentos de TODOS os produtos que casam (em lotes, pra não estourar o endereço da consulta) + itens avulsos com esse texto
+            const ids = filtros.produtoIds || [];
+            const consultas = [];
+            for (let i = 0; i < ids.length; i += 150) consultas.push(montar().in('produto_id', ids.slice(i, i + 150)));
+            // avulsos: o servidor já pré-filtra (vogal e C viram curinga por causa dos acentos); casaBusca confirma depois
+            let qAvulsos = montar().not('descricao_avulsa', 'is', null).is('produto_id', null);
+            normBusca(filtros.produtoTexto).split(/\s+/).filter(Boolean).forEach(w => { qAvulsos = qAvulsos.ilike('descricao_avulsa', '%' + w.replace(/[AEIOUC]/g, '_') + '%'); });
+            consultas.push(qAvulsos);
+            const respostas = await Promise.all(consultas);
+            const comErro = respostas.find(r => r.error);
+            if (comErro) throw comErro.error;
+            const avulsos = respostas.pop().data || [];
+            return respostas.flatMap(r => r.data || []).concat(avulsos.filter(m => casaBusca(m.descricao_avulsa, filtros.produtoTexto)));
+        }
+        const { data, error } = await montar();
         if (error) throw error;
         return data;
     }
@@ -3461,11 +3498,16 @@ async function chamarGet(acao, filtros) {
         // (movimentacao_origem_id) -- senão o item avulso conta em dobro
         // aqui (uma vez como entrada, outra como saída), tanto na
         // contagem de itens quanto no valor total exibido na lista de Notas
-        const { data: itens, error: e1 } = await sb.from('estoque_movimentacoes').select('estoque_nota_id, qtd, valor_unit, tipo').eq('unidade_negocio_id', meuPerfil.unidadeId).not('estoque_nota_id', 'is', null);
-        if (e1) throw e1;
+        const itens = [];
+        for (let de = 0; ; de += 1000) {
+            const { data: pagina, error: e1 } = await sb.from('estoque_movimentacoes').select('estoque_nota_id, qtd, valor_unit, tipo').eq('unidade_negocio_id', meuPerfil.unidadeId).not('estoque_nota_id', 'is', null).order('id').range(de, de + 999);
+            if (e1) throw e1;
+            itens.push(...(pagina || []));
+            if (!pagina || pagina.length < 1000) break;
+        }
         const { data: titulos, error: e2 } = await sb.from('estoque_titulos_notas').select('estoque_nota_id, valor, status').eq('unidade_negocio_id', meuPerfil.unidadeId);
         if (e2) throw e2;
-        return { itens: itens || [], titulos: titulos || [] };
+        return { itens, titulos: titulos || [] };
     }
     if (acao === 'listarNotasProtocolo') {
         let query = sb.from('estoque_notas').select('*').eq('unidade_negocio_id', meuPerfil.unidadeId).order('data_entrada', { ascending: false }).order('id', { ascending: false }).limit(5000);
@@ -3634,7 +3676,11 @@ async function chamarPost(acao, d) {
         // NCM/CEST (dados fiscais): só vão quando informados pelo chamador (não apaga o que já existe em fluxos que não mexem nisso)
         if (p.ncm !== undefined) registro.ncm = p.ncm || null;
         if (p.cest !== undefined) registro.cest = p.cest || null;
+        // embalagem padrão: null apaga; undefined não mexe
+        if (p.embalagemTipo !== undefined) registro.embalagem_tipo = p.embalagemTipo;
+        if (p.embalagemQtd !== undefined) registro.embalagem_qtd = p.embalagemQtd;
         let { data, error } = await sb.from('estoque_produtos').upsert(registro).select().single();
+        if (error && /embalagem_(tipo|qtd)/i.test(error.message || '')) throw new Error('Para gravar a embalagem padrão, rode antes o SQL estoque-produtos-embalagem.sql no Supabase. O produto NÃO foi salvo.');
         // SQL do NCM (estoque-produtos-ncm.sql) ainda não rodado: grava o produto sem esses campos, como antes
         if (error && /\b(ncm|cest)\b/i.test(error.message || '')) { const { ncm: _n, cest: _c, ...semFiscal } = registro; ({ data, error } = await sb.from('estoque_produtos').upsert(semFiscal).select().single()); }
         if (error) throw error;
@@ -4287,6 +4333,8 @@ async function carregarProdutos() {
         id: Number(p.id),
         codigoExterno: p.codigo_externo || '',
         ncm: p.ncm || '', cest: p.cest || '',
+        // undefined quando não há: quem regrava o produto (...p) não mexe nessas colunas
+        embalagemTipo: p.embalagem_tipo || undefined, embalagemQtd: p.embalagem_qtd != null ? Number(p.embalagem_qtd) : undefined,
         nome: String(p.nome || ''),
         un: String(p.un || 'UN'),
         valor: Number(p.valor) || 0,
@@ -4438,8 +4486,8 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    mesmo `data-aba` da aba equivalente, pra abrir contextualizado.
    ============================================================ */
 const AJUDA_ESTOQUE = {
-    titulo: 'Estoque — Controle de Estoque & Projetos',
-    ultimaRevisao: '12/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    titulo: 'Estoque — Controle de Estoque',
+    ultimaRevisao: '13/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -4470,6 +4518,10 @@ const AJUDA_ESTOQUE = {
                 <li><strong>Estoque Inicial</strong> (o que foi cadastrado na largada) e
                 <strong>Estoque Atual</strong> (inicial + entradas − saídas até agora).</li>
             </ul>
+            <p><strong>📦 Embalagem padrão</strong> (opcional, no cadastro do produto): escolha o tipo (fardo, caixa, pacote...) e quantas unidades vêm em cada uma.
+            Ao lado do <strong>Estoque Atual</strong> aparece um quadrinho com o mesmo saldo em embalagens cheias e unidades soltas
+            (ex.: 100 un em fardo de 12 = <em>8 fardos + 4 un</em>). É só uma forma de ler o saldo: entradas, saídas e valores continuam em unidades.
+            Para tirar, escolha «Sem embalagem» e apague a quantidade.</p>
             <p><strong>⬇️ Baixa direta (sem projeto)</strong> tira uma quantidade do estoque sem passar
             por projeto nem requisição — use só pra ajuste pontual, não pro consumo normal de obra. Dá pra
             informar o <strong>Setor</strong> e, dentro dele, o <strong>Subsetor</strong> (opcional — a lista de
@@ -4565,6 +4617,8 @@ const AJUDA_ESTOQUE = {
             último busca pelo texto digitado no item avulso (ex: "madeira", "areia"), funciona
             sozinho ou junto com a guia de avulsos abaixo.</p>
             <p><strong>Tipo de movimento</strong>: filtra por <strong>Entrada</strong>, <strong>Saída</strong> (só as «de verdade»), <strong>Transferência</strong>, <strong>Comodato</strong> ou <strong>Devolução de comodato</strong>. As transferências e comodatos aparecem na lista com um selo próprio (🔁 <em>Comodato nº 6 · Saída</em>), uma linha para a saída e outra para a entrada; no comodato a coluna Evento mostra o evento do comodato. O <strong>✏️ Editar</strong> de um lançamento de transferência deixa ajustar tag, evento, setor, plano de contas e observação, mas <strong>trava quantidade, valor e almoxarifado</strong> (para não desequilibrar os dois almoxarifados) — para corrigir isso use <strong>📋 Comodatos e transferências → ✏️ Editar</strong>.</p>
+            <p><strong>Busca por parte do nome do produto:</strong> no campo <strong>Produto</strong>, digite um pedaço do nome (ex.: «parafuso», «cabo 10») e aperte <strong>Enter</strong> ou <strong>🔍 Buscar</strong>: aparecem os lançamentos de <strong>todos</strong> os produtos que têm essas palavras, inclusive os itens avulsos. Não precisa de acento nem da ordem certa. Para ver <strong>um produto só</strong>, clique nele na lista que abre enquanto você digita.</p>
+            <p><strong>Veículo:</strong> escolha um na lista, ou digite parte do nome ou da placa e aperte <strong>Enter</strong> para ver todos os que casam. A tabela passa a mostrar as colunas <strong>Setor</strong> e <strong>Veículo</strong>. Na saída direta o item aparece uma vez só (a saída); para ver as entradas, escolha <strong>Tipo de movimento → Entrada</strong>.</p>
             <p><strong>Abrir a nota do lançamento:</strong> o selo <strong>Entrada ↗</strong> / <strong>Saída ↗</strong>
             (sublinhado) abre a nota que originou o movimento — a nota de entrada, ou a requisição de saída — pra você
             alterar. O mesmo vale no popup <strong>ℹ️</strong> do produto (histórico), que reabre sozinho ao fechar a nota.
@@ -4592,6 +4646,7 @@ const AJUDA_ESTOQUE = {
             </ul>
         ` },
         { id: 'notasentrada', titulo: 'Notas', corpo: `
+            <p><strong>🧾 DANFE (PDF da nota):</strong> nas notas importadas por XML, o botão <strong>DANFE</strong> (na lista e dentro da nota) monta o PDF como o documento do fornecedor, para <strong>visualizar, imprimir, baixar ou compartilhar</strong>. Ele mostra o que está no XML, e não as alterações feitas depois no sistema. Cancelamento posterior da nota não aparece: para confirmar a validade, consulte a chave no portal da NF-e. Notas lançadas à mão não têm DANFE.</p>
             <p><strong>Pesquisa:</strong> a lista de notas pode ser filtrada por <strong>Fornecedor</strong>, <strong>Nº da NF</strong>, <strong>Observação</strong> (parte do texto — cada palavra digitada precisa aparecer na observação, em qualquer ordem) e faixa de <strong>valor</strong>; Enter também busca.</p>
             <p>Reúne tanto notas de <strong>entrada</strong> (compra, manual ou importada por XML)
             quanto notas de <strong>saída avulsa</strong> — a coluna Tipo diferencia uma da outra.</p>
@@ -5022,6 +5077,40 @@ function popularRelatoriosSelects() {
    ============================================================ */
 let ordenacaoEstoque = { coluna: null, direcao: 'asc' };
 
+// embalagem padrão do produto (fardo com 12, caixa com 48...): só serve para mostrar o saldo também em embalagens
+const EMBALAGENS_ESTOQUE = {
+    'Fardo': ['fardo', 'fardos'], 'Caixa': ['caixa', 'caixas'], 'Pacote': ['pacote', 'pacotes'], 'Engradado': ['engradado', 'engradados'],
+    'Saco': ['saco', 'sacos'], 'Cartela': ['cartela', 'cartelas'], 'Rolo': ['rolo', 'rolos'], 'Galão': ['galão', 'galões'], 'Balde': ['balde', 'baldes']
+};
+
+// lê os dois campos do cadastro; devolve { erro, foco } ou { tipo, qtd } (os dois null quando não há embalagem)
+function lerEmbalagemForm(prefixo) {
+    const tipo = document.getElementById(prefixo + 'EmbTipo').value;
+    const campoQtd = document.getElementById(prefixo + 'EmbQtd');
+    const texto = campoQtd.value.trim();
+    if (!tipo && !texto && !campoQtd.validity.badInput) return { tipo: null, qtd: null };
+    if (!tipo) return { erro: 'Escolha a embalagem (fardo, caixa...) ou apague a quantidade por embalagem.', foco: prefixo + 'EmbTipo' };
+    const qtd = Number(texto);
+    if (!(qtd > 0)) return { erro: 'Informe quantas unidades vêm em cada embalagem.', foco: prefixo + 'EmbQtd' };
+    return { tipo, qtd };
+}
+
+// card ao lado do saldo: quantas embalagens cheias + quantas unidades soltas
+function cardEmbalagemEstoque(p, quantidade) {
+    const nomes = EMBALAGENS_ESTOQUE[p.embalagemTipo];
+    const porEmb = Math.round((Number(p.embalagemQtd) || 0) * 1000);   // contas em milésimos (evita 0,1 + 0,2)
+    const total = Math.round((Number(quantidade) || 0) * 1000);
+    if (!nomes || porEmb <= 0 || total === 0) return '';
+    const cheias = Math.floor(Math.abs(total) / porEmb);
+    const soltas = (Math.abs(total) - cheias * porEmb) / 1000;
+    const un = String(p.un || 'UN').toLowerCase();
+    let texto = `${cheias.toLocaleString('pt-BR')} ${nomes[cheias === 1 ? 0 : 1]}`;
+    if (soltas) texto += ` + ${soltas.toLocaleString('pt-BR')} ${un}`;
+    if (total < 0) texto = `− (${texto})`;
+    const dica = `${p.embalagemTipo} com ${Number(p.embalagemQtd).toLocaleString('pt-BR')} ${un}`;
+    return `<span class="card-embalagem${total < 0 ? ' negativo' : ''}" title="${escapeHtml(dica)}">${escapeHtml(texto)}</span>`;
+}
+
 // quantidade mostrada na coluna "Estoque Atual": a do almoxarifado de trabalho (se houver) ou o total
 function estoqueExibidoDoProduto(p) {
     if (!almoxarifadoTrabalho) return Number(p.estoque) || 0;
@@ -5121,7 +5210,7 @@ function renderizarTabelaEstoque(lista) {
             <td class="num">${precoUltimaCompraExibido != null ? formatarMoeda(precoUltimaCompraExibido) : '-'}</td>
             <td class="num">${precoMedioExibido != null ? formatarMoeda(precoMedioExibido) : '-'}</td>
             <td class="num">${Number(estoqueInicialExibido).toLocaleString('pt-BR')}</td>
-            <td class="num">${Number(estoqueExibido).toLocaleString('pt-BR')}</td>
+            <td class="num">${Number(estoqueExibido).toLocaleString('pt-BR')}${cardEmbalagemEstoque(p, estoqueExibido)}</td>
             <td class="center">
                 ${podeEditar ? `<button class="btn btn-cinza btn-pequeno" data-editar="${p.id}">Editar</button>` : ''}
                 ${podeVerMovimentos ? `<button class="btn-icone" data-info="${p.id}" title="Ver movimentos">ℹ️</button>` : ''}
@@ -5152,6 +5241,8 @@ async function editarProdutoPrompt(id) {
     document.getElementById('editProdutoUn').value = p.un || '';
     document.getElementById('editProdutoNcm').value = p.ncm || '';
     document.getElementById('editProdutoCest').value = p.cest || '';
+    document.getElementById('editProdutoEmbTipo').value = p.embalagemTipo || '';
+    document.getElementById('editProdutoEmbQtd').value = p.embalagemQtd ?? '';
     document.getElementById('editProdutoValor').value = p.valor;
 
     if (!catalogosBaixa.grupos || !catalogosBaixa.grupos.length || !catalogosBaixa.almoxarifados || !catalogosBaixa.almoxarifados.length) {
@@ -5507,6 +5598,8 @@ document.getElementById('btnSalvarEditarProduto').addEventListener('click', asyn
     const novoNcm = normalizarNcm(document.getElementById('editProdutoNcm').value);
     if (novoNcm === null) { statusEl.className = 'status-msg erro'; statusEl.textContent = 'NCM inválido: informe os 8 dígitos (ex.: 7006.00.00) ou deixe em branco.'; document.getElementById('editProdutoNcm').focus(); return; }
     const novoCest = document.getElementById('editProdutoCest').value.replace(/\D/g, '');
+    const emb = lerEmbalagemForm('editProduto');
+    if (emb.erro) { statusEl.className = 'status-msg erro'; statusEl.textContent = emb.erro; document.getElementById(emb.foco).focus(); return; }
     const novoValor = parseFloat(document.getElementById('editProdutoValor').value);
     const novoEstoque = parseFloat(document.getElementById('editProdutoEstoque').value);
     const novoEstoqueInicial = parseFloat(document.getElementById('editProdutoEstoqueInicial').value);
@@ -5575,6 +5668,8 @@ document.getElementById('btnSalvarEditarProduto').addEventListener('click', asyn
         await chamarPost('salvarProduto', {
             produto: {
                 ...p, nome: novoNome, codigoExterno: novoCodigoExterno || null, un: novaUn, ncm: novoNcm, cest: novoCest,
+                // sem embalagem: só manda null se o produto tinha (para apagar)
+                embalagemTipo: emb.tipo || (p.embalagemTipo ? null : undefined), embalagemQtd: emb.qtd || (p.embalagemQtd ? null : undefined),
                 valor: novoValor, estoque: delta !== 0 ? p.estoque : novoEstoque,
                 grupoId: novoGrupoId, almoxarifadoPadraoId: novoAlmoxarifadoPadraoId,
                 estoqueInicial: p.estoqueInicial, valorEstoqueInicial: p.valorEstoqueInicial,
@@ -6078,6 +6173,226 @@ function parsearXmlNFe(xmlText) {
         dups,
         itens
     };
+}
+
+/* =========================================================================
+   DANFE A PARTIR DO XML (13/12/2026): o PDF da nota do fornecedor é montado no navegador com o xml_original guardado na nota.
+   É a representação do XML (modelo DANFE retrato); o documento fiscal continua sendo o XML. Cancelamento posterior não aparece no XML.
+   ========================================================================= */
+// código de barras Code 128 (conjunto C: pares de dígitos), usado na chave de acesso de 44 dígitos
+const DANFE_C128 = ['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+    '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+    '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+    '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+    '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+    '114131','311141','411131','211412','211214','211232','2331112'];
+function danfeCodigoBarras(doc, digitos, x, y, largura, altura) {
+    const d = String(digitos || '').replace(/\D/g, '');
+    if (!d || d.length % 2) return;
+    const valores = [105];                                   // Start C
+    for (let i = 0; i < d.length; i += 2) valores.push(Number(d.slice(i, i + 2)));
+    valores.push(valores.reduce((s, v, i) => s + (i ? v * i : v), 0) % 103, 106);   // dígito de controle + Stop
+    const padroes = valores.map(v => DANFE_C128[v]).join('');
+    const modulo = largura / [...padroes].reduce((s, n) => s + Number(n), 0);
+    doc.setFillColor(0, 0, 0);
+    let px = x;
+    [...padroes].forEach((n, i) => { const w = Number(n) * modulo; if (i % 2 === 0) doc.rect(px, y, w, altura, 'F'); px += w; });
+}
+
+function danfeLerXml(xmlText) {
+    const xml = new DOMParser().parseFromString(xmlText, 'text/xml');
+    if (xml.querySelector('parsererror')) throw new Error('O XML guardado nesta nota está inválido ou incompleto.');
+    const no = (pai, tag) => (pai ? pai.getElementsByTagName(tag)[0] : null) || null;
+    const v = (pai, tag) => { const el = no(pai, tag); return el ? el.textContent.trim() : ''; };
+    const inf = no(xml, 'infNFe');
+    const dets = Array.from(xml.getElementsByTagName('det'));
+    if (!inf || !dets.length) throw new Error('Este XML não é de uma NF-e (não dá para montar o DANFE).');
+    const ide = no(inf, 'ide'), emit = no(inf, 'emit'), dest = no(inf, 'dest'), tot = no(inf, 'ICMSTot'), transp = no(inf, 'transp'), adic = no(inf, 'infAdic'), prot = no(xml, 'infProt');
+    const endereco = (p) => ({ rua: [v(p, 'xLgr'), v(p, 'nro'), v(p, 'xCpl')].filter(Boolean).join(', '), bairro: v(p, 'xBairro'), mun: v(p, 'xMun'), uf: v(p, 'UF'), cep: v(p, 'CEP'), fone: v(p, 'fone') });
+    const transporta = no(transp, 'transporta'), veic = no(transp, 'veicTransp'), vol = no(transp, 'vol');
+    return {
+        chave: (inf.getAttribute('Id') || '').replace(/^NFe/i, '') || v(prot, 'chNFe'),
+        modelo: v(ide, 'mod'), nNF: v(ide, 'nNF'), serie: v(ide, 'serie'), natOp: v(ide, 'natOp'), tpNF: v(ide, 'tpNF'), tpAmb: v(ide, 'tpAmb'),
+        dhEmi: v(ide, 'dhEmi') || v(ide, 'dEmi'), dhSaiEnt: v(ide, 'dhSaiEnt') || v(ide, 'dSaiEnt'),
+        nProt: v(prot, 'nProt'), dhProt: v(prot, 'dhRecbto'), cStat: v(prot, 'cStat'),
+        emit: { nome: v(emit, 'xNome'), fantasia: v(emit, 'xFant'), doc: v(emit, 'CNPJ') || v(emit, 'CPF'), ie: v(emit, 'IE'), iest: v(emit, 'IEST'), ...endereco(no(emit, 'enderEmit')) },
+        dest: { nome: v(dest, 'xNome'), doc: v(dest, 'CNPJ') || v(dest, 'CPF'), ie: v(dest, 'IE'), ...endereco(no(dest, 'enderDest')) },
+        dups: Array.from(xml.getElementsByTagName('dup')).map(d => ({ n: v(d, 'nDup'), venc: v(d, 'dVenc'), valor: v(d, 'vDup') })),
+        tot: { vBC: v(tot, 'vBC'), vICMS: v(tot, 'vICMS'), vBCST: v(tot, 'vBCST'), vST: v(tot, 'vST'), vProd: v(tot, 'vProd'), vFrete: v(tot, 'vFrete'), vSeg: v(tot, 'vSeg'), vDesc: v(tot, 'vDesc'), vOutro: v(tot, 'vOutro'), vIPI: v(tot, 'vIPI'), vNF: v(tot, 'vNF') },
+        transp: { mod: v(transp, 'modFrete'), nome: v(transporta, 'xNome'), doc: v(transporta, 'CNPJ') || v(transporta, 'CPF'), ie: v(transporta, 'IE'), rua: v(transporta, 'xEnder'), mun: v(transporta, 'xMun'), uf: v(transporta, 'UF'),
+            placa: v(veic, 'placa'), placaUf: v(veic, 'UF'), rntc: v(veic, 'RNTC'), qVol: v(vol, 'qVol'), esp: v(vol, 'esp'), marca: v(vol, 'marca'), nVol: v(vol, 'nVol'), pesoB: v(vol, 'pesoB'), pesoL: v(vol, 'pesoL') },
+        infCpl: v(adic, 'infCpl'), infFisco: v(adic, 'infAdFisco'),
+        itens: dets.map(det => {
+            const p = no(det, 'prod'), imp = no(det, 'imposto'), grupo = no(imp, 'ICMS');
+            const icms = grupo ? Array.from(grupo.childNodes).find(x => x.nodeType === 1) : null, ipi = no(imp, 'IPI');
+            return { cod: v(p, 'cProd'), desc: v(p, 'xProd'), extra: v(det, 'infAdProd'), ncm: v(p, 'NCM'), cst: v(icms, 'orig') + (v(icms, 'CST') || v(icms, 'CSOSN')), cfop: v(p, 'CFOP'), un: v(p, 'uCom'),
+                qtd: v(p, 'qCom'), vUn: v(p, 'vUnCom'), vProd: v(p, 'vProd'), vBC: v(icms, 'vBC'), vICMS: v(icms, 'vICMS'), vIPI: v(ipi, 'vIPI'), pICMS: v(icms, 'pICMS'), pIPI: v(ipi, 'pIPI') };
+        })
+    };
+}
+
+const danfeNum = (x, min = 2, max = 2) => (x === '' || x == null || isNaN(Number(x))) ? '' : Number(x).toLocaleString('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max });
+const danfeData = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+const danfeHora = (s) => { const m = String(s || '').match(/T(\d{2}:\d{2}:\d{2})/); return m ? m[1] : ''; };
+const danfeDoc = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length === 14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : String(s || ''); };
+const danfeCep = (s) => String(s || '').replace(/^(\d{5})(\d{3})$/, '$1-$2');
+const danfeFone = (s) => String(s || '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
+const DANFE_FRETE = { '0': '0 - Remetente (CIF)', '1': '1 - Destinatário (FOB)', '2': '2 - Terceiros', '3': '3 - Próprio/remetente', '4': '4 - Próprio/destinatário', '9': '9 - Sem frete' };
+
+function danfeConstruirPdf(n) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const M = 6, W = 198, FIM = 288;
+    doc.setLineWidth(0.2); doc.setDrawColor(40);
+    const fonte = (tam, negrito) => { doc.setFont('helvetica', negrito ? 'bold' : 'normal'); doc.setFontSize(tam); };
+    // encolhe até caber; se ainda não couber, corta
+    const caber = (texto, larg, tam, negrito) => {
+        let t = String(texto == null ? '' : texto).replace(/\s+/g, ' '), s = tam; fonte(s, negrito);
+        while (doc.getTextWidth(t) > larg && s > 5.5) { s -= 0.3; fonte(s, negrito); }
+        while (t.length > 1 && doc.getTextWidth(t) > larg) t = t.slice(0, -1);
+        return t;
+    };
+    const campo = (x, y, w, h, rotulo, valor, o = {}) => {
+        doc.rect(x, y, w, h);
+        fonte(5, false); doc.text(rotulo, x + 0.8, y + 2.1);
+        const t = caber(valor, w - 1.6, o.tam || 8, o.negrito);
+        doc.text(t, o.dir ? x + w - 0.8 : x + 0.8, y + h - 1.4, o.dir ? { align: 'right' } : undefined);
+    };
+    const linha = (y, h, campos) => { let x = M; campos.forEach(([w, r, val, o]) => { campo(x, y, w, h, r, val, o); x += w; }); return y + h; };
+    const titulo = (y, t) => { fonte(6.5, true); doc.text(t, M, y + 3); return y + 3.8; };
+    const folhas = [];   // onde escrever «FOLHA i/n» de cada página
+
+    // bloco do emitente / DANFE / chave (repetido em todas as folhas)
+    const cabecalho = (y) => {
+        const H = 34, e = n.emit;
+        doc.rect(M, y, 80, H); doc.rect(M + 80, y, 34, H); doc.rect(M + 114, y, W - 114, H);
+        fonte(5, false); doc.text('IDENTIFICAÇÃO DO EMITENTE', M + 1, y + 2.4);
+        fonte(10, true);
+        const nome = doc.splitTextToSize(e.nome || '', 76).slice(0, 2);
+        let ty = y + 7.5; doc.text(nome, M + 40, ty, { align: 'center' }); ty += nome.length * 4.3 + 0.5;
+        [e.rua, [e.bairro, danfeCep(e.cep) && 'CEP ' + danfeCep(e.cep)].filter(Boolean).join(' - '), [e.mun, e.uf].filter(Boolean).join(' - '), e.fone && 'Fone: ' + danfeFone(e.fone)]
+            .filter(Boolean).forEach(t => { const s = caber(t, 76, 7.5); doc.text(s, M + 40, ty, { align: 'center' }); ty += 3.6; });
+        const cx = M + 97;
+        fonte(12, true); doc.text('DANFE', cx, y + 5.5, { align: 'center' });
+        fonte(6, false); doc.text(['Documento Auxiliar da', 'Nota Fiscal Eletrônica'], cx, y + 8.6, { align: 'center' });
+        doc.text(['0 - ENTRADA', '1 - SAÍDA'], M + 83, y + 16.5); doc.rect(M + 104, y + 14.5, 6, 6);
+        fonte(10, true); doc.text(n.tpNF || '', M + 107, y + 18.8, { align: 'center' });
+        fonte(9, true); doc.text(`Nº ${danfeNum(n.nNF, 0, 0)}`, cx, y + 25.5, { align: 'center' }); doc.text(`SÉRIE ${n.serie || '-'}`, cx, y + 29.3, { align: 'center' });
+        folhas.push({ pagina: doc.internal.getCurrentPageInfo().pageNumber, x: cx, y: y + 33 });
+        danfeCodigoBarras(doc, n.chave, M + 118, y + 2, W - 122, 12);
+        doc.line(M + 114, y + 15.5, M + W, y + 15.5);
+        fonte(5, false); doc.text('CHAVE DE ACESSO', M + 115, y + 17.8);
+        const chave = caber(String(n.chave || '').replace(/(\d{4})(?=\d)/g, '$1 '), W - 117, 8, true);
+        doc.text(chave, M + 114 + (W - 114) / 2, y + 21.6, { align: 'center' });
+        doc.line(M + 114, y + 23.5, M + W, y + 23.5);
+        fonte(6.5, false); doc.text(['Consulta de autenticidade no portal nacional da NF-e', 'www.nfe.fazenda.gov.br/portal ou no site da Sefaz autorizadora'], M + 114 + (W - 114) / 2, y + 27.5, { align: 'center' });
+        return y + H;
+    };
+
+    // canhoto
+    fonte(6, false); doc.rect(M, M, 166, 7);
+    fonte(6, false);
+    doc.text(doc.splitTextToSize(`RECEBEMOS DE ${n.emit.nome} OS PRODUTOS E/OU SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO`, 163).slice(0, 2), M + 1, M + 2.9);
+    campo(M, M + 7, 36, 8, 'DATA DE RECEBIMENTO', ''); campo(M + 36, M + 7, 130, 8, 'IDENTIFICAÇÃO E ASSINATURA DO RECEBEDOR', '');
+    doc.rect(M + 166, M, W - 166, 15);
+    fonte(10, true); doc.text('NF-e', M + 182, M + 5, { align: 'center' });
+    fonte(8, true); doc.text(`Nº ${danfeNum(n.nNF, 0, 0)}`, M + 182, M + 9.4, { align: 'center' }); doc.text(`SÉRIE ${n.serie || '-'}`, M + 182, M + 13.2, { align: 'center' });
+    doc.setLineDashPattern([1.2, 1.2], 0); doc.line(M, M + 17, M + W, M + 17); doc.setLineDashPattern([], 0);
+
+    let y = cabecalho(M + 19);
+    y = linha(y, 7.5, [[114, 'NATUREZA DA OPERAÇÃO', n.natOp], [W - 114, 'PROTOCOLO DE AUTORIZAÇÃO DE USO', n.nProt ? `${n.nProt} - ${danfeData(n.dhProt)} ${danfeHora(n.dhProt)}` : 'XML SEM PROTOCOLO DE AUTORIZAÇÃO']]);
+    y = linha(y, 7.5, [[66, 'INSCRIÇÃO ESTADUAL', n.emit.ie], [66, 'INSCR. ESTADUAL DO SUBST. TRIBUTÁRIO', n.emit.iest], [66, 'CNPJ / CPF', danfeDoc(n.emit.doc)]]);
+
+    const d = n.dest;
+    y = titulo(y, 'DESTINATÁRIO / REMETENTE');
+    y = linha(y, 7.5, [[128, 'NOME / RAZÃO SOCIAL', d.nome, { negrito: true }], [42, 'CNPJ / CPF', danfeDoc(d.doc)], [28, 'DATA DA EMISSÃO', danfeData(n.dhEmi), { dir: true }]]);
+    y = linha(y, 7.5, [[100, 'ENDEREÇO', d.rua], [50, 'BAIRRO / DISTRITO', d.bairro], [20, 'CEP', danfeCep(d.cep)], [28, 'DATA SAÍDA / ENTRADA', danfeData(n.dhSaiEnt), { dir: true }]]);
+    y = linha(y, 7.5, [[90, 'MUNICÍPIO', d.mun], [38, 'FONE', danfeFone(d.fone)], [10, 'UF', d.uf], [32, 'INSCRIÇÃO ESTADUAL', d.ie], [28, 'HORA DA SAÍDA', danfeHora(n.dhSaiEnt), { dir: true }]]);
+
+    if (n.dups.length) {
+        y = titulo(y, 'FATURA / DUPLICATAS');
+        const porLinha = 6, w = W / porLinha, max = Math.min(n.dups.length, 24);
+        for (let i = 0; i < max; i++) {
+            const x = M + (i % porLinha) * w, yy = y + Math.floor(i / porLinha) * 7.5, du = n.dups[i];
+            campo(x, yy, w, 7.5, `${du.n || i + 1}  -  venc. ${danfeData(du.venc) || '-'}`, 'R$ ' + danfeNum(du.valor), { dir: true });
+        }
+        y += Math.ceil(max / porLinha) * 7.5;
+    }
+
+    const t = n.tot, D = { dir: true };
+    y = titulo(y, 'CÁLCULO DO IMPOSTO');
+    y = linha(y, 7.5, [[39.6, 'BASE DE CÁLC. DO ICMS', danfeNum(t.vBC), D], [39.6, 'VALOR DO ICMS', danfeNum(t.vICMS), D], [39.6, 'BASE DE CÁLC. ICMS ST', danfeNum(t.vBCST), D], [39.6, 'VALOR DO ICMS ST', danfeNum(t.vST), D], [39.6, 'VALOR TOTAL DOS PRODUTOS', danfeNum(t.vProd), D]]);
+    y = linha(y, 7.5, [[33, 'VALOR DO FRETE', danfeNum(t.vFrete), D], [33, 'VALOR DO SEGURO', danfeNum(t.vSeg), D], [33, 'DESCONTO', danfeNum(t.vDesc), D], [33, 'OUTRAS DESPESAS', danfeNum(t.vOutro), D], [33, 'VALOR DO IPI', danfeNum(t.vIPI), D], [33, 'VALOR TOTAL DA NOTA', danfeNum(t.vNF), { dir: true, negrito: true, tam: 9 }]]);
+
+    const tr = n.transp;
+    y = titulo(y, 'TRANSPORTADOR / VOLUMES TRANSPORTADOS');
+    y = linha(y, 7.5, [[72, 'RAZÃO SOCIAL', tr.nome], [34, 'FRETE POR CONTA', DANFE_FRETE[tr.mod] || tr.mod], [20, 'CÓDIGO ANTT', tr.rntc], [22, 'PLACA DO VEÍCULO', tr.placa], [8, 'UF', tr.placaUf], [42, 'CNPJ / CPF', danfeDoc(tr.doc)]]);
+    y = linha(y, 7.5, [[106, 'ENDEREÇO', tr.rua], [52, 'MUNICÍPIO', tr.mun], [8, 'UF', tr.uf], [32, 'INSCRIÇÃO ESTADUAL', tr.ie]]);
+    y = linha(y, 7.5, [[25, 'QUANTIDADE', danfeNum(tr.qVol, 0, 4), D], [45, 'ESPÉCIE', tr.esp], [40, 'MARCA', tr.marca], [34, 'NUMERAÇÃO', tr.nVol], [27, 'PESO BRUTO', danfeNum(tr.pesoB, 3, 3), D], [27, 'PESO LÍQUIDO', danfeNum(tr.pesoL, 3, 3), D]]);
+
+    y = titulo(y, 'DADOS DOS PRODUTOS / SERVIÇOS');
+    const larguras = [17, 49, 13, 8, 8, 8, 14, 16, 16, 14, 12, 9, 8, 6];
+    const colunas = {};
+    larguras.forEach((w, i) => { colunas[i] = { cellWidth: w, halign: i >= 6 ? 'right' : i >= 3 ? 'center' : 'left' }; });
+    let primeira = doc.internal.getNumberOfPages();
+    doc.autoTable({
+        startY: y, margin: { left: M, right: M, top: M + 36, bottom: 297 - FIM }, tableWidth: W,
+        head: [['CÓDIGO', 'DESCRIÇÃO DO PRODUTO / SERVIÇO', 'NCM/SH', 'CST', 'CFOP', 'UN', 'QUANT.', 'V. UNIT.', 'V. TOTAL', 'B. ICMS', 'V. ICMS', 'V. IPI', '%ICMS', '%IPI']],
+        body: n.itens.map(i => [i.cod, i.desc + (i.extra ? '\n' + i.extra : ''), i.ncm, i.cst, i.cfop, i.un, danfeNum(i.qtd, 0, 4), danfeNum(i.vUn, 2, 4), danfeNum(i.vProd), danfeNum(i.vBC), danfeNum(i.vICMS), danfeNum(i.vIPI), danfeNum(i.pICMS, 0, 1), danfeNum(i.pIPI, 0, 1)]),
+        theme: 'grid', rowPageBreak: 'avoid',
+        styles: { font: 'helvetica', fontSize: 6, cellPadding: 0.7, textColor: 20, lineColor: 120, lineWidth: 0.1, overflow: 'linebreak' },
+        headStyles: { fillColor: [235, 235, 235], textColor: 20, fontSize: 5, fontStyle: 'bold', halign: 'center', valign: 'middle' },
+        columnStyles: colunas,
+        didDrawPage: () => { const p = doc.internal.getCurrentPageInfo().pageNumber; if (p > primeira) cabecalho(M); }
+    });
+    y = doc.lastAutoTable.finalY + 1;
+
+    // dados adicionais: o que não couber na folha continua na seguinte
+    fonte(6.5, false);
+    let linhas = [n.infCpl, n.infFisco && 'RESERVADO AO FISCO: ' + n.infFisco].filter(Boolean).flatMap(txt => doc.splitTextToSize(txt.replace(/;\s*/g, '; '), W - 2.4));
+    do {
+        if (y + 22 > FIM) { doc.addPage(); y = cabecalho(M) + 1; }
+        y = titulo(y, 'DADOS ADICIONAIS');
+        const cabem = Math.max(1, Math.floor((FIM - y - 5) / 2.7)), agora = linhas.slice(0, cabem);
+        linhas = linhas.slice(cabem);
+        const h = Math.max(16, agora.length * 2.7 + 5);
+        doc.rect(M, y, W, h); fonte(5, false); doc.text('INFORMAÇÕES COMPLEMENTARES', M + 0.8, y + 2.1);
+        fonte(6.5, false); agora.forEach((l, i) => doc.text(l, M + 1.2, y + 5 + i * 2.7));
+        y += h + 1;
+    } while (linhas.length);
+
+    const total = doc.internal.getNumberOfPages();
+    folhas.forEach(f => { doc.setPage(f.pagina); fonte(7, true); doc.text(`FOLHA ${f.pagina}/${total}`, f.x, f.y, { align: 'center' }); });
+    for (let p = 1; p <= total; p++) {
+        doc.setPage(p); fonte(5.5, false); doc.setTextColor(110);
+        doc.text('Impresso pelo sistema a partir do XML arquivado da nota.', M, 292.5);
+        doc.setTextColor(0);
+        const aviso = n.tpAmb === '2' ? 'SEM VALOR FISCAL - HOMOLOGAÇÃO' : !n.nProt ? 'SEM PROTOCOLO DE AUTORIZAÇÃO' : '';
+        if (aviso) {      // marca d'água translúcida, para não esconder os valores
+            doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.22 }));
+            fonte(28, true); doc.setTextColor(215, 60, 60); doc.text(aviso, 40, 225, { angle: 35 });
+            doc.restoreGraphicsState(); doc.setTextColor(0);
+        }
+    }
+    return doc.output('blob');
+}
+
+// botão «🧾 DANFE» (lista de Notas e janela da nota): busca o XML, monta o PDF e abre Visualizar / Baixar / Compartilhar
+async function danfeAbrir(notaId, botao) {
+    const rotulo = botao && botao.textContent;
+    if (botao) { botao.disabled = true; botao.textContent = 'Gerando…'; }
+    try {
+        const { data, error } = await sb.from('estoque_notas').select('numero_nf, nome_fornecedor, xml_original').eq('id', notaId).eq('unidade_negocio_id', meuPerfil.unidadeId).single();
+        if (error) throw error;
+        if (!data || !data.xml_original) throw new Error('Esta nota não tem XML guardado (foi lançada à mão).');
+        const n = danfeLerXml(data.xml_original);
+        trPdfAtual = { blob: danfeConstruirPdf(n), nome: `DANFE-${n.chave || n.nNF || notaId}.pdf` };
+        document.getElementById('trPdfTitulo').textContent = `🧾 DANFE — NF ${n.nNF || data.numero_nf || ''}`;
+        document.getElementById('trPdfSub').textContent = `${n.emit.nome || data.nome_fornecedor || ''} · valor R$ ${danfeNum(n.tot.vNF)}`;
+        document.getElementById('modalPdfTransferencia').classList.add('aberto');
+    } catch (e) {
+        console.error(e); alert('Não consegui gerar o DANFE: ' + (e.message || e));
+    } finally { if (botao) { botao.disabled = false; botao.textContent = rotulo; } }
 }
 
 /* =========================================================================
@@ -8075,11 +8390,14 @@ document.getElementById('btnSalvarProduto').addEventListener('click', async () =
     const codigoExterno = document.getElementById('npCodigoExterno').value.trim();
     const ncmNovo = normalizarNcm(document.getElementById('npNcm').value);
     if (ncmNovo === null) { statusEl.className = 'status-msg erro'; statusEl.textContent = 'NCM inválido: informe os 8 dígitos ou deixe em branco.'; document.getElementById('npNcm').focus(); return; }
+    const emb = lerEmbalagemForm('np');
+    if (emb.erro) { statusEl.className = 'status-msg erro'; statusEl.textContent = emb.erro; document.getElementById(emb.foco).focus(); return; }
     const estoqueInicial = parseFloat(document.getElementById('npEstoque').value) || 0;
     const valorDeclarado = parseFloat(document.getElementById('npValor').value) || 0;
     const novo = {
         id: codigo ? Number(codigo) : undefined, // se não informado, o banco gera automaticamente
         codigoExterno: codigoExterno || null, ncm: ncmNovo,
+        embalagemTipo: emb.tipo || undefined, embalagemQtd: emb.qtd || undefined,
         nome: nome.toUpperCase(),
         valor: valorDeclarado,
         un: document.getElementById('npUn').value.trim().toUpperCase() || 'UN',
@@ -8117,7 +8435,7 @@ document.getElementById('btnSalvarProduto').addEventListener('click', async () =
 
         await carregarProdutos();
         atualizarTagContagem();
-        ['npCodigo', 'npCodigoExterno', 'npNome', 'npValor'].forEach(id2 => document.getElementById(id2).value = '');
+        ['npCodigo', 'npCodigoExterno', 'npNome', 'npValor', 'npEmbTipo', 'npEmbQtd'].forEach(id2 => document.getElementById(id2).value = '');
         document.getElementById('npEstoque').value = 0;
         limparBlocoCatalogoUniformeNP();
         renderizarTabelaEstoque(buscarProdutos(document.getElementById('buscaEstoque').value));
@@ -8891,7 +9209,7 @@ async function salvarAjusteRateioCompra() {
     const s = ratAjSituacao();
     if (!s.fecha) { msg.textContent = `As linhas somam ${formatarMoeda(s.valor)} (${ratAjTxtPct(s.pct)}) e precisam fechar o valor da compra, ${formatarMoeda(total)} (100%).`; return; }
     const avisos = [];
-    if (nota.nr_protocolo) avisos.push(`Esta nota está no protocolo ${nota.nr_protocolo}: se o Financeiro já o aceitou, o novo rateio passa a valer para os títulos dela, no lugar do que estiver lá.`);
+    if (nota.nr_protocolo > 0) avisos.push(`Esta nota está no protocolo ${nota.nr_protocolo}: se o Financeiro já o aceitou, o novo rateio passa a valer para os títulos dela, no lugar do que estiver lá.`);
     if (nota.boleto_grupo_id) avisos.push(`Ela faz parte do boleto unido G${nota.boleto_grupo_id}: se o boleto já foi para o Financeiro, o rateio do conjunto NÃO muda sozinho.`);
     if (avisos.length && !confirm(avisos.join('\n\n') + '\n\nSalvar mesmo assim?')) return;
     btn.disabled = true; btn.textContent = 'Salvando…';
@@ -13416,24 +13734,118 @@ async function popularFiltroSetorMov() {
     sel.value = atual;
 }
 
+// produtos cujo nome tem todas as palavras digitadas (qualquer ordem, sem diferenciar acento/maiúscula); código digitado inteiro também vale
+function movProdutosQueCasam(termo) {
+    const t = String(termo || '').trim();
+    if (!t) return [];
+    return produtos.filter(p => casaBusca(p.nome, t) || String(p.id) === t || String(p.codigoExterno || '') === t)
+        .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
+}
+function movFecharListaProduto() { document.getElementById('movFiltroProdutoResultados').classList.remove('aberto'); }
+function movBuscarPorParteDoNome() {
+    movFecharListaProduto();
+    document.getElementById('btnAplicarFiltrosMov').click();
+}
+function movEscolherProduto(p) {
+    movFiltroProdutoId = p.id;
+    document.getElementById('movFiltroProdutoSelecionado').innerHTML = `Filtrando: <strong>#${p.id} — ${escapeHtml(p.nome)}</strong> <a href="#" data-limpar-produto style="color:#b00020;">(remover)</a>`;
+    movFecharListaProduto();
+    document.getElementById('movFiltroProdutoBusca').value = '';
+    document.querySelector('[data-limpar-produto]').addEventListener('click', (e) => {
+        e.preventDefault();
+        movFiltroProdutoId = null;
+        document.getElementById('movFiltroProdutoSelecionado').innerHTML = '';
+    });
+}
+function movRenderListaProduto() {
+    const el = document.getElementById('movFiltroProdutoResultados');
+    const termo = document.getElementById('movFiltroProdutoBusca').value.trim();
+    if (!termo) { movFecharListaProduto(); return; }
+    const lista = movProdutosQueCasam(termo);
+    el.innerHTML = '';
+    const item = (html, aoClicar) => {
+        const div = document.createElement('div');
+        div.className = 'item-resultado';
+        div.style.cursor = 'pointer';
+        div.innerHTML = `<div class="info-resultado">${html}</div>`;
+        div.addEventListener('click', aoClicar);
+        el.appendChild(div);
+    };
+    item(`🔎 <strong>Ver todos com «${escapeHtml(termo)}»</strong> <span class="subtitulo">(${lista.length} produto(s) — ou aperte Enter)</span>`, movBuscarPorParteDoNome);
+    lista.slice(0, 40).forEach(p => item(`<span class="cod">#${p.id}</span> — ${escapeHtml(p.nome)} <span class="subtitulo">(${escapeHtml(p.un || 'UN')}) · estoque: ${Number(p.estoque).toLocaleString('pt-BR')}</span>`, () => movEscolherProduto(p)));
+    el.classList.add('aberto');
+}
 document.getElementById('movFiltroProdutoBusca').addEventListener('input', () => {
-    const termo = document.getElementById('movFiltroProdutoBusca').value;
-    if (termo.trim()) {
-        renderizarResultadosBusca('movFiltroProdutoResultados', termo, (p) => {
-            movFiltroProdutoId = p.id;
-            document.getElementById('movFiltroProdutoSelecionado').innerHTML = `Filtrando: <strong>#${p.id} — ${escapeHtml(p.nome)}</strong> <a href="#" data-limpar-produto style="color:#b00020;">(remover)</a>`;
-            document.getElementById('movFiltroProdutoResultados').classList.remove('aberto');
-            document.getElementById('movFiltroProdutoBusca').value = '';
-            document.querySelector('[data-limpar-produto]').addEventListener('click', (e) => {
-                e.preventDefault();
-                movFiltroProdutoId = null;
-                document.getElementById('movFiltroProdutoSelecionado').innerHTML = '';
-            });
-        });
-    } else {
-        document.getElementById('movFiltroProdutoResultados').classList.remove('aberto');
-    }
+    // voltou a digitar: vale o texto, não o produto escolhido antes
+    movFiltroProdutoId = null;
+    document.getElementById('movFiltroProdutoSelecionado').innerHTML = '';
+    movRenderListaProduto();
 });
+document.getElementById('movFiltroProdutoBusca').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); movBuscarPorParteDoNome(); }
+    else if (e.key === 'Escape') movFecharListaProduto();
+});
+
+// veículo: escolhe um na lista, ou digita parte do nome/placa e Enter (todos os que casam)
+let movFiltroVeiculoId = null;
+const movRotuloVeiculo = (v) => v.nome + (v.placa ? ' — ' + v.placa : '');
+function movVeiculosQueCasam(termo) {
+    const t = String(termo || '').trim();
+    const soLetrasNumeros = (x) => normBusca(x).replace(/[^A-Z0-9]/g, '');
+    return ((catalogosBaixa && catalogosBaixa.veiculos) || [])
+        .filter(v => !t || casaBusca([v.nome, v.placa, v.identificador].join(' '), t) || (v.placa && soLetrasNumeros(v.placa).includes(soLetrasNumeros(t)) && soLetrasNumeros(t).length >= 3))
+        .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
+}
+function movFecharListaVeiculo() { document.getElementById('movFiltroVeiculoResultados').classList.remove('aberto'); }
+function movLimparVeiculo() {
+    movFiltroVeiculoId = null;
+    document.getElementById('movFiltroVeiculoBusca').value = '';
+    document.getElementById('movFiltroVeiculoSelecionado').innerHTML = '';
+    movFecharListaVeiculo();
+}
+function movRenderListaVeiculo() {
+    const el = document.getElementById('movFiltroVeiculoResultados');
+    const termo = document.getElementById('movFiltroVeiculoBusca').value.trim();
+    const lista = movVeiculosQueCasam(termo);
+    el.innerHTML = '';
+    const item = (html, aoClicar) => {
+        const div = document.createElement('div');
+        div.className = 'item-resultado';
+        div.style.cursor = 'pointer';
+        div.innerHTML = `<div class="info-resultado">${html}</div>`;
+        div.addEventListener('mousedown', (e) => { e.preventDefault(); aoClicar(); });
+        el.appendChild(div);
+    };
+    if (termo && lista.length > 1) item(`🔎 <strong>Ver todos com «${escapeHtml(termo)}»</strong> <span class="subtitulo">(${lista.length} veículos — ou aperte Enter)</span>`, () => movBuscarAposEscolha());
+    lista.slice(0, 10).forEach(v => item(escapeHtml(movRotuloVeiculo(v)), () => {
+        movFiltroVeiculoId = v.id;
+        document.getElementById('movFiltroVeiculoBusca').value = movRotuloVeiculo(v);
+        movBuscarAposEscolha();
+    }));
+    if (!lista.length) el.innerHTML = '<div class="item-resultado">Nenhum veículo encontrado.</div>';
+    else if (lista.length > 10) el.insertAdjacentHTML('beforeend', `<div class="item-resultado subtitulo">Mostrando 10 de ${lista.length} — digite mais para achar.</div>`);
+    el.classList.add('aberto');
+}
+function movBuscarAposEscolha() {
+    movFecharListaVeiculo();
+    document.getElementById('btnAplicarFiltrosMov').click();
+}
+['focus', 'click'].forEach(ev => document.getElementById('movFiltroVeiculoBusca').addEventListener(ev, async (e) => {
+    if (e.target.value.trim()) return;
+    try { if (!catalogosBaixa || !catalogosBaixa.veiculos || !catalogosBaixa.veiculos.length) catalogosBaixa = await chamarGet('listarCatalogosBaixa'); }
+    catch (err) { console.warn('Veículos indisponíveis para o filtro:', err && err.message); }
+    movRenderListaVeiculo();
+}));
+document.getElementById('movFiltroVeiculoBusca').addEventListener('input', () => {
+    movFiltroVeiculoId = null;
+    document.getElementById('movFiltroVeiculoSelecionado').innerHTML = '';
+    movRenderListaVeiculo();
+});
+document.getElementById('movFiltroVeiculoBusca').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); movBuscarAposEscolha(); }
+    else if (e.key === 'Escape') movFecharListaVeiculo();
+});
+document.getElementById('movFiltroVeiculoBusca').addEventListener('blur', () => setTimeout(movFecharListaVeiculo, 200));
 
 document.getElementById('movFiltroEventoBusca').addEventListener('input', () => {
     const termo = document.getElementById('movFiltroEventoBusca').value;
@@ -13481,6 +13893,7 @@ document.getElementById('btnLimparFiltrosMov').addEventListener('click', () => {
     document.getElementById('movFiltroAvulsoNome').value = '';
     document.getElementById('movFiltroTipoMov').value = '';
     document.getElementById('movFiltroSetor').value = '';
+    movLimparVeiculo();
     buscarPainelMovimentacoes();
 });
 document.getElementById('movFiltroTipoMov').addEventListener('change', () => document.getElementById('btnAplicarFiltrosMov').click());
@@ -13489,6 +13902,7 @@ document.getElementById('movFiltroSetor').addEventListener('change', () => docum
 ['movOrdemData', 'movOrdemCampo'].forEach(id => document.getElementById(id).addEventListener('change', () => buscarPainelMovimentacoes()));
 
 document.getElementById('btnAplicarFiltrosMov').addEventListener('click', () => {
+    movFecharListaProduto();
     filtroItensAvulsosAtivo = false;
     document.querySelectorAll('.col-so-avulso').forEach(el => el.style.display = 'none');
     buscarPainelMovimentacoes();
@@ -13517,6 +13931,7 @@ document.getElementById('btnFiltrarPendentesDestino').addEventListener('click', 
     document.getElementById('movFiltroTag').value = '';
     document.getElementById('movFiltroTipoMov').value = '';
     document.getElementById('movFiltroSetor').value = '';
+    movLimparVeiculo();
     filtroItensAvulsosAtivo = true;
     document.querySelectorAll('.col-so-avulso').forEach(el => el.style.display = '');
     buscarPainelMovimentacoes();
@@ -13697,8 +14112,42 @@ async function buscarPainelMovimentacoes() {
         itensAvulsos: filtroItensAvulsosAtivo,
         tipoMov: filtroItensAvulsosAtivo ? '' : document.getElementById('movFiltroTipoMov').value
     };
+    const textoProduto = movFiltroProdutoId ? '' : document.getElementById('movFiltroProdutoBusca').value.trim();
+    if (!movFiltroProdutoId) {
+        const aviso = document.getElementById('movFiltroProdutoSelecionado');
+        aviso.innerHTML = '';
+        if (textoProduto) {
+            filtros.produtoTexto = textoProduto;
+            filtros.produtoIds = movProdutosQueCasam(textoProduto).map(p => p.id);
+            aviso.innerHTML = `Filtrando: <strong>tudo com «${escapeHtml(textoProduto)}»</strong> (${filtros.produtoIds.length} produto(s) e itens avulsos) <a href="#" data-limpar-texto style="color:#b00020;">(remover)</a>`;
+            aviso.querySelector('[data-limpar-texto]').addEventListener('click', (e) => {
+                e.preventDefault();
+                document.getElementById('movFiltroProdutoBusca').value = '';
+                movBuscarPorParteDoNome();
+            });
+        }
+    }
+
+    const textoVeiculo = document.getElementById('movFiltroVeiculoBusca').value.trim();
+    const filtroVeiculo = !filtroItensAvulsosAtivo && !!(movFiltroVeiculoId || textoVeiculo);
+    const avisoVeiculo = document.getElementById('movFiltroVeiculoSelecionado');
+    avisoVeiculo.innerHTML = '';
+    // Setor e Veículo aparecem na guia de avulsos e quando há filtro por veículo
+    document.querySelectorAll('#tabelaPainelMov th.col-destino').forEach(el => { el.style.display = (filtroItensAvulsosAtivo || filtroVeiculo) ? '' : 'none'; });
 
     try {
+        if (filtroVeiculo) {
+            if (!catalogosBaixa || !catalogosBaixa.veiculos || !catalogosBaixa.veiculos.length) catalogosBaixa = await chamarGet('listarCatalogosBaixa');
+            const escolhidos = movFiltroVeiculoId
+                ? (catalogosBaixa.veiculos || []).filter(v => String(v.id) === String(movFiltroVeiculoId))
+                : movVeiculosQueCasam(textoVeiculo);
+            filtros.veiculoIds = escolhidos.map(v => v.id);
+            const rotulo = movFiltroVeiculoId && escolhidos[0] ? escapeHtml(movRotuloVeiculo(escolhidos[0])) : `${escolhidos.length} veículo(s) com «${escapeHtml(textoVeiculo)}»`;
+            avisoVeiculo.innerHTML = `Filtrando: <strong>${rotulo}</strong> <a href="#" data-limpar-veiculo style="color:#b00020;">(remover)</a>`;
+            avisoVeiculo.querySelector('[data-limpar-veiculo]').addEventListener('click', (e) => { e.preventDefault(); movLimparVeiculo(); movBuscarAposEscolha(); });
+            if (!filtros.veiculoIds.length) { corpo.innerHTML = ''; vazio.textContent = 'Nenhum veículo encontrado com esse nome ou placa.'; vazio.style.display = 'block'; return; }
+        }
+        vazio.textContent = 'Nenhuma movimentação encontrada com esses filtros.';
         let dados;
         try { dados = await chamarGet('listarMovimentacoesFiltradas', filtros); }
         catch (e) {
@@ -13782,6 +14231,12 @@ async function buscarPainelMovimentacoes() {
             });
         }
 
+        // filtro por veículo (todos os tipos): a entrada que tem saída direta na lista fica oculta, pra o item não contar duas vezes
+        if (filtroVeiculo && !filtros.tipoMov) {
+            const comSaida = new Set(lista.filter(m => m.tipo === 'saida' && m.movimentacaoOrigemId != null).map(m => m.movimentacaoOrigemId));
+            lista = lista.filter(m => !(m.tipo === 'entrada' && comSaida.has(m.id)));
+        }
+
         corpo.innerHTML = '';
         if (!lista.length) { vazio.style.display = 'block'; return; }
         lista.forEach(m => {
@@ -13794,7 +14249,11 @@ async function buscarPainelMovimentacoes() {
             const finalizado = !!(destino && destino.qtdBaixada > 0);
             const nomeSetor = (id) => { const s = (catalogosBaixa.setores || []).find(x => x.id === id); return s ? escapeHtml(s.nome) : '-'; };
             const nomeVeiculo = (id) => { const v = (catalogosBaixa.veiculos || []).find(x => x.id === id); return v ? escapeHtml(v.nome) + (v.placa ? ' — ' + escapeHtml(v.placa) : '') : '-'; };
-            const colunasAvulso = filtroItensAvulsosAtivo ? `
+            const colunasAvulso = filtroVeiculo ? `
+                <td class="col-so-avulso" style="display:none;"></td>
+                <td>${m.setorId ? nomeSetor(m.setorId) : '-'}</td>
+                <td>${m.veiculoId ? nomeVeiculo(m.veiculoId) : '-'}</td>
+            ` : filtroItensAvulsosAtivo ? `
                 <td class="col-so-avulso">${ehEntrada ? `<span class="pill" style="background:${finalizado ? '#E6F4EA' : '#FBEAE8'}; color:${finalizado ? '#1E7E34' : '#C0392B'};">${finalizado ? '✅ Finalizado' : '⏳ Pendente'}</span>` : `<span class="pill" style="background:#EAF2FD; color:#1565C0;">↳ destinação</span>`}</td>
                 <td class="col-so-avulso">${m.setorId ? nomeSetor(m.setorId) : '-'}</td>
                 <td class="col-so-avulso">${m.veiculoId ? nomeVeiculo(m.veiculoId) : '-'}</td>
@@ -15174,10 +15633,11 @@ async function carregarListaNotasEntrada() {
                 <td class="num">${titulosPorNota[n.id] || 0}</td>
                 <td class="num">${formatarMoeda(valorNota > 0 ? valorNota : valorPorNota[n.id])}${marcaValor}</td>
                 <td class="center">${n.nr_protocolo > 0 ? `<span class="tag-status">nº ${n.nr_protocolo}</span>` : '-'}</td>
-                <td class="center"><button class="btn btn-cinza btn-pequeno" data-abrir-nota="${n.id}">✏️ Abrir</button></td>
+                <td class="center" style="white-space:nowrap;"><button class="btn btn-cinza btn-pequeno" data-abrir-nota="${n.id}">✏️ Abrir</button>${n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-danfe="${n.id}" title="Ver o PDF da nota do fornecedor (DANFE), montado a partir do XML">🧾 DANFE</button>` : ''}</td>
             `;
             corpo.appendChild(tr);
         });
+        corpo.querySelectorAll('[data-danfe]').forEach(btn => btn.addEventListener('click', () => danfeAbrir(Number(btn.dataset.danfe), btn)));
         corpo.querySelectorAll('[data-abrir-nota]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const notaClicada = notas.find(n => n.id === Number(btn.dataset.abrirNota));
@@ -15448,6 +15908,12 @@ async function abrirNotaEntradaExistente(notaId) {
         document.getElementById('origemNotaEntrada').textContent = nota.tipo === 'saida'
             ? '📤 Essa é uma nota de saída (requisição). Continue adicionando produtos abaixo, se precisar.'
             : (nota.xml_original ? '📄 Essa nota foi criada a partir de um XML importado.' : '✍️ Essa nota foi criada manualmente.');
+        if (nota.xml_original && nota.tipo !== 'saida') {
+            const btnDanfe = document.createElement('button');
+            btnDanfe.type = 'button'; btnDanfe.className = 'btn btn-azul btn-pequeno'; btnDanfe.style.marginLeft = '8px'; btnDanfe.textContent = '🧾 DANFE (PDF da nota)';
+            btnDanfe.addEventListener('click', () => danfeAbrir(nota.id, btnDanfe));
+            document.getElementById('origemNotaEntrada').appendChild(btnDanfe);
+        }
 
         document.getElementById('notaNumeroNf').value = nota.numero_nf || '';
         document.getElementById('notaSerie').value = nota.serie || '';
@@ -16077,6 +16543,7 @@ document.getElementById('btnCadastrarProdutoNota').addEventListener('click', asy
     document.getElementById('npnNome').value = produtoSelecionadoItemNota ? '' : document.getElementById('notaItemProdutoBusca').value.trim();
     document.getElementById('npnValor').value = document.getElementById('notaItemValor').value || '';
     document.getElementById('npnUn').value = 'UN'; document.getElementById('npnCodExt').value = '';
+    document.getElementById('npnEmbTipo').value = ''; document.getElementById('npnEmbQtd').value = '';
     const st = document.getElementById('statusNovoProdutoNota'); st.className = 'status-msg'; st.textContent = '';
     document.getElementById('modalNovoProdutoNota').classList.add('aberto');
     document.getElementById('npnNome').focus();
@@ -16095,12 +16562,15 @@ document.getElementById('btnSalvarNovoProdutoNota').addEventListener('click', as
     const codigoExterno = document.getElementById('npnCodExt').value.trim();
     const ncmNota = normalizarNcm(document.getElementById('npnNcm').value);
     if (ncmNota === null) return erro('NCM inválido: informe os 8 dígitos ou deixe em branco.', 'npnNcm');
+    const emb = lerEmbalagemForm('npn');
+    if (emb.erro) return erro(emb.erro, emb.foco);
     const valor = parseFloat(document.getElementById('npnValor').value) || 0;
     const btn = document.getElementById('btnSalvarNovoProdutoNota'); btn.disabled = true;
     st.className = 'status-msg'; st.textContent = 'Salvando...';
     try {
         const criado = await chamarPost('salvarProduto', { produto: {
             codigoExterno: codigoExterno || null, ncm: ncmNota, nome: nomeMaiusculo, valor,
+            embalagemTipo: emb.tipo || undefined, embalagemQtd: emb.qtd || undefined,
             un: document.getElementById('npnUn').value.trim().toUpperCase() || 'UN',
             grupoId: grupoSelecionadoNovoProdutoNota.id, estoqueInicial: 0, estoque: 0,
             almoxarifadoPadraoId: almoxSelecionadoNovoProdutoNota.id, valorEstoqueInicial: null, precoMedio: null
