@@ -2035,10 +2035,12 @@
         <p class="subtitulo" id="editMovGeralInfo" style="margin-bottom:14px;"></p>
         <p class="subtitulo" id="editMovGeralAvisoTransf" style="display:none; background:#FFF3D6; border:1px solid #F0D79A; border-radius:6px; padding:8px 10px; margin-bottom:12px;"></p>
 
-        <div class="grade col2">
+        <div class="grade col4">
             <div class="campo"><label>Quantidade</label><input type="number" step="0.01" id="editMovGeralQtd"></div>
-            <div class="campo"><label>Valor unitário (R$)</label><input type="number" step="0.01" id="editMovGeralValor"></div>
+            <div class="campo"><label title="Valor que vai para o estoque: já inclui IPI, frete e desconto da nota.">Valor unitário final (R$)</label><input type="number" step="any" id="editMovGeralValor"></div>
+            <div class="campo"><label title="Quantidade × valor unitário. Digite o total e o sistema calcula o unitário.">Total da linha (R$)</label><input type="number" step="0.01" id="editMovGeralTotal"></div>
         </div>
+        <div id="editMovGeralNota" style="display:none; margin-top:8px; padding:8px 10px; border-radius:8px; background:#EFF6FF; border:1px solid #BFD7FF; font-size:.88rem;"></div>
         <div class="grade col2" style="margin-top:10px;">
             <div class="campo"><label>Tag</label><input type="text" id="editMovGeralTag"></div>
             <div class="campo" style="position:relative;">
@@ -4238,7 +4240,7 @@ async function chamarPost(acao, d) {
         return { pulados: pulados.map(p => p.nome) };
     }
     if (acao === 'editarMovimentacao') {
-        const { data: antiga, error: eSel } = await sb.from('estoque_movimentacoes').select('produto_id,tipo,qtd,valor_unit,almoxarifado_id,estoque_nota_id,movimentacao_origem_id').eq('id', d.movId).single();
+        const { data: antiga, error: eSel } = await sb.from('estoque_movimentacoes').select('produto_id,tipo,qtd,valor_unit,valor_unit_original,almoxarifado_id,estoque_nota_id,movimentacao_origem_id').eq('id', d.movId).single();
         if (eSel) throw eSel;
         // item de ENTRADA de nota com rateio: quantidade e valor ficam travados (o rateio já foi calculado em cima deles)
         if (antiga.tipo === 'entrada' && antiga.estoque_nota_id && (Number(d.novaQtd) !== Number(antiga.qtd) || (d.novoValorUnit != null && Number(d.novoValorUnit) !== Number(antiga.valor_unit)))) {
@@ -4256,13 +4258,13 @@ async function chamarPost(acao, d) {
             ? [[antiga.produto_id, sinal * (Number(d.novaQtd) - Number(antiga.qtd)), antiga.almoxarifado_id]]
             : [[antiga.produto_id, -sinal * Number(antiga.qtd), antiga.almoxarifado_id], [antiga.produto_id, sinal * Number(d.novaQtd), almoxarifadoFinal]];
         const upd = { qtd: d.novaQtd };
-        if (d.novoValorUnit != null) {
+        // só grava o valor quando ele MUDOU: regravar sem mudança apagava o «valor sem rateio», e o rateio seguinte somava frete/IPI de novo
+        if (d.novoValorUnit != null && Math.abs(Number(d.novoValorUnit) - Number(antiga.valor_unit)) > 0.0000005) {
             upd.valor_unit = d.novoValorUnit;
-            // edição manual sobrepõe qualquer rateio anterior — a partir daqui,
-            // o valor editado é a nova referência tanto pro "original" quanto
-            // pro "final" (senão o campo original ficava desatualizado, sem
-            // bater com o que a pessoa realmente editou)
-            upd.valor_unit_original = d.novoValorUnit;
+            // o «sem rateio» acompanha na mesma proporção (sem rateio nenhum, os dois ficam iguais)
+            const semRateio = Number(antiga.valor_unit_original), final = Number(antiga.valor_unit);
+            upd.valor_unit_original = (antiga.valor_unit_original != null && semRateio > 0 && final > 0 && Math.abs(semRateio - final) > 0.0000005)
+                ? Math.round((d.novoValorUnit * semRateio / final) * 1e6) / 1e6 : d.novoValorUnit;
         }
         if (d.responsavel != null) upd.responsavel = d.responsavel;
         if (d.observacao != null) upd.observacao = d.observacao;
@@ -4780,6 +4782,8 @@ const AJUDA_ESTOQUE = {
                 só os movimentos de <strong>saída</strong> usam a da saída. Isso só vale pra Baixa Direta: em "Entrada em
                 Estoque" não há saída, então os campos da saída são ignorados.</li>
                 <li><strong>Avisos (importação de XML, nota de entrada e OP rápida)</strong> — os erros que ficavam em letra pequena no rodapé aparecem numa <strong>janela no meio da tela</strong> (e ao fechar o cursor vai para o campo que falta). Na importação, se o XML <strong>já foi importado</strong> (mesma chave de acesso), o aviso vem assim que o arquivo é carregado, mostra a nota existente (botão <strong>🔎 Abrir a nota lançada</strong>) e não deixa importar de novo. Se houver nota com o <strong>mesmo número e fornecedor</strong> (por exemplo lançada à mão), o app avisa para conferir, mas deixa seguir.</li>
+                <li><strong>✏️ Corrigir um item para a nota fechar</strong> — no ✏️ do item, o <strong>valor unitário é o final</strong> (já com IPI, frete e desconto). Digite o <strong>Total da linha</strong> como deve ficar e o unitário é calculado;
+                a janela mostra quanto falta ou sobra para a nota fechar e tem o botão «Fechar a nota nesta linha». Ajuste primeiro frete/desconto/IPI no cabeçalho e depois os itens, porque mexer no cabeçalho ou adicionar item refaz o rateio.</li>
                 <li><strong>💰 IPI, ICMS-ST e outros acréscimos</strong> — na importação do XML, o que a nota cobra além do produto (IPI, ICMS-ST, frete, seguro, outras despesas, menos o desconto) já entra no valor unitário de cada item;
                 abaixo da tabela aparece «Soma dos itens × Total da nota» para conferir. Na <strong>nota manual</strong>, informe o <strong>IPI do item</strong> (total da linha, como está na nota) ao adicionar o produto
                 ou, se a nota só traz o IPI no rodapé, o campo <strong>IPI da nota a ratear</strong> do cabeçalho (dividido pelo valor de cada item). Use um ou outro para o mesmo IPI, para não somar duas vezes.</li>
@@ -14006,6 +14010,7 @@ async function abrirModalEditarMovimentacaoGeral(movId) {
             `${mov.tipo === 'entrada' ? 'Entrada' : 'Saída'} · ${prod ? prod.nome : '#' + mov.produto_id} · ${formatarDataBR(mov.data)}`;
         document.getElementById('editMovGeralQtd').value = mov.qtd;
         document.getElementById('editMovGeralValor').value = mov.valor_unit;
+        document.getElementById('editMovGeralTotal').value = arred2(Number(mov.qtd) * Number(mov.valor_unit));
         document.getElementById('editMovGeralTag').value = mov.tag || '';
         document.getElementById('editMovGeralObservacao').value = mov.observacao || '';
         document.getElementById('editMovGeralEventoBusca').value = '';
@@ -14050,7 +14055,7 @@ async function abrirModalEditarMovimentacaoGeral(movId) {
 
         // lançamento de transferência/comodato: cada transferência gera uma saída e uma entrada ligadas; mexer na quantidade/almoxarifado de uma perna desequilibraria o estoque dos dois almoxarifados
         const bloqTr = !!mov.transferencia_id, avisoTr = document.getElementById('editMovGeralAvisoTransf');
-        ['editMovGeralQtd', 'editMovGeralValor', 'editMovGeralAlmoxarifadoBusca'].forEach(id => { document.getElementById(id).disabled = bloqTr; });
+        ['editMovGeralQtd', 'editMovGeralValor', 'editMovGeralTotal', 'editMovGeralAlmoxarifadoBusca'].forEach(id => { document.getElementById(id).disabled = bloqTr; });
         avisoTr.style.display = bloqTr ? '' : 'none';
         if (bloqTr) {
             let rotTr = 'Transferência', infoEv = '';
@@ -14063,12 +14068,76 @@ async function abrirModalEditarMovimentacaoGeral(movId) {
             } catch (_) { /* só o texto do aviso */ }
             avisoTr.innerHTML = `🔁 Este lançamento faz parte da <strong>${escapeHtml(rotTr)}</strong>. <strong>Quantidade, valor e almoxarifado ficam travados</strong> para não desequilibrar o estoque dos dois almoxarifados; tag, evento, setor, plano de contas e observação podem ser ajustados. Para corrigir <strong>quantidade, almoxarifado de destino, evento ou setor</strong> use <strong>📋 Comodatos e transferências → ✏️ Editar</strong> (edita o lançamento inteiro de uma vez).${infoEv}`;
         }
+        await carregarContextoNotaDoItem(mov);
         document.getElementById('statusEditarMovGeral').textContent = '';
         document.getElementById('modalEditarMovGeral').classList.add('aberto');
     } catch (err) {
         alert('Erro ao abrir movimentação: ' + err.message);
     }
 }
+
+// item de entrada de nota: quanto a nota vale e quanto somam os OUTROS itens, para conferir o fechamento enquanto se edita
+let contextoNotaDoItem = null;
+async function carregarContextoNotaDoItem(mov) {
+    contextoNotaDoItem = null;
+    if (mov.tipo === 'entrada' && mov.estoque_nota_id && !mov.transferencia_id) {
+        try {
+            const { data: nota } = await sb.from('estoque_notas').select('numero_nf, valor_total').eq('id', mov.estoque_nota_id).maybeSingle();
+            const { data: itens, error } = await sb.from('estoque_movimentacoes').select('id, tipo, qtd, valor_unit').eq('estoque_nota_id', mov.estoque_nota_id);
+            if (error) throw error;
+            // com notas de pedido agregadas, parte dos itens está nelas: a soma daqui não fecha sozinha
+            const { data: agregadas } = await sb.from('estoque_notas').select('id').eq('nota_definitiva_id', mov.estoque_nota_id).limit(1);
+            if (nota) contextoNotaDoItem = {
+                numero: nota.numero_nf, total: (agregadas && agregadas.length) ? 0 : arred2(nota.valor_total),
+                outros: (itens || []).filter(x => x.tipo === 'entrada' && x.id !== mov.id).reduce((a, x) => a + Number(x.qtd) * Number(x.valor_unit), 0)
+            };
+        } catch (e) { console.warn('Conferência da nota na edição do item:', e); }
+    }
+    atualizarContextoNotaDoItem();
+}
+function atualizarContextoNotaDoItem() {
+    const box = document.getElementById('editMovGeralNota'), mov = movGeralOriginal;
+    if (!mov || mov.tipo !== 'entrada' || mov.transferencia_id) { box.style.display = 'none'; return; }
+    const partes = [];
+    const q = Number(mov.qtd), semRateio = Number(mov.valor_unit_original ?? mov.valor_unit), final = Number(mov.valor_unit);
+    if (Math.abs(semRateio - final) > 0.0000005) {
+        const dif = arred2(q * final) - arred2(q * semRateio);
+        partes.push(`Lançado hoje: ${formatarMoeda(q * semRateio)} sem rateio ${dif >= 0 ? '+' : '−'} <strong>${formatarMoeda(Math.abs(dif))}</strong> de frete/IPI/desconto rateados = <strong>${formatarMoeda(q * final)}</strong>.`);
+    }
+    const c = contextoNotaDoItem;
+    if (c && c.total > 0) {
+        const qtd = parseFloat(document.getElementById('editMovGeralQtd').value) || 0;
+        const linha = qtd * (parseFloat(document.getElementById('editMovGeralValor').value) || 0);
+        const soma = arred2(c.outros + linha), dif = arred2(c.total - soma), precisa = arred2(c.total - c.outros);
+        let texto = `NF ${escapeHtml(c.numero || '-')}: <strong>${formatarMoeda(c.total)}</strong> · soma dos itens: <strong>${formatarMoeda(soma)}</strong> · `;
+        if (Math.abs(dif) < 0.005) texto += '✅ fecha';
+        else {
+            texto += `⚠️ ${dif > 0 ? 'faltam' : 'sobram'} <strong>${formatarMoeda(Math.abs(dif))}</strong>`;
+            if (precisa > 0 && qtd > 0) texto += `<br><button type="button" class="btn btn-cinza btn-pequeno" data-fechar-linha="${precisa}" style="margin-top:4px;">Fechar a nota nesta linha (total ${formatarMoeda(precisa)})</button>`;
+        }
+        partes.push(texto);
+    }
+    box.style.display = partes.length ? '' : 'none';
+    box.innerHTML = partes.join('<br>');
+}
+function editMovUnitarioPeloTotal() {
+    const q = parseFloat(document.getElementById('editMovGeralQtd').value), total = parseFloat(document.getElementById('editMovGeralTotal').value);
+    if (q > 0 && total >= 0) document.getElementById('editMovGeralValor').value = unitQueFecha(total, q);
+    atualizarContextoNotaDoItem();
+}
+function editMovTotalPeloUnitario() {
+    const q = parseFloat(document.getElementById('editMovGeralQtd').value), v = parseFloat(document.getElementById('editMovGeralValor').value);
+    document.getElementById('editMovGeralTotal').value = (q > 0 && v >= 0) ? arred2(q * v) : '';
+    atualizarContextoNotaDoItem();
+}
+document.getElementById('editMovGeralTotal').addEventListener('input', editMovUnitarioPeloTotal);
+['editMovGeralQtd', 'editMovGeralValor'].forEach(id => document.getElementById(id).addEventListener('input', editMovTotalPeloUnitario));
+document.getElementById('editMovGeralNota').addEventListener('click', (e) => {
+    const botao = e.target.closest('[data-fechar-linha]');
+    if (!botao) return;
+    document.getElementById('editMovGeralTotal').value = botao.dataset.fecharLinha;
+    editMovUnitarioPeloTotal();
+});
 
 document.getElementById('btnCancelarEditarMovGeral').addEventListener('click', () => {
     document.getElementById('modalEditarMovGeral').classList.remove('aberto');
