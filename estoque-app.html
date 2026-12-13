@@ -2237,6 +2237,7 @@
             <div class="campo"><label title="Valor impresso na NF. É ele que vale para o protocolo e para dividir as parcelas.">Valor total da nota (R$) — conforme a NF</label><input type="number" step="0.01" id="notaValorTotal" value="0"></div>
             <div class="campo"><label>Valor desconto (R$)</label><input type="number" step="0.01" id="notaValorDesconto" value="0"></div>
             <div class="campo"><label>Valor frete (R$)</label><input type="number" step="0.01" id="notaValorFrete" value="0"></div>
+            <div class="campo"><label title="IPI cobrado no rodapé da nota e não informado item a item: é dividido entre os itens pelo valor de cada um.">IPI da nota a ratear (R$)</label><input type="number" step="0.01" min="0" id="notaValorIpi" value="0"></div>
             <div class="campo"><label>Responsável</label><input type="text" id="notaResponsavel"></div>
         </div>
         <div class="grade col2" style="margin-top:10px;">
@@ -2306,7 +2307,8 @@
                     </div>
                     <div class="campo"><label>Qtd</label><input type="number" step="0.01" id="notaItemQtd" value="1">
                         <label style="display:flex; align-items:center; gap:6px; font-size:0.78em; cursor:pointer; margin-top:4px; font-weight:400;" title="Em vez de 1 lançamento com a quantidade, cria 1 lançamento POR UNIDADE, cada um com seu valor — ex.: 4 compressores (um por veículo) ou 13 lavagens com valores diferentes."><input type="checkbox" id="notaItemDestrinchar" style="width:auto;"> ✂ Destrinchar (1 por linha)</label></div>
-                    <div class="campo"><label>Valor unit. (R$)</label><input type="number" step="0.01" id="notaItemValor"></div>
+                    <div class="campo"><label>Valor unit. (R$)</label><input type="number" step="0.01" id="notaItemValor">
+                        <div id="campoNotaItemIpi" style="margin-top:4px;"><label title="IPI desta linha, como está na nota (valor total, não por unidade). É somado ao custo do item.">IPI do item (R$, total da linha)</label><input type="number" step="0.01" min="0" id="notaItemIpi" placeholder="0,00"></div></div>
                 </div>
                 <div class="grade col4" style="margin-top:8px;">
                     <div class="campo" style="position:relative;">
@@ -4778,6 +4780,9 @@ const AJUDA_ESTOQUE = {
                 só os movimentos de <strong>saída</strong> usam a da saída. Isso só vale pra Baixa Direta: em "Entrada em
                 Estoque" não há saída, então os campos da saída são ignorados.</li>
                 <li><strong>Avisos (importação de XML, nota de entrada e OP rápida)</strong> — os erros que ficavam em letra pequena no rodapé aparecem numa <strong>janela no meio da tela</strong> (e ao fechar o cursor vai para o campo que falta). Na importação, se o XML <strong>já foi importado</strong> (mesma chave de acesso), o aviso vem assim que o arquivo é carregado, mostra a nota existente (botão <strong>🔎 Abrir a nota lançada</strong>) e não deixa importar de novo. Se houver nota com o <strong>mesmo número e fornecedor</strong> (por exemplo lançada à mão), o app avisa para conferir, mas deixa seguir.</li>
+                <li><strong>💰 IPI, ICMS-ST e outros acréscimos</strong> — na importação do XML, o que a nota cobra além do produto (IPI, ICMS-ST, frete, seguro, outras despesas, menos o desconto) já entra no valor unitário de cada item;
+                abaixo da tabela aparece «Soma dos itens × Total da nota» para conferir. Na <strong>nota manual</strong>, informe o <strong>IPI do item</strong> (total da linha, como está na nota) ao adicionar o produto
+                ou, se a nota só traz o IPI no rodapé, o campo <strong>IPI da nota a ratear</strong> do cabeçalho (dividido pelo valor de cada item). Use um ou outro para o mesmo IPI, para não somar duas vezes.</li>
                 <li><strong>🧮 Multiplicar (entrada por XML)</strong> — quando a nota vem em caixa/pacote e o estoque é em unidades. No botão sob a <strong>Qtd</strong>, informe quantas unidades vêm em cada embalagem (se a descrição disser, por exemplo «COM 1000», o número já vem sugerido): a <strong>quantidade é multiplicada</strong>, o <strong>valor unitário é dividido</strong> e a unidade vira UN — o total do item não muda (ex.: 12,65 CX a R$ 484,00 × 1000 = 12.650 UN a R$ 0,484; nas listas o valor aparece arredondado em 2 casas). <strong>↩ Desfazer</strong> volta como estava. Os dados fiscais continuam os do XML. A conversão não fica gravada para a próxima nota.</li>
                 <li><strong>✂ Destrinchar (1 por linha)</strong> — para quando a nota traz uma quantidade que você precisa tratar unidade a unidade (ex.: <strong>4 compressores</strong>, um para cada veículo; <strong>13 lavagens de veículo</strong> com valores diferentes). Na <strong>importação de XML</strong>, cada item com quantidade inteira tem o botão «✂ Destrinchar em N linhas»: vira N linhas de 1 (cada uma com seu valor, almoxarifado e produto; nas avulsas dá para escrever um complemento, ex.: a placa) e «↩ Juntar» desfaz. Produto novo destrinchado é criado uma vez só. Na <strong>nota manual</strong>, marque «✂ Destrinchar (1 por linha)» ao adicionar o item: abre uma janela com uma linha por unidade (valor e complemento) antes de gravar. Depois, na baixa direta, a janela «Revisar baixa direta» mostra uma linha para cada unidade — escolha o veículo de cada uma ali.</li>
                 <li><strong>Revisar a baixa direta</strong>: depois de <strong>qualquer baixa direta</strong> (importação de XML,
@@ -6146,6 +6151,13 @@ function parsearXmlNFe(xmlText) {
             vDescItem: parseFloat(get(prod, 'vDesc')) || 0,
             vFreteItem: parseFloat(get(prod, 'vFrete')) || 0,
             vOutroItem: parseFloat(get(prod, 'vOutro')) || 0,
+            // o que também entra no TOTAL da nota, além do valor do produto: IPI, ICMS-ST (+ FCP-ST), seguro, imposto de importação e IPI devolvido
+            vProdItem: parseFloat(get(prod, 'vProd')) || 0,
+            vSegItem: parseFloat(get(prod, 'vSeg')) || 0,
+            vIpiItem: parseFloat(get(ipi, 'vIPI')) || 0,
+            vStItem: (parseFloat(get(icms, 'vICMSST')) || 0) + (parseFloat(get(icms, 'vFCPST')) || 0),
+            vIiItem: parseFloat(get(grupoImp('II'), 'vII')) || 0,
+            vIpiDevolItem: parseFloat(get(det.getElementsByTagName('impostoDevol')[0], 'vIPIDevol')) || 0,
         };
     });
 
@@ -6166,6 +6178,9 @@ function parsearXmlNFe(xmlText) {
         vOutro: parseFloat(get(total, 'vOutro')) || 0,
         vICMS: parseFloat(get(total, 'vICMS')) || 0,
         vIPI: parseFloat(get(total, 'vIPI')) || 0,
+        vST: (parseFloat(get(total, 'vST')) || 0) + (parseFloat(get(total, 'vFCPST')) || 0),
+        vII: parseFloat(get(total, 'vII')) || 0,
+        vIPIDevol: parseFloat(get(total, 'vIPIDevol')) || 0,
         vPIS: parseFloat(get(total, 'vPIS')) || 0,
         vCOFINS: parseFloat(get(total, 'vCOFINS')) || 0,
         vNF: parseFloat(get(total, 'vNF')) || 0,
@@ -7201,6 +7216,7 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
         const somaVDescItens = nfe.itens.reduce((acc, it) => acc + (it.vDescItem || 0), 0);
         const somaVFreteItens = nfe.itens.reduce((acc, it) => acc + (it.vFreteItem || 0), 0);
         const somaVOutroItens = nfe.itens.reduce((acc, it) => acc + (it.vOutroItem || 0), 0);
+        const textoImpostos = [['IPI', nfe.vIPI], ['ICMS-ST', nfe.vST], ['Seguro', nfe.vSeg]].filter(([, v]) => v).map(([nome, v]) => `${nome}: <strong>${formatarMoeda(v)}</strong>`).join(' · ');
 
         document.getElementById('nfeInfo').innerHTML = `
             <strong>NF nº ${escapeHtml(nfe.nNF) || '-'}</strong> · Emitida em ${escapeHtml(formatarDataBR(nfe.dhEmi))}<br>
@@ -7208,6 +7224,7 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
             Destinatário: ${escapeHtml(nfe.destNome) || '-'}<br>
             ${nfe.chaveAcesso ? 'Chave de acesso: ' + escapeHtml(nfe.chaveAcesso) + '<br>' : ''}
             Valor dos produtos: ${formatarMoeda(nfe.vProd)}${nfe.vDesc ? ' · Desconto (total): ' + formatarMoeda(nfe.vDesc) : ''}${nfe.vFrete ? ' · Frete (total): ' + formatarMoeda(nfe.vFrete) : ''}${nfe.vOutro ? ' · Outras despesas (total): ' + formatarMoeda(nfe.vOutro) : ''}<br>
+            ${textoImpostos ? textoImpostos + ' — já somado ao valor de cada item.<br>' : ''}
             ${(somaVDescItens || somaVFreteItens || somaVOutroItens) ? `Lançado item a item: ${somaVDescItens ? 'desconto ' + formatarMoeda(somaVDescItens) + ' ' : ''}${somaVFreteItens ? 'frete ' + formatarMoeda(somaVFreteItens) + ' ' : ''}${somaVOutroItens ? 'outras despesas ' + formatarMoeda(somaVOutroItens) : ''} — já aplicado direto em cada produto abaixo, sem precisar ratear.<br>` : ''}
             Valor total da nota: ${formatarMoeda(nfe.vNF)}<br>
             ${nfe.dups.length ? nfe.dups.length + ' parcela(s) de pagamento encontrada(s) no XML.<br>' : 'Sem parcelas de pagamento no XML — informe os vencimentos no bloco <strong>Títulos / vencimentos</strong> abaixo (já entram junto com a nota).<br>'}
@@ -7219,12 +7236,12 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
         // desconto/frete que ainda sobram no NÍVEL DA NOTA (descontando o
         // que já foi lançado item a item, pra não aplicar duas vezes) —
         // esse resíduo sim precisa de rateio proporcional
-        const ajusteRateioNfe = ((nfe.vFrete || 0) - somaVFreteItens) + ((nfe.vOutro || 0) - somaVOutroItens) - ((nfe.vDesc || 0) - somaVDescItens);
+        const ajusteRateioNfe = nfeAjusteRestante(nfe);
         const blocoRateio = document.getElementById('nfeBlocoRateio');
         if (Math.abs(ajusteRateioNfe) > 0.01) {
             blocoRateio.style.display = 'block';
             document.getElementById('nfeRateioTexto').textContent =
-                `Essa nota tem ${formatarMoeda(Math.abs(ajusteRateioNfe))} de ${ajusteRateioNfe > 0 ? 'frete/despesas acessórias' : 'desconto líquido'} no total da nota (fora do que já veio item a item) pra distribuir entre os produtos. Já aplicado automaticamente abaixo — dá pra desfazer se não for o caso.`;
+                `Essa nota tem ${formatarMoeda(Math.abs(ajusteRateioNfe))} de ${ajusteRateioNfe > 0 ? 'acréscimos (IPI, ST, frete ou despesas)' : 'desconto líquido'} no total da nota (fora do que já veio item a item) pra distribuir entre os produtos. Já aplicado automaticamente abaixo — dá pra desfazer se não for o caso.`;
             document.getElementById('nfeStatusRateio').textContent = '';
         } else {
             blocoRateio.style.display = 'none';
@@ -7292,9 +7309,11 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
             // aplica direto o desconto/frete/outras despesas lançados nesse
             // item específico (exato, sem precisar ratear) — o valor unit.
             // do XML (vUnCom) ainda não considera isso
-            const ajusteProprioItem = (it.vFreteItem || 0) + (it.vOutroItem || 0) - (it.vDescItem || 0);
-            const valorTotalComAjusteProprio = (it.qCom * it.vUnCom) + ajusteProprioItem;
-            const valorUnitComAjusteProprio = it.qCom > 0 ? Math.round((valorTotalComAjusteProprio / it.qCom) * 100) / 100 : it.vUnCom;
+            const ajusteProprioItem = nfeAjusteDoItem(it);
+            const valorTotalComAjusteProprio = (it.vProdItem || it.qCom * it.vUnCom) + ajusteProprioItem;
+            const valorUnitComAjusteProprio = it.qCom > 0 ? unitQueFecha(valorTotalComAjusteProprio, it.qCom) : it.vUnCom;
+            const detalheAjuste = NFE_ACRESCIMOS.filter(([, , c]) => it[c]).map(([nome, , c]) => `${nome} ${formatarMoeda(it[c])}`)
+                .concat(it.vDescItem ? [`desconto −${formatarMoeda(it.vDescItem)}`] : []).join(', ');
             return {
                 origIdx,   // posição do item no XML (usada nos dados fiscais mesmo depois de destrinchar)
                 cProd: it.cProd,
@@ -7306,6 +7325,7 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
                 valorUnit: valorUnitComAjusteProprio,
                 valorUnitOriginal: valorUnitComAjusteProprio, // já com o ajuste próprio do item — referência pro rateio do total da nota
                 temAjusteProprio: ajusteProprioItem !== 0,
+                detalheAjuste,
                 produtoVinculadoId: match ? match.id : null,
                 criarNovo: !match,
                 almoxarifadoId: almoxarifadoPadraoSelecionadoNfe ? almoxarifadoPadraoSelecionadoNfe.id : null,
@@ -7331,11 +7351,42 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
     }
 });
 
+// valor unitário que FECHA com o total do item: 2 casas quando é exato, até 6 quando 2 casas deixariam sobra de centavos
+function unitQueFecha(total, qtd) {
+    const q = Number(qtd);
+    if (!(q > 0)) return 0;
+    const duas = Math.round((total / q) * 100) / 100;
+    return Math.abs(duas * q - total) < 0.005 ? duas : Math.round((total / q) * 1e6) / 1e6;
+}
+
+// acréscimos do total da nota (NF-e) além dos produtos: nome, campo no total e campo no item
+const NFE_ACRESCIMOS = [['IPI', 'vIPI', 'vIpiItem'], ['ICMS-ST', 'vST', 'vStItem'], ['frete', 'vFrete', 'vFreteItem'], ['seguro', 'vSeg', 'vSegItem'],
+    ['outras despesas', 'vOutro', 'vOutroItem'], ['imposto de importação', 'vII', 'vIiItem'], ['IPI devolvido', 'vIPIDevol', 'vIpiDevolItem']];
+const nfeAjusteDoItem = (it) => NFE_ACRESCIMOS.reduce((acc, [, , campo]) => acc + (it[campo] || 0), 0) - (it.vDescItem || 0);
+const nfeAjusteDaNota = (n) => NFE_ACRESCIMOS.reduce((acc, [, campo]) => acc + (n[campo] || 0), 0) - (n.vDesc || 0);
+// o que está no total da nota e NÃO veio item a item (só isso é rateado)
+const nfeAjusteRestante = (n) => nfeAjusteDaNota(n) - (n.itens || []).reduce((acc, it) => acc + nfeAjusteDoItem(it), 0);
+
+// linha «soma dos itens × total da nota» logo abaixo da tabela de itens do XML
+function nfeConferirTotal() {
+    const tabela = document.getElementById('corpoTabelaNFe').closest('table');
+    let el = document.getElementById('nfeConferencia');
+    if (!el) { el = document.createElement('div'); el.id = 'nfeConferencia'; el.style.cssText = 'margin:8px 0; padding:8px 10px; border-radius:8px; font-size:.88rem;'; tabela.insertAdjacentElement('afterend', el); }
+    if (!nfeDadosNota || !nfeDadosNota.vNF) { el.style.display = 'none'; return; }
+    const soma = Math.round(nfeItensParseados.reduce((acc, it) => acc + (Number(it.qtd) || 0) * (Number(it.valorUnit) || 0), 0) * 100) / 100;
+    const dif = Math.round((nfeDadosNota.vNF - soma) * 100) / 100;
+    const fecha = Math.abs(dif) <= 0.02;
+    el.style.display = '';
+    el.style.background = fecha ? '#F0F8F0' : '#FFF8E1';
+    el.innerHTML = `Soma dos itens: <strong>${formatarMoeda(soma)}</strong> · Total da nota: <strong>${formatarMoeda(nfeDadosNota.vNF)}</strong> · ` +
+        (fecha ? '✅ fecha' : `⚠️ diferença de <strong>${formatarMoeda(Math.abs(dif))}</strong> (${dif > 0 ? 'faltando nos itens' : 'sobrando nos itens'})`);
+}
+
 function aplicarRateioNFe() {
     if (!nfeDadosNota) return;
-    // frete e outras despesas acréscem o custo; desconto reduz — o líquido
-    // é distribuído proporcionalmente ao valor de cada item na nota
-    const ajusteTotal = (nfeDadosNota.vFrete || 0) + (nfeDadosNota.vOutro || 0) - (nfeDadosNota.vDesc || 0);
+    // IPI, ST, frete etc. somam; desconto reduz. O que veio item a item já está no valor de cada um:
+    // aqui só se distribui, proporcionalmente, o que ficou no total da nota
+    const ajusteTotal = nfeAjusteRestante(nfeDadosNota);
     const totalProdutos = nfeItensParseados.reduce((acc, it) => acc + (Number(it.qtd) * Number(it.valorUnitOriginal)), 0);
     if (totalProdutos <= 0) {
         document.getElementById('nfeStatusRateio').textContent = 'Não foi possível ratear: o total dos produtos está zerado.';
@@ -7346,7 +7397,7 @@ function aplicarRateioNFe() {
         const participacao = valorTotalOriginal / totalProdutos;
         const ajusteItem = ajusteTotal * participacao;
         const novoValorTotal = valorTotalOriginal + ajusteItem;
-        item.valorUnit = item.qtd > 0 ? nfeArredUnit(item, novoValorTotal / item.qtd) : item.valorUnitOriginal;
+        item.valorUnit = item.qtd > 0 ? unitQueFecha(novoValorTotal, item.qtd) : item.valorUnitOriginal;
         item.percentualRateio = participacao * 100;
     });
     document.getElementById('nfeStatusRateio').textContent = '✓ Rateio aplicado automaticamente — cada produto já reflete sua parte proporcional do ajuste.';
@@ -7381,7 +7432,7 @@ function nfeJuntar(idx) {
     const chave = nfeItensParseados[idx] && nfeItensParseados[idx].grupoSplit; if (!chave) return;
     const grupo = nfeItensParseados.filter(x => x.grupoSplit === chave), primeiro = nfeItensParseados.findIndex(x => x.grupoSplit === chave);
     const qtd = grupo.reduce((a, x) => a + Number(x.qtd), 0), total = grupo.reduce((a, x) => a + Number(x.qtd) * Number(x.valorUnit), 0);
-    nfeItensParseados.splice(primeiro, grupo.length, { ...grupo[0], qtd, valorUnit: qtd ? Math.round((total / qtd) * 100) / 100 : grupo[0].valorUnit, grupoSplit: null, parte: null, partes: null, complemento: '' });
+    nfeItensParseados.splice(primeiro, grupo.length, { ...grupo[0], qtd, valorUnit: qtd ? unitQueFecha(total, qtd) : grupo[0].valorUnit, grupoSplit: null, parte: null, partes: null, complemento: '' });
     renderizarTabelaNFe();
 }
 
@@ -7471,7 +7522,7 @@ function renderizarTabelaNFe() {
             </td>
             <td class="num">
                 <input type="number" step="any" class="input-qtd-pedida" value="${item.valorUnit}" data-nfe-valor="${idx}">
-                ${item.temAjusteProprio ? `<div style="font-size:0.75em; color:#2D6A4F; margin-top:2px;">✓ já inclui desc./frete do item</div>` : ''}
+                ${item.temAjusteProprio ? `<div style="font-size:0.75em; color:#2D6A4F; margin-top:2px;">✓ já inclui ${escapeHtml(item.detalheAjuste || 'ajustes do item')}</div>` : ''}
                 ${item.percentualRateio ? `<div style="font-size:0.75em; color:#8A5E12; margin-top:2px;">+${item.percentualRateio.toFixed(1)}% rateio</div>` : ''}
             </td>
             <td>
@@ -7499,6 +7550,7 @@ function renderizarTabelaNFe() {
         `;
         corpo.appendChild(tr);
     });
+    nfeConferirTotal();
     corpo.querySelectorAll('[data-nfe-emb]').forEach(btn => btn.addEventListener('click', () => nfeAbrirEmbalagem(Number(btn.dataset.nfeEmb))));
     corpo.querySelectorAll('[data-nfe-emb-desfazer]').forEach(btn => btn.addEventListener('click', () => nfeDesfazerEmbalagem(Number(btn.dataset.nfeEmbDesfazer))));
     corpo.querySelectorAll('[data-nfe-split]').forEach(btn => btn.addEventListener('click', () => nfeDestrinchar(Number(btn.dataset.nfeSplit))));
@@ -7529,13 +7581,14 @@ function renderizarTabelaNFe() {
             item.qtd = novaQtd;
             if (novaQtd > 0 && totalAnterior > 0) {
                 const unitAntes = Number(item.valorUnit);
-                item.valorUnit = nfeArredUnit(item, totalAnterior / novaQtd);
+                item.valorUnit = item.embalagem ? nfeArredUnit(item, totalAnterior / novaQtd) : unitQueFecha(totalAnterior, novaQtd);
                 // a base do rateio acompanha a nova divisão (senão «Aplicar/Remover rateio» multiplicava o total)
                 if (unitAntes > 0) item.valorUnitOriginal = nfeArredUnit(item, item.valorUnitOriginal * (totalAnterior / novaQtd) / unitAntes);
                 item.percentualRateio = null; // o percentual exibido não vale mais pra essa nova divisão
                 const inputValor = corpo.querySelector(`[data-nfe-valor="${i}"]`);
                 if (inputValor) inputValor.value = item.valorUnit;
             }
+            nfeConferirTotal();
         });
     });
     corpo.querySelectorAll('[data-nfe-valor]').forEach(inp => {
@@ -7543,6 +7596,7 @@ function renderizarTabelaNFe() {
             const item = nfeItensParseados[Number(inp.dataset.nfeValor)];
             item.valorUnit = parseFloat(inp.value) || 0;
             item.percentualRateio = null; // edição manual sobrepõe o rateio calculado
+            nfeConferirTotal();
         });
     });
     corpo.querySelectorAll('[data-nfe-almoxarifado]').forEach(sel => {
@@ -15813,6 +15867,7 @@ async function limparFormularioNota() {
     document.getElementById('notaConferenciaValores').innerHTML = '';
     document.getElementById('notaValorDesconto').value = 0;
     document.getElementById('notaValorFrete').value = 0;
+    prepararIpiNota(null);
     document.getElementById('notaValorTotalDica').textContent = '';
     notaTemTomadorXml = false;
     await preencherSelectEmpresaNota(null, null);
@@ -15926,6 +15981,7 @@ async function abrirNotaEntradaExistente(notaId) {
         valorTotalSalvoNota = Number(nota.valor_total || 0);
         document.getElementById('notaValorDesconto').value = nota.valor_desconto || 0;
         document.getElementById('notaValorFrete').value = nota.valor_frete || 0;
+        prepararIpiNota(nota);
         document.getElementById('notaResponsavel').value = nota.responsavel || '';
         document.getElementById('notaChaveAcesso').value = nota.chave_acesso || '';
         document.getElementById('notaObservacoes').value = nota.observacoes || '';
@@ -15954,6 +16010,16 @@ async function abrirNotaEntradaExistente(notaId) {
     }
 }
 
+// campos de IPI da nota manual: em nota de XML o valor é só informativo; em nota de saída o IPI do item não aparece
+function prepararIpiNota(nota) {
+    const campo = document.getElementById('notaValorIpi');
+    campo.value = (nota && nota.valor_ipi) || 0;
+    campo.disabled = !!(nota && nota.xml_original);
+    campo.title = campo.disabled ? 'Nota de XML: o IPI é o do arquivo.' : '';
+    document.getElementById('notaItemIpi').value = '';
+    document.getElementById('campoNotaItemIpi').style.display = nota && nota.tipo === 'saida' ? 'none' : '';
+}
+
 // aplica o rateio de desconto/frete a TODOS os itens já lançados
 // nessa nota, de forma automática -- toda vez que desconto/frete
 // mudar, ou um item novo for adicionado, recalcula a participação de
@@ -15970,7 +16036,10 @@ async function aplicarRateioNotaManual() {
     catch (e) { travadaPorBaixa = e.message || String(e); }
     const desconto = parseFloat(document.getElementById('notaValorDesconto').value) || 0;
     const frete = parseFloat(document.getElementById('notaValorFrete').value) || 0;
-    const ajusteTotal = frete - desconto;
+    // em nota de XML o IPI já está no valor de cada item (campo travado): não ratear de novo
+    const campoIpi = document.getElementById('notaValorIpi');
+    const ipiNota = campoIpi.disabled ? 0 : (parseFloat(campoIpi.value) || 0);
+    const ajusteTotal = frete - desconto + ipiNota;
 
     if (ajusteTotal === 0) {
         // sem desconto nem frete: cada item volta a valer exatamente
@@ -16006,12 +16075,12 @@ async function aplicarRateioNotaManual() {
         // só bloqueia se de fato mudaria algum valor
         const mudaria = itensNotaAtual.some(item => {
             const vo = Number(item.valor_unit_original ?? item.valor_unit);
-            const nv = Number(item.qtd) > 0 ? Math.round(((Number(item.qtd) * vo) + ajusteTotal * ((Number(item.qtd) * vo) / totalProdutos)) / Number(item.qtd) * 100) / 100 : vo;
+            const nv = Number(item.qtd) > 0 ? unitQueFecha((Number(item.qtd) * vo) + ajusteTotal * ((Number(item.qtd) * vo) / totalProdutos), item.qtd) : vo;
             return Math.abs(nv - Number(item.valor_unit)) > 0.001;
         });
         if (mudaria) { if (statusEl) { statusEl.style.color = 'var(--danger)'; statusEl.textContent = travadaPorBaixa; } return; }
     }
-    if (statusEl) { statusEl.style.color = ''; statusEl.textContent = 'Aplicando rateio de desconto/frete aos itens...'; }
+    if (statusEl) { statusEl.style.color = ''; statusEl.textContent = 'Aplicando rateio de desconto/frete/IPI aos itens...'; }
 
     const produtosAfetados = new Set();
     try {
@@ -16021,7 +16090,7 @@ async function aplicarRateioNotaManual() {
             const participacao = valorTotalOriginal / totalProdutos;
             const ajusteItem = ajusteTotal * participacao;
             const novoValorTotal = valorTotalOriginal + ajusteItem;
-            const novoValorUnit = Number(item.qtd) > 0 ? Math.round((novoValorTotal / Number(item.qtd)) * 100) / 100 : valorOriginal;
+            const novoValorUnit = Number(item.qtd) > 0 ? unitQueFecha(novoValorTotal, item.qtd) : valorOriginal;
 
             if (Math.abs(novoValorUnit - Number(item.valor_unit)) > 0.001) {
                 const { error } = await sb.from('estoque_movimentacoes').update({ valor_unit: novoValorUnit }).eq('id', item.id);
@@ -16041,7 +16110,7 @@ async function aplicarRateioNotaManual() {
         }
         if (statusEl) {
             statusEl.style.color = 'var(--brand-2)';
-            statusEl.textContent = '✓ Rateio de desconto/frete aplicado automaticamente aos itens.';
+            statusEl.textContent = '✓ Rateio de desconto/frete/IPI aplicado automaticamente aos itens.';
         }
     } catch (erro) {
         if (statusEl) { statusEl.style.color = 'var(--danger)'; statusEl.textContent = 'Erro ao aplicar rateio: ' + erro.message; }
@@ -16049,7 +16118,7 @@ async function aplicarRateioNotaManual() {
 }
 
 let debounceRateioNotaManual = null;
-['notaValorDesconto', 'notaValorFrete'].forEach(id => {
+['notaValorDesconto', 'notaValorFrete', 'notaValorIpi'].forEach(id => {
     document.getElementById(id).addEventListener('input', () => {
         clearTimeout(debounceRateioNotaManual);
         debounceRateioNotaManual = setTimeout(aplicarRateioNotaManual, 600);
@@ -16255,7 +16324,7 @@ function renderizarItensNota() {
             <td>${prod ? escapeHtml(prod.nome) : (m.descricao_avulsa ? escapeHtml(m.descricao_avulsa) + ' (avulso)' : ('#' + m.produto_id))}</td>
             <td class="num">${Number(m.qtd).toLocaleString('pt-BR')}</td>
             <td class="num">${formatarMoeda(valorOriginal)}</td>
-            <td class="num">${formatarMoeda(m.valor_unit)}${temRateio ? ' <span title="Já inclui rateio de desconto/frete" style="color:#8A5E12;">✓</span>' : ''}</td>
+            <td class="num">${formatarMoeda(m.valor_unit)}${temRateio ? ' <span title="Já inclui rateio de desconto/frete/IPI" style="color:#8A5E12;">✓</span>' : ''}</td>
             <td>${(() => { const a = (catalogosBaixa.almoxarifados || []).find(x => x.id === m.almoxarifado_id); return a ? escapeHtml(a.nome) : '-'; })()}</td>
             <td class="num">${formatarMoeda(subtotal)}</td>
             <td class="center">
@@ -16467,6 +16536,8 @@ document.getElementById('btnSalvarCabecalhoNota').addEventListener('click', asyn
                     valorTotal: parseFloat(document.getElementById('notaValorTotal').value) || 0,
                     valorDesconto: parseFloat(document.getElementById('notaValorDesconto').value) || 0,
                     valorFrete: parseFloat(document.getElementById('notaValorFrete').value) || 0,
+                    // nota de XML: não envia (mantém o IPI que veio do arquivo)
+                    valorIpi: document.getElementById('notaValorIpi').disabled ? undefined : (parseFloat(document.getElementById('notaValorIpi').value) || 0),
                     responsavel: document.getElementById('notaResponsavel').value.trim().toUpperCase(),
                     chaveAcesso: document.getElementById('notaChaveAcesso').value.trim(),
                     observacoes: observacoesNota,
@@ -16641,7 +16712,8 @@ function abrirDestrincharNota(n, valor, nome, avulso) {
 document.getElementById('btnAdicionarItemNota').addEventListener('click', async () => {
     if (!notaEmEdicaoId) { alert('Salve o cabeçalho da nota primeiro.'); return; }
     const qtd = parseFloat(document.getElementById('notaItemQtd').value);
-    const valorUnit = parseFloat(document.getElementById('notaItemValor').value);
+    let valorUnit = parseFloat(document.getElementById('notaItemValor').value);
+    const ipiItem = notaTipoEmEdicao === 'entrada' ? (parseFloat(document.getElementById('notaItemIpi').value) || 0) : 0;
     const nomeDigitado = document.getElementById('notaItemProdutoBusca').value.trim();
     const ehAvulso = document.getElementById('notaItemAvulso').checked;
     if (!nomeDigitado) { alert(ehAvulso ? 'Digite a descrição do item avulso.' : 'Busque ou digite o nome do produto.'); document.getElementById('notaItemProdutoBusca').focus(); return; }
@@ -16658,6 +16730,9 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
     if (!setorId) { alert('Selecione o setor.'); document.getElementById('notaItemSetorBusca').focus(); return; }
     if (!eventoSelecionadoNotaItem) { alert('Informe o evento.'); document.getElementById('notaItemEventoBusca').focus(); return; }
     if (!planoContasSelecionadoNotaItem) { alert('Informe o plano de contas.'); document.getElementById('notaItemPlanoContasBusca').focus(); return; }
+
+    // IPI da linha entra no custo: (quantidade × valor + IPI) ÷ quantidade
+    if (ipiItem > 0) valorUnit = unitQueFecha(qtd * valorUnit + ipiItem, qtd);
 
     // «Destrinchar»: uma linha por unidade, com valor (e complemento) de cada uma — escolhidos antes de gravar
     let linhasSeparadas = null;
@@ -16742,6 +16817,7 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
         document.getElementById('notaItemProdutoSelecionado').textContent = '';
         document.getElementById('notaItemQtd').value = 1;
         document.getElementById('notaItemValor').value = '';
+        document.getElementById('notaItemIpi').value = '';
         produtoSelecionadoItemNota = null;
         if (ehAvulso) atualizarModoAvulsoItemNota();   // modo avulso continua ligado (vários avulsos seguidos); só repõe o aviso
         // Almoxarifado/Setor/Evento/Plano de Contas ficam como estavam de
