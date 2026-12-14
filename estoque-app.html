@@ -4491,7 +4491,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque',
-    ultimaRevisao: '13/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '14/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -4816,7 +4816,7 @@ const AJUDA_ESTOQUE = {
                 entrada.</li>
                 <li><strong>Coluna Protocolo</strong>: mostra o número do protocolo
                 (<strong>nº 57</strong>, por exemplo) da nota, ou <strong>-</strong> se ela ainda não
-                foi protocolada. O protocolo é gerado pelo botão <strong>📮 Protocolo</strong> (no topo da aba Notas).</li>
+                foi protocolada; <strong>clicar no número</strong> abre o PDF daquele protocolo (para quem tem a permissão de Protocolo). O protocolo é gerado pelo botão <strong>📮 Protocolo</strong> (no topo da aba Notas).</li>
                 <li><strong>Baixar itens da nota</strong>: pega os itens de uma nota de entrada já
                 salva e gera as saídas pra setor/veículo/evento/plano de contas — dá pra dividir a
                 quantidade de um mesmo item entre destinos diferentes, e pra baixar aos poucos, em
@@ -14985,7 +14985,7 @@ function renderizarTabelaProtocolo(notas, somaPorNota) {
             <td>${escapeHtml(n.nome_fornecedor) || '-'}</td>
             <td class="num">${n.boleto_grupo_id ? '<span class="subtitulo">boleto unido</span>' : (somaPorNota[n.id] ? formatarMoeda(somaPorNota[n.id]) : '-')}</td>
             <td class="num">${formatarMoeda(n.valor_total)}${diverge ? ' <span style="color:#b00020;" title="' + escapeHtml(diverge) + '">⚠</span>' : ''}</td>
-            <td class="center">${n.nr_protocolo > 0 ? `<span class="tag-status">nº ${n.nr_protocolo}</span>` : '-'}</td>
+            <td class="center">${cartaoProtocolo(n.nr_protocolo)}</td>
         </tr>
     `;
     }).join('');
@@ -15060,6 +15060,38 @@ document.getElementById('btnGerarProtocolo').addEventListener('click', async () 
     } finally {
         btn.textContent = '📮 Gerar protocolo';
     }
+});
+
+// cartãozinho «nº X» das listas: clicar abre o PDF daquele protocolo (só para quem tem a permissão de Protocolo)
+function cartaoProtocolo(nr) {
+    if (!(nr > 0)) return '-';
+    if (!temPermissaoEstoque('protocolo')) return `<span class="tag-status">nº ${Number(nr)}</span>`;
+    return `<button type="button" class="tag-status" data-ver-protocolo="${Number(nr)}" title="Abrir o PDF do protocolo ${Number(nr)}" style="border:0; cursor:pointer; font-family:inherit; text-decoration:underline; white-space:nowrap;">nº ${Number(nr)} 👁</button>`;
+}
+
+async function abrirPdfProtocoloPeloCartao(nr, botao) {
+    // a aba é aberta já no clique: depois de buscar os dados o navegador (principalmente no celular) pode bloquear a janela nova
+    const janela = window.open('', '_blank');
+    if (janela) janela.document.write('<p style="font-family:sans-serif; padding:24px;">Montando o PDF do protocolo...</p>');
+    botao.disabled = true;
+    try {
+        let formato = 'completo';
+        try { const f = localStorage.getItem('estoque_protocolo_formato'); if (f === 'resumido') formato = f; } catch (e) { /* sem storage */ }
+        const resultado = await construirPdfProtocolo(nr, formato);
+        if (!resultado) { if (janela) janela.close(); return; }
+        const url = URL.createObjectURL(resultado.blob);
+        if (janela) janela.location.href = url;
+        else window.open(url, '_blank');
+    } catch (e) {
+        if (janela) janela.close();
+        alert('Não consegui abrir o PDF do protocolo ' + nr + ': ' + e.message);
+    } finally {
+        botao.disabled = false;
+    }
+}
+document.addEventListener('click', (e) => {
+    const botao = e.target.closest('[data-ver-protocolo]');
+    if (botao) abrirPdfProtocoloPeloCartao(Number(botao.dataset.verProtocolo), botao);
 });
 
 /* ---------- histórico de protocolos gerados, com PDF ---------- */
@@ -15755,7 +15787,7 @@ async function carregarListaNotasEntrada() {
                 <td class="num">${itensPorNota[n.id] || 0}</td>
                 <td class="num">${titulosPorNota[n.id] || 0}</td>
                 <td class="num">${formatarMoeda(valorNota > 0 ? valorNota : valorPorNota[n.id])}${marcaValor}</td>
-                <td class="center">${n.nr_protocolo > 0 ? `<span class="tag-status">nº ${n.nr_protocolo}</span>` : '-'}</td>
+                <td class="center">${cartaoProtocolo(n.nr_protocolo)}</td>
                 <td class="center" style="white-space:nowrap;"><button class="btn btn-cinza btn-pequeno" data-abrir-nota="${n.id}">✏️ Abrir</button>${n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-danfe="${n.id}" title="Ver o PDF da nota do fornecedor (DANFE), montado a partir do XML">🧾 DANFE</button>` : ''}</td>
             `;
             corpo.appendChild(tr);
