@@ -522,6 +522,14 @@
                 <option value="pago">Só pagos/quitados</option>
                 <option value="aberto" selected>Só em aberto</option>
               </select>
+              <select id="ordemTitulos" title="Ordem em que os títulos aparecem na lista">
+                <option value="venc_asc">Ordem: vencimento ↑ (mais antigo)</option>
+                <option value="venc_desc">Ordem: vencimento ↓ (mais distante)</option>
+                <option value="valor_asc">Ordem: valor ↑ (menor)</option>
+                <option value="valor_desc">Ordem: valor ↓ (maior)</option>
+                <option value="titulo">Ordem: título (A–Z)</option>
+                <option value="pessoa">Ordem: fornecedor/cliente (A–Z)</option>
+              </select>
               <select id="filtroContaTitulo" title="Mostra só os títulos da conta de pagamento escolhida (ou os que ainda estão sem conta)"><option value="">Todas as contas</option></select>
               <div class="filtro-periodo">
                 <label>De <input type="date" id="filtroTituloDataInicio"></label>
@@ -810,7 +818,10 @@
         </div>
         <div id="avisoParcelamentoVinculado" style="display:none; background:var(--brand-soft); border:1px solid var(--brand-2); border-radius:9px; padding:10px 14px; margin-bottom:14px; font-size:.85rem; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
           <span id="textoParcelamentoVinculado"></span>
-          <button type="button" class="btn-novo" id="btnVerParcelasVinculadas" style="white-space:nowrap; background:var(--brand-2); padding:7px 14px;">📋 Ver parcelas</button>
+          <span style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-novo" id="btnVerParcelasVinculadas" style="white-space:nowrap; background:var(--brand-2); padding:7px 14px;">📋 Ver parcelas</button>
+            <button type="button" class="btn-novo" id="btnMaisParcelas" style="white-space:nowrap; padding:7px 14px;" title="Lança novas parcelas na MESMA operação (ex.: renovação de um contrato)">➕ Incluir mais parcelas</button>
+          </span>
         </div>
         <div class="field-row">
           <div class="field-group">
@@ -995,6 +1006,37 @@
   </div>
 
   <!-- ================= MODAL: PARCELAS DO PARCELAMENTO ================= -->
+  <div class="modal-lista-overlay" id="modalMaisParcelas">
+    <div class="modal-lista">
+      <div class="modal-lista-head">
+        <h3>Incluir mais parcelas na mesma operação</h3>
+        <button class="drawer-close" id="btnFecharModalMaisParcelas">✕</button>
+      </div>
+      <div class="modal-lista-body">
+        <p style="font-size:.82rem; color:var(--muted); margin-bottom:12px;" id="mpResumo"></p>
+        <div class="field-row-3">
+          <div class="field-group"><label>Quantas parcelas</label><input type="number" id="mpQtd" min="1" max="120" step="1" value="12"></div>
+          <div class="field-group"><label>Valor de cada uma</label><input type="number" id="mpValor" step="0.01"></div>
+          <div class="field-group"><label>1º vencimento</label><input type="date" id="mpVenc"></div>
+        </div>
+        <div class="field-row-3">
+          <div class="field-group"><label>Repetição</label><select id="mpRegra"><option value="mes">Todo mês</option><option value="dias">A cada N dias</option></select></div>
+          <div class="field-group"><label>Dias (se a cada N)</label><input type="number" id="mpDias" min="1" step="1" value="30" disabled></div>
+          <div class="field-group"><label>Numeração</label><select id="mpNumeracao"><option value="continuar">Continuar</option><option value="recomecar">Recomeçar em 1</option></select></div>
+        </div>
+        <div class="field-group"><label>Título (sem o «Parcela x/y»)</label><input type="text" id="mpTitulo"></div>
+        <div class="field-group"><label>Observação</label><input type="text" id="mpObs" placeholder="Ex.: Renovação 2027"></div>
+        <div class="field-group"><label>Conta de pagamento</label><select id="mpConta"></select></div>
+        <label style="font-size:.8rem; font-weight:600; display:block; margin-bottom:6px;">Parcelas que serão criadas (pode ajustar data e valor de cada uma)</label>
+        <div id="mpLinhas" style="display:flex; flex-direction:column; gap:6px;"></div>
+        <div id="mpSoma" style="font-size:.8rem; color:var(--muted); margin-top:6px;"></div>
+      </div>
+      <div class="modal-lista-add">
+        <button class="btn-novo" id="btnGravarMaisParcelas" style="width:100%;">Incluir parcelas</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-lista-overlay" id="modalParcelasVinculadas">
     <div class="modal-lista">
       <div class="modal-lista-head">
@@ -4288,6 +4330,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <ul>
           <li><strong>Parcelar esse título</strong>: transforma um valor total em várias parcelas, com
           vencimentos por intervalo fixo em dias (7/10/15/30 ou outro) ou sempre no mesmo dia do mês.</li>
+          <li><strong>➕ Incluir mais parcelas</strong> (renovação ou continuação): abra qualquer título da operação e use o botão. Informe quantidade, valor de cada uma e 1º vencimento (já vêm sugeridos a partir da última parcela) e ajuste linha a linha se precisar. Entram em aberto, na <strong>mesma operação</strong> e com o <strong>mesmo rateio</strong> — se o evento ou o plano mudam na renovação, faça um lançamento novo (mudar o rateio aqui mudaria também o das parcelas antigas).</li>
+          <li><strong>Ordem da lista</strong>: escolha no alto por vencimento ou valor (crescente/decrescente), título ou fornecedor/cliente (A–Z). A escolha fica lembrada neste navegador.</li>
           <li><strong>Mínimo de dias p/ vencer</strong>: trava contra erro de digitação de data — não
           deixa lançar um vencimento distante demais no passado sem querer. Só aumente esse número se for
           proposital (lançamento retroativo de verdade). Além dela existe uma <strong>trava fixa de datas</strong> (09/12/2026): o vencimento não pode ficar a mais de <strong>400 dias no passado</strong> nem a mais de <strong>5 anos no futuro</strong> — vale para título novo, parcelas e para qualquer vencimento <em>alterado</em> (tela e banco recusam, com a mensagem «Confira o ano digitado»; título antigo já gravado continua podendo ser baixado). Esses limites podem ser ajustados por unidade (tabela <code>servir_trava_datas</code>, via SQL).</li>
@@ -4971,6 +5015,17 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     const valores = [...formas(t.valor_titulo), ...formas(valorLiquidoTitulo(t))];
     return valores.some(v => [...termos].some(x => x && v.includes(x)));
   }
+  // ORDEM DA LISTA (14/12/2026): só muda a ordem de exibição; empate = vencimento e depois o mais antigo. Sem pessoa/título vai para o fim.
+  const COLADOR_TITULOS = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });   // numeric: «Parcela 2/12» antes de «10/12»
+  function ordenarTitulos(lista){
+    const venc = (a, b) => String(a.data_vencimento || '').localeCompare(String(b.data_vencimento || ''));
+    const texto = (de) => (a, b) => { const x = de(a), y = de(b); return !x !== !y ? (x ? -1 : 1) : COLADOR_TITULOS.compare(x, y); };
+    const valor = (a, b) => (Number(a.valor_titulo) || 0) - (Number(b.valor_titulo) || 0);
+    const por = { venc_asc: venc, venc_desc: (a, b) => venc(b, a), valor_asc: valor, valor_desc: (a, b) => valor(b, a),
+      titulo: texto(t => t.titulo || t.pessoa?.nome || ''), pessoa: texto(t => t.pessoa?.nome || t.descricao_avulsa || '') };
+    const f = por[document.getElementById('ordemTitulos').value] || venc;
+    return lista.slice().sort((a, b) => f(a, b) || venc(a, b) || a.id - b.id);
+  }
   function atualizarEstadoFiltrosPorOperacao(){
     const ativo = !!document.getElementById('filtroCodigoOperacao').value.trim();
     ['filtroBuscaTitulo', 'filtroTipoTitulo', 'filtroStatusPagamento', 'filtroContaTitulo', 'filtroTituloDataInicio', 'filtroTituloDataFim', 'btnToggleFiltroAvancado'].forEach(id => {
@@ -5054,7 +5109,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     mapaContasTitulo = new Map(todasContas.map(c => [c.id, c])); mapaEmpresasTitulo = new Map(todasEmpresas.map(e => [e.id, e]));
     const assin = assinaturaFiltroTitulos(); if(assin !== titulosAssinaturaFiltro){ titulosAssinaturaFiltro = assin; titulosLimiteTela = TITULOS_LIMITE_INICIAL; }
     atualizarFiltroContaTitulo();
-    const filtrados = obterTitulosFiltrados();
+    const filtrados = ordenarTitulos(obterTitulosFiltrados());
     document.getElementById('resumoQtdTitulos').textContent = filtrados.length;
     const totalPagar = filtrados.filter(t => t.tipo_movimento === 'PAGAR').reduce((acc, t) => acc + Number(t.valor_titulo), 0);
     const totalReceber = filtrados.filter(t => t.tipo_movimento === 'RECEBER').reduce((acc, t) => acc + Number(t.valor_titulo), 0);
@@ -5137,6 +5192,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   document.getElementById('filtroTipoTitulo').addEventListener('change', renderizarListaTitulos);
   document.getElementById('filtroStatusPagamento').addEventListener('change', renderizarListaTitulos);
   document.getElementById('filtroContaTitulo').addEventListener('change', renderizarListaTitulos);
+  try{ const o = localStorage.getItem('fin_titulos_ordem'); if(o && [...document.getElementById('ordemTitulos').options].some(x => x.value === o)) document.getElementById('ordemTitulos').value = o; } catch(e){ /* sem localStorage */ }
+  document.getElementById('ordemTitulos').addEventListener('change', (ev) => { try{ localStorage.setItem('fin_titulos_ordem', ev.target.value); } catch(e){} renderizarListaTitulosMantendoMarcas(); });
   const refiltrarPorDataTitulos = comAtrasoTitulos(renderizarListaTitulos, 700);
   document.getElementById('filtroTituloDataInicio').addEventListener('change', refiltrarPorDataTitulos);
   document.getElementById('filtroTituloDataFim').addEventListener('change', refiltrarPorDataTitulos);
@@ -5484,6 +5541,100 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   });
   document.getElementById('btnFecharModalParcelasVinculadas').addEventListener('click', () => document.getElementById('modalParcelasVinculadas').classList.remove('show'));
 
+  // INCLUIR MAIS PARCELAS NA MESMA OPERAÇÃO (14/12/2026): renovação/continuação. Entram em aberto; o rateio é o da operação (não é copiado).
+  let mpBase = null;
+  const semParcela = (s) => String(s || '').replace(/\s*(--\s*)?Parcela\s+\d+\s*\/\s*\d+/gi, '').replace(/\s*--\s*$/, '').trim();
+  const semBaixaParcial = (s) => String(s || '').replace(/\s*(--\s*)?(Baixa parcial \([^)]*\)|Saldo remanescente da baixa parcial do título #\S+)/gi, '').trim();
+  // soma meses mantendo o dia pedido (31 vira o último dia do mês curto)
+  function mpSomaMeses(iso, n, dia){
+    const [a, m, d] = iso.split('-').map(Number), alvo = new Date(a, m - 1 + n, 1), ult = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+    return extDataISO(new Date(alvo.getFullYear(), alvo.getMonth(), Math.min(dia || d, ult)));
+  }
+  function mpSomaDias(iso, n){ const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return extDataISO(d); }
+  async function mpAbrir(operacaoId){
+    const { data, error } = await sb.from('financeiro_titulos').select('*, pessoa(codigo, nome), unidade_operacao(codigo)').eq('unidade_negocio_id', agenciaId).eq('operacao_id', operacaoId).order('data_vencimento').order('id');
+    if(error || !data || !data.length){ alert('Não consegui ler as parcelas desta operação' + (error ? ': ' + error.message : '.')); return; }
+    const normais = data.filter(t => !/Saldo remanescente da baixa parcial/i.test(t.observacao || ''));
+    const ult = (normais.length ? normais : data)[(normais.length || data.length) - 1];
+    const nums = data.map(t => /Parcela\s+(\d+)\s*\/\s*(\d+)/i.exec(t.titulo || '') || /Parcela\s+(\d+)\s*\/\s*(\d+)/i.exec(t.observacao || '')).filter(Boolean).map(x => Number(x[1]));
+    mpBase = { operacaoId, titulos: data, ult, codigo: data[0].unidade_operacao?.codigo ?? operacaoId, ultimaParcela: nums.length ? Math.max(...nums) : data.length };
+    const nome = ult.pessoa?.nome || ult.descricao_avulsa || 'sem cliente/fornecedor';
+    document.getElementById('mpResumo').innerHTML = `Operação <strong>#${mpBase.codigo}</strong> — ${escapeHtml(nome)} · ${data.length} título(s) hoje; o último vence em <strong>${formatarData(ult.data_vencimento)}</strong> (${formatarMoeda(ult.valor_titulo)}).<br>As novas entram <strong>em aberto</strong>, com o mesmo fornecedor/cliente e o <strong>mesmo rateio</strong> (empresa, evento, setor e plano) da operação; a competência é o mês de cada vencimento.`;
+    document.getElementById('mpQtd').value = 12;
+    document.getElementById('mpValor').value = Number(ult.valor_titulo).toFixed(2);
+    document.getElementById('mpVenc').value = mpSomaMeses(String(ult.data_vencimento).slice(0, 10), 1);
+    document.getElementById('mpRegra').value = 'mes'; document.getElementById('mpDias').value = 30; document.getElementById('mpDias').disabled = true;
+    document.getElementById('mpNumeracao').value = 'continuar';
+    document.getElementById('mpTitulo').value = semParcela(ult.titulo);
+    document.getElementById('mpObs').value = semBaixaParcial(semParcela(ult.observacao));
+    document.getElementById('mpConta').innerHTML = todasContas.filter(c => c.ativo !== false || c.id === ult.id_conta_pagamento).map(c => `<option value="${c.id}">${escapeHtml((c.codigo != null ? c.codigo + ' — ' : '') + c.nome)}</option>`).join('');
+    document.getElementById('mpConta').insertAdjacentHTML('afterbegin', '<option value="">— sem conta —</option>');
+    document.getElementById('mpConta').value = ult.id_conta_pagamento ? String(ult.id_conta_pagamento) : '';
+    mpGerarLinhas();
+    document.getElementById('modalMaisParcelas').classList.add('show');
+  }
+  function mpRotulos(qtd){
+    const continuar = document.getElementById('mpNumeracao').value === 'continuar', ini = continuar ? mpBase.ultimaParcela + 1 : 1, total = ini + qtd - 1;
+    return Array.from({ length: qtd }, (_, i) => `Parcela ${ini + i}/${total}`);
+  }
+  function mpGerarLinhas(){
+    const qtd = Math.min(120, Math.max(0, parseInt(document.getElementById('mpQtd').value) || 0)), venc = document.getElementById('mpVenc').value;
+    const valor = parseFloat(document.getElementById('mpValor').value) || 0, porDias = document.getElementById('mpRegra').value === 'dias', dias = Math.max(1, parseInt(document.getElementById('mpDias').value) || 30);
+    const rot = mpRotulos(qtd), dia = venc ? Number(venc.slice(8, 10)) : 0;
+    document.getElementById('mpLinhas').innerHTML = !venc || !qtd ? '' : rot.map((r, i) => `
+      <div data-mp-linha style="display:flex; gap:8px; align-items:center;">
+        <span style="width:110px; font-size:.8rem; font-weight:600;">${r}</span>
+        <input type="date" data-mp="venc" value="${porDias ? mpSomaDias(venc, i * dias) : mpSomaMeses(venc, i, dia)}" style="flex:1; padding:6px;">
+        <input type="number" step="0.01" data-mp="valor" value="${valor.toFixed(2)}" style="width:130px; padding:6px; text-align:right;">
+      </div>`).join('');
+    document.querySelectorAll('#mpLinhas [data-mp="valor"]').forEach(i => i.addEventListener('input', mpSomar));
+    mpSomar();
+  }
+  function mpSomar(){
+    const v = [...document.querySelectorAll('#mpLinhas [data-mp="valor"]')].map(i => parseFloat(i.value) || 0);
+    document.getElementById('mpSoma').innerHTML = `${v.length} parcela(s) · total <strong>${formatarMoeda(v.reduce((a, x) => a + x, 0))}</strong>`;
+    document.getElementById('btnGravarMaisParcelas').textContent = `Incluir ${v.length} parcela(s)`;
+  }
+  ['mpQtd', 'mpValor', 'mpVenc', 'mpDias', 'mpRegra', 'mpNumeracao'].forEach(i => document.getElementById(i).addEventListener('change', () => {
+    document.getElementById('mpDias').disabled = document.getElementById('mpRegra').value !== 'dias';
+    if(mpBase) mpGerarLinhas();
+  }));
+  document.getElementById('btnMaisParcelas').addEventListener('click', () => mpAbrir(Number(document.getElementById('btnMaisParcelas').dataset.operacaoId)));
+  document.getElementById('btnFecharModalMaisParcelas').addEventListener('click', () => document.getElementById('modalMaisParcelas').classList.remove('show'));
+  document.getElementById('btnGravarMaisParcelas').addEventListener('click', async () => {
+    if(!mpBase) return;
+    const linhas = [...document.querySelectorAll('#mpLinhas [data-mp-linha]')].map(l => ({ venc: l.querySelector('[data-mp="venc"]').value, valor: Math.round((parseFloat(l.querySelector('[data-mp="valor"]').value) || 0) * 100) / 100 }));
+    if(!linhas.length || linhas.some(l => !l.venc || !(l.valor > 0))){ alert('Informe a quantidade, o 1º vencimento e um valor maior que zero em todas as parcelas.'); return; }
+    for(const l of linhas){ const eV = await erroVencimentoDigitado(l.venc, 'vencimento da parcela'); if(eV){ alert(eV); return; } }
+    const ult = mpBase.ult, rot = mpRotulos(linhas.length), tituloBase = document.getElementById('mpTitulo').value.trim(), obs = document.getElementById('mpObs').value.trim(), conta = document.getElementById('mpConta').value;
+    // mesmo mês de um título que já existe = provável inclusão repetida
+    const meses = new Set(mpBase.titulos.map(t => String(t.data_vencimento || '').slice(0, 7))), repetidos = linhas.filter(l => meses.has(l.venc.slice(0, 7)));
+    const total = linhas.reduce((a, l) => a + l.valor, 0);
+    if(!confirm(`${repetidos.length ? `⚠ ATENÇÃO: já existe título desta operação em ${repetidos.length} dos meses informados (ex.: ${repetidos[0].venc.slice(5, 7)}/${repetidos[0].venc.slice(0, 4)}). Confira se estas parcelas já não foram lançadas.\n\n` : ''}Incluir ${linhas.length} parcela(s), total ${formatarMoeda(total)}, na operação #${mpBase.codigo}?\nVencimentos de ${formatarData(linhas[0].venc)} a ${formatarData(linhas[linhas.length - 1].venc)}.`)) return;
+    // título que veio de outro módulo (nota do Estoque, ordem do Staff…) não repete a origem, para o módulo de origem não mexer nas parcelas novas
+    const deOutroModulo = ['estoque', 'staff', 'parceiros', 'armarinho'].includes(ult.origem);
+    const btn = document.getElementById('btnGravarMaisParcelas'); btn.disabled = true; btn.textContent = 'Incluindo...';
+    try{
+      // uma gravação só: ou entram todas, ou nenhuma
+      const { error } = await sb.from('financeiro_titulos').insert(linhas.map((l, i) => ({
+        unidade_negocio_id: agenciaId, operacao_id: mpBase.operacaoId, tipo_movimento: ult.tipo_movimento,
+        origem: deOutroModulo ? 'manual' : ult.origem, id_registro_na_origem: deOutroModulo ? null : ult.id_registro_na_origem,
+        id_fornecedor_cliente: ult.id_fornecedor_cliente, descricao_avulsa: ult.descricao_avulsa,
+        titulo: (tituloBase ? tituloBase + ' -- ' : '') + rot[i], documento_fiscal: ult.documento_fiscal,
+        observacao: (obs ? obs + ' -- ' : '') + rot[i], valor_titulo: l.valor, data_vencimento: l.venc, data_competencia: l.venc.slice(0, 7) + '-01',
+        id_conta_pagamento: conta ? Number(conta) : null,
+      })));
+      if(error) throw new Error(error.message);
+      await registrarSentinela('financeiro_titulo_criado', `Incluiu ${linhas.length} parcela(s) (${formatarMoeda(total)}) na operação #${mpBase.codigo} "${tituloBase}" -- vencimentos de ${formatarData(linhas[0].venc)} a ${formatarData(linhas[linhas.length - 1].venc)}`);
+      document.getElementById('modalMaisParcelas').classList.remove('show');
+      document.getElementById('modalTitulo').classList.remove('show');
+      await carregarTitulos();
+      alert(`${linhas.length} parcela(s) incluída(s) na operação #${mpBase.codigo}.`);
+    } catch(erro){
+      alert('Erro ao incluir as parcelas (nenhuma foi criada): ' + erro.message);
+    } finally{ btn.disabled = false; mpSomar(); }
+  });
+
   document.getElementById('btnSalvarAjustesParcelas').addEventListener('click', async () => {
     const linhas = document.querySelectorAll('[data-linha-parcela-vinculada]');
     const btn = document.getElementById('btnSalvarAjustesParcelas');
@@ -5652,10 +5803,12 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       // outros títulos que compartilham a MESMA operação -- indica que
       // esse título faz parte de um parcelamento
       const outrasParcelas = t.operacao_id ? todosTitulos.filter(x => x.operacao_id === t.operacao_id && x.id !== t.id) : [];
-      if(outrasParcelas.length){
-        document.getElementById('textoParcelamentoVinculado').textContent = `Faz parte de um parcelamento com mais ${outrasParcelas.length} parcela(s).`;
+      if(t.operacao_id){
+        document.getElementById('textoParcelamentoVinculado').textContent = outrasParcelas.length ? `Faz parte de um parcelamento com mais ${outrasParcelas.length} parcela(s).` : 'Vai renovar ou continuar este lançamento?';
         document.getElementById('avisoParcelamentoVinculado').style.display = 'flex';
+        document.getElementById('btnVerParcelasVinculadas').style.display = outrasParcelas.length ? '' : 'none';
         document.getElementById('btnVerParcelasVinculadas').dataset.operacaoId = t.operacao_id;
+        document.getElementById('btnMaisParcelas').dataset.operacaoId = t.operacao_id;
       }
     } else {
       document.getElementById('tituloModalTitulo').textContent = 'Novo título';
