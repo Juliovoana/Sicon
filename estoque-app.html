@@ -3644,6 +3644,22 @@ async function erroVencimentoDigitado(iso, rotulo, isoOriginal) {
     if (dias > t.futuro) return `Data de ${rotulo} inválida (${br}): está a mais de ${t.futuro} dias no futuro. Confira o ano digitado.`;
     return '';
 }
+/* VENCIMENTO ANTES DA DATA DA NOTA (15/12/2026): o vencimento não pode ser menor que a «Data da nota» (emissão). Pegou um erro de ano: nota de 30/12/2026 com vencimento 10/01/2026
+   (era 2027). Só confere data NOVA ou ALTERADA (isoOriginal = a que já estava gravada) e respeita o liga/desliga da trava de datas da unidade. Sem data da nota, não confere
+   (a data de ENTRADA não vale: lançar hoje uma nota que já venceu é normal). */
+async function erroVencimentoAntesDaNota(iso, dataNota, rotulo, isoOriginal) {
+    const v = String(iso || '').slice(0, 10), n = String(dataNota || '').slice(0, 10);
+    if (!v || !n || v === String(isoOriginal || '').slice(0, 10)) return '';
+    const t = await carregarTravaDatas(); if (!t.ativa) return '';
+    if (v >= n) return '';
+    const br = (x) => x.split('-').reverse().join('/');
+    return `O ${rotulo} (${br(v)}) é anterior à data da nota (${br(n)}). Confira o ano digitado.`;
+}
+async function dataEmissaoDaNota(notaId) {
+    if (!notaId) return '';
+    const { data } = await sb.from('estoque_notas').select('data_emissao').eq('id', notaId).maybeSingle();
+    return data && data.data_emissao ? String(data.data_emissao).slice(0, 10) : '';
+}
 async function chamarPost(acao, d) {
     if (acao === 'desfazerProtocolo') {
         // função atômica no banco (estoque-desfazer-protocolo.sql): só o ÚLTIMO protocolo, e só se o Sicon ainda não sincronizou
@@ -3700,7 +3716,9 @@ async function chamarPost(acao, d) {
         // saída nunca tem fornecedor de verdade (isso é conceito de
         // entrada) — em vez de deixar em branco, identifica que saiu do
         // almoxarifado
-        const fornecedorNomeFinal = m.fornecedorNome || (m.tipo === 'saida' ? 'Almoxarifado' : null);
+        // baixa direta (ligada a uma entrada) mantém o fornecedor da entrada
+        const daEntrada = m.tipo === 'saida' ? await fornecedorDaEntrada(m.movimentacaoOrigemId) : null;
+        const fornecedorNomeFinal = m.fornecedorNome || (daEntrada && daEntrada.fornecedor_nome) || (m.tipo === 'saida' ? 'Almoxarifado' : null);
         const { data: movInserida, error: e1 } = await sb.from('estoque_movimentacoes').insert({
             data: m.data, produto_id: m.produtoId || null, descricao_avulsa: m.descricaoAvulsa || null, tipo: m.tipo, qtd: m.qtd, valor_unit: m.valorUnit,
             // quando não vem valor original (lançamento manual, sem rateio de
@@ -3708,7 +3726,7 @@ async function chamarPost(acao, d) {
             valor_unit_original: m.valorUnitOriginal != null ? m.valorUnitOriginal : m.valorUnit,
             tag: m.tag || '', evento: m.evento || '', observacao: m.observacao || '', responsavel: m.responsavel || '',
             projeto_id: m.projetoId || null, item_projeto_id: m.itemProjetoId || null,
-            nf_numero: m.nfNumero || null, fornecedor_cnpj: m.fornecedorCnpj || null, fornecedor_nome: fornecedorNomeFinal,
+            nf_numero: m.nfNumero || (daEntrada && daEntrada.nf_numero) || null, fornecedor_cnpj: m.fornecedorCnpj || (daEntrada && daEntrada.fornecedor_cnpj) || null, fornecedor_nome: fornecedorNomeFinal,
             estoque_nota_id: m.estoqueNotaId || null,
             setor_id: m.setorId || null, subsetor_id: m.subsetorId || null,
             plano_contas_id: m.planoContasId || null, equipamento_veiculo_id: m.veiculoId || null,
@@ -3745,16 +3763,19 @@ async function chamarPost(acao, d) {
                 if (e2) throw e2;
             }
         }
+        if (m.tipo === 'saida') await gravarVeiculoNaEntrada(m.movimentacaoOrigemId, m.veiculoId);
         // entrada de nota (rateio da compra) ou saída ligada a uma nota de entrada (baixa direta): gera/atualiza o rateio da nota
         if (m.estoqueNotaId || (m.tipo === 'saida' && m.movimentacaoOrigemId)) await sincronizarRateioPorMovimento(movInserida);
         return movInserida;
     }
     if (acao === 'registrarMovimentacaoBaixaNota') {
         const m = d.movimentacao;
+        const daEntrada = await fornecedorDaEntrada(m.movimentacaoOrigemId);
         const { data: baixaInserida, error: e1 } = await sb.from('estoque_movimentacoes').insert({
             data: m.data, produto_id: m.produtoId || null, descricao_avulsa: m.descricaoAvulsa || null, tipo: 'saida', qtd: m.qtd, valor_unit: m.valorUnit,
             responsavel: m.responsavel || '', observacao: m.observacao || '', evento: m.evento || '', tag: m.tag || '',
-            fornecedor_nome: 'Almoxarifado',
+            fornecedor_nome: (daEntrada && daEntrada.fornecedor_nome) || 'Almoxarifado',
+            fornecedor_cnpj: (daEntrada && daEntrada.fornecedor_cnpj) || null, nf_numero: (daEntrada && daEntrada.nf_numero) || null,
             setor_id: m.setorId || null, subsetor_id: m.subsetorId || null,
             plano_contas_id: m.planoContasId || null, equipamento_veiculo_id: m.veiculoId || null,
             km_troca: m.km || null, km_proxima_troca: m.kmProximaTroca || null, dt_proxima_troca: m.dtProximaTroca || null,
@@ -3775,6 +3796,7 @@ async function chamarPost(acao, d) {
             });
             if (e2) throw e2;
         }
+        await gravarVeiculoNaEntrada(m.movimentacaoOrigemId, m.veiculoId);
         await sincronizarRateioPorMovimento({ movimentacao_origem_id: m.movimentacaoOrigemId || null });
         return baixaInserida;   // { id } da saída criada (a revisão da baixa direta usa)
     }
@@ -4118,6 +4140,7 @@ async function chamarPost(acao, d) {
     }
     if (acao === 'salvarTitulosNota') {
         for (const t of (d.titulos || [])) { const eV = await erroVencimentoDigitado(t.dataVencimento, 'vencimento do título'); if (eV) throw new Error(eV); }
+        { const dtNota = await dataEmissaoDaNota(d.estoqueNotaId); for (const t of (d.titulos || [])) { const eN = await erroVencimentoAntesDaNota(t.dataVencimento, dtNota, 'vencimento do título'); if (eN) throw new Error(eN); } }
         const linhas = (d.titulos || []).map(t => ({
             unidade_negocio_id: meuPerfil.unidadeId,
             estoque_nota_id: d.estoqueNotaId,
@@ -4136,7 +4159,11 @@ async function chamarPost(acao, d) {
         return data;
     }
     if (acao === 'editarTitulo') {
-        if (d.dataVencimento) { const { data: ant } = await sb.from('estoque_titulos_notas').select('data_vencimento').eq('id', d.tituloId).maybeSingle(); const eV = await erroVencimentoDigitado(d.dataVencimento, 'vencimento do título', ant && ant.data_vencimento); if (eV) throw new Error(eV); }
+        if (d.dataVencimento) {
+            const { data: ant } = await sb.from('estoque_titulos_notas').select('data_vencimento, estoque_nota_id').eq('id', d.tituloId).maybeSingle();
+            const eV = await erroVencimentoDigitado(d.dataVencimento, 'vencimento do título', ant && ant.data_vencimento); if (eV) throw new Error(eV);
+            const eN = await erroVencimentoAntesDaNota(d.dataVencimento, await dataEmissaoDaNota(ant && ant.estoque_nota_id), 'vencimento do título', ant && ant.data_vencimento); if (eN) throw new Error(eN);
+        }
         const campos = {
             numero_titulo: d.numeroTitulo || null,
             data_vencimento: d.dataVencimento || null,
@@ -4240,7 +4267,7 @@ async function chamarPost(acao, d) {
         return { pulados: pulados.map(p => p.nome) };
     }
     if (acao === 'editarMovimentacao') {
-        const { data: antiga, error: eSel } = await sb.from('estoque_movimentacoes').select('produto_id,tipo,qtd,valor_unit,valor_unit_original,almoxarifado_id,estoque_nota_id,movimentacao_origem_id').eq('id', d.movId).single();
+        const { data: antiga, error: eSel } = await sb.from('estoque_movimentacoes').select('produto_id,tipo,qtd,valor_unit,valor_unit_original,almoxarifado_id,estoque_nota_id,movimentacao_origem_id,equipamento_veiculo_id').eq('id', d.movId).single();
         if (eSel) throw eSel;
         // item de ENTRADA de nota com rateio: quantidade e valor ficam travados (o rateio já foi calculado em cima deles)
         if (antiga.tipo === 'entrada' && antiga.estoque_nota_id && (Number(d.novaQtd) !== Number(antiga.qtd) || (d.novoValorUnit != null && Number(d.novoValorUnit) !== Number(antiga.valor_unit)))) {
@@ -4280,12 +4307,13 @@ async function chamarPost(acao, d) {
             if (r.error && ehTempoLimite(r.error)) { await new Promise(t => setTimeout(t, 1500)); r = await sb.from('estoque_movimentacoes').update(upd).eq('id', d.movId); }
             if (r.error) throw r.error;
         });
+        if (antiga.tipo === 'saida' && d.veiculoId !== undefined) await gravarVeiculoNaEntrada(antiga.movimentacao_origem_id, d.veiculoId, antiga.equipamento_veiculo_id);
         // mudou setor/evento/plano/veículo/qtd/valor: refaz o rateio da nota (compra, se for item de entrada; baixa, se for saída)
         if (antiga.tipo === 'saida' || antiga.estoque_nota_id) await sincronizarRateioPorMovimento(antiga);
         return;
     }
     if (acao === 'removerMovimentacao') {
-        const { data: antiga, error: eSel } = await sb.from('estoque_movimentacoes').select('produto_id,tipo,qtd,almoxarifado_id,estoque_nota_id,movimentacao_origem_id').eq('id', d.movId).single();
+        const { data: antiga, error: eSel } = await sb.from('estoque_movimentacoes').select('produto_id,tipo,qtd,almoxarifado_id,estoque_nota_id,movimentacao_origem_id,equipamento_veiculo_id').eq('id', d.movId).single();
         if (eSel) throw eSel;
         if (antiga.tipo === 'entrada') await bloquearSeNotaComRateio(antiga.estoque_nota_id, 'exclusão de itens');
         const sinal = antiga.tipo === 'entrada' ? 1 : -1;
@@ -4294,6 +4322,7 @@ async function chamarPost(acao, d) {
             if (r.error && ehTempoLimite(r.error)) { await new Promise(t => setTimeout(t, 1500)); r = await sb.from('estoque_movimentacoes').delete().eq('id', d.movId); }
             if (r.error) throw r.error;
         });
+        if (antiga.tipo === 'saida') await gravarVeiculoNaEntrada(antiga.movimentacao_origem_id, null, antiga.equipamento_veiculo_id);
         if (antiga.tipo === 'saida' || antiga.estoque_nota_id) await sincronizarRateioPorMovimento(antiga);
         return;
     }
@@ -4491,7 +4520,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque',
-    ultimaRevisao: '14/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '15/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -4771,6 +4800,8 @@ const AJUDA_ESTOQUE = {
                 só desliga o vínculo — não mexe no estoque. Removendo a nota definitiva, as notas de pedido <strong>não são
                 removidas</strong>, só deixam de estar agregadas. Uma nota que já recebe outras notas não pode ser
                 agregada a uma terceira, e a nota principal não pode agregar a si mesma.</li>
+                <li><strong>Vencimento não pode ser menor que a data da nota</strong>: ao incluir, gerar parcelas ou editar um título (inclusive na importação de XML e na OP rápida), o sistema recusa um vencimento anterior à «Data da nota» e pede para conferir o ano digitado. Nota sem data da nota não é conferida (a data de entrada não vale, porque lançar hoje uma nota já vencida é normal). Título antigo já gravado só é conferido se a data for alterada.</li>
+                <li><strong>Fornecedor e placa na Baixa Direta</strong>: a <strong>saída</strong> ligada a uma nota mantém o nome do fornecedor (e a NF) da entrada, em vez de «Almoxarifado». Se a saída tiver veículo, a <strong>placa fica gravada também na entrada</strong> (quando a entrada ainda não tem veículo). Saída avulsa do estoque, sem nota ligada, continua como «Almoxarifado».</li>
                 <li><strong>Baixa Direta (saída imediata) com classificação própria</strong>: na nota manual
                 (bloco "Baixa Direta") e na importação de XML ("Registrar como Baixa Direta"), a
                 <strong>entrada</strong> e a <strong>saída</strong> podem ter <strong>Setor, Evento e Plano de
@@ -7935,6 +7966,11 @@ function validarTitulosNfe(statusEl) {
         if (!t.vencimento) return erro('Informe o vencimento de todos os títulos (ou remova a linha).');
         if (!(Number(t.valor) > 0)) return erro('Informe o valor de todos os títulos (ou remova a linha).');
     }
+    // vencimento antes da data da nota (erro de ano): confere já, para não deixar a nota gravada sem os títulos
+    const dtEmiNfe = nfeDadosNota && nfeDadosNota.dhEmi ? String(nfeDadosNota.dhEmi).slice(0, 10) : '';
+    if (dtEmiNfe) for (const t of lista) {
+        if (String(t.vencimento).slice(0, 10) < dtEmiNfe) return erro(`O vencimento do título ${t.numero ? t.numero + ' ' : ''}(${String(t.vencimento).slice(0, 10).split('-').reverse().join('/')}) é anterior à data da nota (${dtEmiNfe.split('-').reverse().join('/')}). Confira o ano digitado.`);
+    }
     const total = nfeTotalReferenciaTitulos(), soma = arred2(lista.reduce((a, t) => a + Number(t.valor), 0));
     if (!lista.length) {
         return confirm('Esta nota está SEM títulos / vencimentos (contas a pagar).\n\nRegistrar assim mesmo? (Cancele para usar «Gerar parcelas iguais» no bloco Títulos / vencimentos e já incluí-los agora.)') ? [] : null;
@@ -8789,6 +8825,39 @@ async function notaIdDaMovimentacao(mov) {
         return data && data.estoque_nota_id != null ? Number(data.estoque_nota_id) : null;
     }
     return null;
+}
+// BAIXA DIRETA (14/12/2026) = saída ligada a uma entrada: a saída leva o fornecedor (CNPJ e NF) da entrada...
+async function fornecedorDaEntrada(origemId) {
+    if (!origemId) return null;
+    try {
+        const { data: ent, error } = await sb.from('estoque_movimentacoes').select('tipo, fornecedor_nome, fornecedor_cnpj, nf_numero, estoque_nota_id').eq('id', origemId).maybeSingle();
+        if (error || !ent || ent.tipo !== 'entrada') return null;
+        let nome = ent.fornecedor_nome, cnpj = ent.fornecedor_cnpj, nf = ent.nf_numero;
+        if (!nome && ent.estoque_nota_id) {   // entrada antiga sem o nome: pega o da nota
+            const { data: nota } = await sb.from('estoque_notas').select('nome_fornecedor, cnpj_fornecedor, numero_nf').eq('id', ent.estoque_nota_id).maybeSingle();
+            if (nota) { nome = nota.nome_fornecedor; cnpj = cnpj || nota.cnpj_fornecedor; nf = nf || nota.numero_nf; }
+        }
+        return nome ? { fornecedor_nome: nome, fornecedor_cnpj: cnpj || null, nf_numero: nf || null } : null;
+    } catch (e) { console.warn('Fornecedor da entrada indisponível:', e && e.message); return null; }
+}
+// ...e a ENTRADA fica com o veículo (placa) da saída. Só preenche vazio ou troca o que veio da própria saída editada/excluída.
+// Falha aqui não desfaz a saída já gravada.
+async function gravarVeiculoNaEntrada(origemId, veiculoNovo, veiculoAntigo) {
+    if (!origemId || (!veiculoNovo && !veiculoAntigo)) return;
+    try {
+        const { data: ent } = await sb.from('estoque_movimentacoes').select('tipo, equipamento_veiculo_id').eq('id', origemId).maybeSingle();
+        if (!ent || ent.tipo !== 'entrada') return;
+        const atual = ent.equipamento_veiculo_id;
+        if (atual != null && !(veiculoAntigo != null && String(atual) === String(veiculoAntigo))) return;
+        let valor = veiculoNovo || null;
+        if (!valor) {   // a saída perdeu o veículo: usa o de outra saída da mesma entrada, se houver
+            const { data: outras } = await sb.from('estoque_movimentacoes').select('equipamento_veiculo_id').eq('movimentacao_origem_id', origemId).not('equipamento_veiculo_id', 'is', null).limit(1);
+            valor = (outras && outras[0] && outras[0].equipamento_veiculo_id) || null;
+        }
+        if (String(valor ?? '') === String(atual ?? '')) return;
+        const { error } = await sb.from('estoque_movimentacoes').update({ equipamento_veiculo_id: valor }).eq('id', origemId);
+        if (error) console.warn('Não gravei o veículo na entrada:', error.message);
+    } catch (e) { console.warn('Não gravei o veículo na entrada:', e && e.message); }
 }
 async function sincronizarRateioPorMovimento(mov) {
     let notaId = null;
@@ -17182,6 +17251,7 @@ async function oprGravar() {
     if (isNaN(qtd) || qtd <= 0) return erro('Informe a quantidade.', 'qtd');
     if (!dtEntrada) return erro('Informe a data de entrada.', 'dtEntrada');
     if (!venc) return erro('Informe o vencimento.', 'venc');
+    { const eN = await erroVencimentoAntesDaNota(venc, dtNota, 'vencimento'); if (eN) return erro(eN, 'venc'); }
     if (!forma.id && !forma.nome) return erro('Escolha a forma de pagamento (Pix, cartão, dinheiro...).', 'forma');
     if (!obs) return erro('Informe a observação — ela é o produto.', 'obs');
     if (!responsavel) return erro('Informe o responsável.', 'responsavel');

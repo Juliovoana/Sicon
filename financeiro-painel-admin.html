@@ -410,6 +410,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
           <span class="nav-label">Títulos</span>
         </button>
+        <button class="nav-item tab-app-btn" data-app-tab="provisoes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+          <span class="nav-label">Provisões</span>
+        </button>
         <button class="nav-item tab-app-btn" data-app-tab="movimentacao">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
           <span class="nav-label">Movimentação de Contas</span>
@@ -496,6 +500,11 @@
                 <div class="value alerta" id="statReceberVencido">—</div>
               </div>
             </div>
+            <div class="chart-box" id="boxProvDashboard" style="display:none;">
+              <h3>Provisionado de eventos — custo a realizar</h3>
+              <div class="chart-sub" id="subProvDashboard"></div>
+              <div id="listaProvDashboard"></div>
+            </div>
             <div class="chart-box">
               <h3>Contas a pagar por vencimento</h3>
               <div class="chart-sub" id="subGraficoAPagar">Títulos ainda não pagos.</div>
@@ -578,6 +587,7 @@
             <div id="barraResumoTitulos" style="display:flex; gap:10px 22px; flex-wrap:wrap; align-items:center; background:var(--brand-soft); border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:.82rem; color:var(--muted);">
               <span><strong class="mono" id="topoQtdTitulos" style="color:var(--ink);">0</strong> título(s)</span>
               <span id="topoTotais"></span>
+              <span id="topoProvisao" style="display:none;" title="Saldo das provisões de eventos ainda vigentes. Não são títulos: aparecem aqui como custo a realizar."></span>
               <span id="topoMarcadosWrap" style="display:none;">Marcados (<strong class="mono" id="topoQtdMarcados" style="color:var(--ink);">0</strong>): <strong class="mono" id="topoValorMarcados" style="color:var(--brand-2);">R$ 0,00</strong></span>
               <label title="Marca (ou desmarca) todos os títulos em aberto que estão na lista, já com os filtros aplicados" style="display:flex; align-items:center; gap:6px; font-size:.78rem; cursor:pointer; color:var(--ink);"><input type="checkbox" id="chkMarcarTodosTitulos" style="width:16px; height:16px;"> Marcar todos os filtrados</label>
               <span style="flex:1;"></span>
@@ -599,6 +609,21 @@
           </div>
 
           <!-- ================= MOVIMENTAÇÃO DE CONTAS ================= -->
+          <div class="panel-app" id="app-panel-provisoes">
+            <div class="filtros">
+              <select id="provFiltro">
+                <option value="vigentes">Vigentes (custo a realizar)</option>
+                <option value="encerrados">Encerrados</option>
+                <option value="todos">Todos</option>
+              </select>
+              <input type="text" id="provBusca" placeholder="Buscar evento (número ou nome)...">
+              <span style="flex:1;"></span>
+              <button type="button" class="btn-novo" id="btnNovaProvisao" style="display:none;">+ Provisionar evento</button>
+            </div>
+            <div id="provResumo" style="background:var(--brand-soft); border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:.85rem;"></div>
+            <div id="provLista"></div>
+          </div>
+
           <div class="panel-app" id="app-panel-movimentacao">
             <div class="filtros">
               <input type="text" id="filtroBuscaMov" placeholder="Buscar por histórico...">
@@ -1006,6 +1031,48 @@
   </div>
 
   <!-- ================= MODAL: PARCELAS DO PARCELAMENTO ================= -->
+  <div class="modal-lista-overlay" id="modalProvisao">
+    <div class="modal-lista">
+      <div class="modal-lista-head">
+        <h3 id="provModalTitulo">Provisionar evento</h3>
+        <button class="drawer-close" id="btnXModalProvisao">✕</button>
+      </div>
+      <div class="modal-lista-body">
+        <div class="field-row">
+          <div class="field-group">
+            <label>Evento</label>
+            <div class="campo-autocomplete">
+              <input type="text" id="prov_evento_busca" placeholder="Buscar por número ou nome...">
+              <input type="hidden" id="prov_evento">
+              <div class="lista-sugestoes-autocomplete" id="prov_evento_resultados"></div>
+            </div>
+          </div>
+          <div class="field-group"><label title="Até essa data o saldo aparece como custo a realizar">Custo a realizar até</label><input type="date" id="prov_ate"><small id="prov_ate_info" style="color:var(--muted);"></small></div>
+        </div>
+        <label style="font-size:.8rem; font-weight:600; display:block; margin-bottom:6px;">Valor máximo de gastos por setor</label>
+        <div id="provLinhas" style="display:flex; flex-direction:column; gap:6px;"></div>
+        <button type="button" class="ext-chip" id="btnProvAddSetor" style="margin-top:8px;">+ setor</button>
+        <div id="provTotal" style="font-size:.85rem; margin-top:8px;"></div>
+      </div>
+      <div class="modal-lista-add" style="display:flex; gap:8px;">
+        <button class="btn-novo" id="btnSalvarProvisao" style="flex:1;">Salvar provisão</button>
+        <button type="button" class="btn-danger-outline" id="btnExcluirProvisao" style="display:none;">Excluir</button>
+        <button type="button" id="btnFecharModalProvisao" style="background:none; border:1px solid var(--border); border-radius:9px; padding:8px 14px; cursor:pointer; font-family:inherit;">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-lista-overlay" id="modalProvDetalhe">
+    <div class="modal-lista">
+      <div class="modal-lista-head">
+        <h3 id="provDetTitulo">Lançamentos que consumiram a provisão</h3>
+        <button class="drawer-close" id="btnXModalProvDetalhe">✕</button>
+      </div>
+      <div class="modal-lista-body"><div id="provDetLista"></div></div>
+      <div class="modal-lista-add"><button class="btn-novo" id="btnFecharModalProvDetalhe" style="width:100%;">Fechar</button></div>
+    </div>
+  </div>
+
   <div class="modal-lista-overlay" id="modalMaisParcelas">
     <div class="modal-lista">
       <div class="modal-lista-head">
@@ -1582,7 +1649,7 @@
   // =================================================================
   // TABS DO APP
   // =================================================================
-  const titulosAba = { dashboard: 'Dashboard', titulos: 'Títulos', movimentacao: 'Movimentação de Contas', diario: 'Lançamentos do dia', extrato: 'Extrato de contas', conciliacao: 'Conciliação bancária', protocolos: 'Protocolos do Estoque', ordens_staff: 'Ordens do Staff', cadastros: 'Cadastros', parametros: 'Parâmetros' };
+  const titulosAba = { dashboard: 'Dashboard', titulos: 'Títulos', provisoes: 'Provisões de eventos', movimentacao: 'Movimentação de Contas', diario: 'Lançamentos do dia', extrato: 'Extrato de contas', conciliacao: 'Conciliação bancária', protocolos: 'Protocolos do Estoque', ordens_staff: 'Ordens do Staff', cadastros: 'Cadastros', parametros: 'Parâmetros' };
   document.querySelectorAll('.tab-app-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-app-btn').forEach(b => b.classList.remove('active'));
@@ -1591,6 +1658,7 @@
       document.getElementById('app-panel-' + btn.dataset.appTab).classList.add('active');
       if(btn.dataset.appTab === 'dashboard') renderizarDashboardFinanceiro();
       if(btn.dataset.appTab === 'titulos') carregarTitulos();   // títulos novos (ex.: gerados direto pelo Estoque) aparecem sem precisar recarregar a página
+      if(btn.dataset.appTab === 'provisoes') carregarProvisoes();
       if(btn.dataset.appTab === 'extrato') iniciarExtrato();
       if(btn.dataset.appTab === 'conciliacao') iniciarConciliacao();
       if(btn.dataset.appTab === 'protocolos') iniciarProtocolos();
@@ -4321,6 +4389,16 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <p>Um título pode nascer <strong>automaticamente de outro módulo</strong> (Compras, Estoque...) —
         nesse caso o campo "Módulo de origem" mostra de onde veio, em vez de "Lançamento Manual".</p>
       ` },
+      { id: 'provisoes', titulo: 'Provisões de eventos', corpo: `
+        <p>Serve para dizer <strong>quanto cada setor pode gastar num evento</strong>. O que ainda não foi gasto aparece no Financeiro como <strong>custo a realizar</strong>.</p>
+        <ul>
+          <li><strong>Provisionar</strong>: «+ Provisionar evento», escolha o evento e informe o valor máximo de cada setor. Só o usuário principal ou um administrador do Financeiro grava.</li>
+          <li><strong>A sobra diminui sozinha</strong>: todo <strong>título a pagar</strong> (pago ou em aberto) e toda saída de caixa sem título cujo <strong>rateio</strong> tenha o mesmo evento e setor é somado como realizado. Num rateio dividido, só entra o percentual daquele evento e setor. Clique no valor realizado para ver os lançamentos.</li>
+          <li>A provisão <strong>não é um título</strong>: não se paga nem se baixa, e não entra na lista de títulos nem no caixa.</li>
+          <li><strong>Até quando</strong>: o saldo conta como custo a realizar até a data fim do evento (ou a data que você informar). Depois disso o evento vai para «Encerrados» e a sobra deixa de contar.</li>
+          <li><strong>Estouro</strong>: se o gasto passar do provisionado, o sistema mostra em vermelho quanto passou. Não bloqueia o lançamento.</li>
+          <li>Onde aparece: nesta aba, no <strong>Dashboard</strong> e no alto da tela de <strong>Títulos</strong>.</li>
+        </ul>` },
       { id: 'titulos', titulo: 'Títulos', corpo: `
         <p><strong>Listas grandes:</strong> a tela desenha no máximo <strong>500 títulos de cada vez</strong> (com milhares de linhas o navegador travava). A contagem e os totais do topo somam <strong>todos</strong> os títulos filtrados; use <strong>Mostrar mais</strong> ou <strong>Mostrar todos</strong> no fim da lista. «Marcar todos» vale só para as linhas mostradas. A busca por texto (e o código da operação) <strong>só roda quando você aperta Enter</strong> ou sai do campo — não filtra a cada letra; as datas esperam cerca de 0,7 s depois da última alteração.</p>
         <p>Cada título é uma conta a <strong>Pagar</strong> ou a <strong>Receber</strong>, com um
@@ -4841,6 +4919,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     montarTodosTitulos();
     renderizarListaTitulos();
     renderizarDashboardFinanceiro();
+    carregarProvisoes();                              // em segundo plano: o realizado muda quando um título é lançado
     if(!titulosPagosCache) garantirTitulosPagos();    // em segundo plano (sem await)
   }
 
@@ -4969,6 +5048,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     document.getElementById('statReceberVencido').textContent = formatarMoeda(receberVencido);
     renderizarGraficoDashboard('PAGAR');
     renderizarGraficoDashboard('RECEBER');
+    provRenderDashboard();
   }
   let operacaoIdsFiltroAvancado = null; // null = filtro avançado inativo; Set = restringe a esses operacao_id
   function obterTitulosFiltrados(ignorarConta){
@@ -5116,6 +5196,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     document.getElementById('resumoTotalPagar').textContent = formatarMoeda(totalPagar);
     document.getElementById('resumoTotalReceber').textContent = formatarMoeda(totalReceber);
     atualizarBarraTopoTitulos(filtrados.length, totalPagar, totalReceber);
+    provRenderTopo();
     const lista = document.getElementById('listaTitulos');
     if(!filtrados.length){ lista.innerHTML = '<div class="vazio">Nenhum título encontrado.</div>'; return; }
     const mostrados = filtrados.length > titulosLimiteTela ? filtrados.slice(0, titulosLimiteTela) : filtrados;
@@ -5540,6 +5621,259 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     document.getElementById('modalParcelasVinculadas').classList.add('show');
   });
   document.getElementById('btnFecharModalParcelasVinculadas').addEventListener('click', () => document.getElementById('modalParcelasVinculadas').classList.remove('show'));
+
+  // =================================================================
+  // PROVISIONAMENTO DE EVENTOS (14/12/2026): valor máximo de gastos por evento + setor. NADA é baixado: o realizado é
+  // somado na hora (títulos a pagar e saídas de caixa sem título cujo rateio tem o mesmo evento e setor) e o saldo
+  // aparece como custo a realizar até a data do evento. Não cria título (não há o que pagar na provisão).
+  // =================================================================
+  let provEstado = { ok: null, erro: '', linhas: [], seq: 0, pode: null, editando: null };
+  const provHoje = () => extDataISO(new Date());
+  const provCent = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+  // cálculo puro: provisões + eventos + rateios + títulos + movimentos → linhas com realizado/saldo/estouro
+  function provCalcular(provisoes, eventos, rateios, titulos, movs, hoje){
+    const ops = new Map(), comTitulo = new Set();
+    const op = (id) => { let o = ops.get(id); if(!o){ o = { itens: [] }; ops.set(id, o); } return o; };
+    titulos.forEach(t => {
+      comTitulo.add(t.operacao_id);
+      if(t.tipo_movimento !== 'PAGAR') return;
+      op(t.operacao_id).itens.push({ codigo: t.codigo, texto: t.titulo || 'Título', pessoa: t.pessoa?.nome || t.descricao_avulsa || '', data: t.data_pagamento || t.data_vencimento, situacao: t.data_pagamento ? 'Pago' : 'Em aberto', valor: valorLiquidoTitulo(t) });
+    });
+    movs.forEach(m => {   // lançamento direto no caixa (sem título nenhum na operação)
+      if(m.tipo_movimento !== 'D' || comTitulo.has(m.operacao_id)) return;
+      op(m.operacao_id).itens.push({ codigo: '', texto: m.historico || 'Lançamento de caixa', pessoa: '', data: m.data, situacao: 'Caixa', valor: Number(m.valor) || 0 });
+    });
+    const porEvento = new Map(eventos.map(e => [String(e.numero_evento), e]));
+    return provisoes.map(p => {
+      const ev = porEvento.get(String(p.evento));
+      const porOp = new Map();   // a mesma operação pode ter duas linhas de rateio no mesmo evento/setor (empresas diferentes)
+      rateios.filter(r => String(r.evento) === String(p.evento) && Number(r.setor_id) === Number(p.setor_id))
+        .forEach(r => porOp.set(r.operacao_id, (porOp.get(r.operacao_id) || 0) + (Number(r.percentual) || 0)));
+      const itens = [];
+      porOp.forEach((perc, id) => (ops.get(id)?.itens || []).forEach(i => itens.push({ ...i, parte: i.valor * perc / 100, perc })));
+      const realizado = provCent(itens.reduce((a, i) => a + i.parte, 0)), valor = Number(p.valor) || 0;
+      const ate = String(p.valido_ate || ev?.data_fim || ev?.data_inicio || '').slice(0, 10);
+      const vigente = !ate || ate >= hoje, saldo = provCent(Math.max(0, valor - realizado));
+      itens.sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')));
+      return { ...p, valor, eventoNome: ev?.nome || '', ate, vigente, realizado, saldo, estouro: provCent(Math.max(0, realizado - valor)), aRealizar: vigente ? saldo : 0, itens };
+    });
+  }
+
+  async function carregarProvisoes(){
+    const seq = ++provEstado.seq;
+    const falhou = (e) => { if(seq !== provEstado.seq) return; provEstado.ok = false; provEstado.erro = e.message || String(e); provEstado.linhas = []; provRenderTudo(); };
+    try{
+      if(provEstado.pode === null){
+        let admin = false;
+        try{ const { data } = await sb.rpc('fn_papel_usuario', { p_unidade_negocio_id: agenciaId, p_modulo: 'financeiro' }); admin = data === 'administrador'; } catch(e){}
+        provEstado.pode = !!ehPrincipalAtual || admin;
+      }
+      const { data: provisoes, error } = await sb.from('financeiro_provisao_evento').select('*').eq('unidade_negocio_id', agenciaId).order('id');
+      if(error) return falhou(error);
+      let eventos = [], rateios = [], titulos = [], movs = [];
+      if(provisoes && provisoes.length){
+        const codigos = [...new Set(provisoes.map(p => String(p.evento)))];
+        const rEv = await sb.from('eventos').select('numero_evento, nome, data_inicio, data_fim').eq('unidade_negocio_id', agenciaId).in('numero_evento', codigos.map(Number).filter(Number.isFinite));
+        if(rEv.error) return falhou(rEv.error);
+        eventos = rEv.data || [];
+        const rRat = await buscarTodasLinhas(() => sb.from('unidade_rateios').select('id, operacao_id, evento, setor_id, percentual').eq('unidade_negocio_id', agenciaId).in('evento', codigos).order('id'));
+        if(rRat.error) return falhou(rRat.error);
+        rateios = rRat.data || [];
+        const ids = [...new Set(rateios.map(r => r.operacao_id))];
+        for(let i = 0; i < ids.length; i += 200){
+          const lote = ids.slice(i, i + 200);
+          const rT = await buscarTodasLinhas(() => sb.from('financeiro_titulos').select('id, codigo, operacao_id, tipo_movimento, titulo, valor_titulo, descontos, acrescimos, data_vencimento, data_pagamento, descricao_avulsa, pessoa(nome)').eq('unidade_negocio_id', agenciaId).in('operacao_id', lote).order('id'));
+          if(rT.error) return falhou(rT.error);
+          titulos = titulos.concat(rT.data || []);
+          const rM = await buscarTodasLinhas(() => sb.from('financeiro_movimentacao_contas').select('id, operacao_id, tipo_movimento, valor, data, historico').eq('unidade_negocio_id', agenciaId).in('operacao_id', lote).order('id'));
+          if(rM.error) return falhou(rM.error);
+          movs = movs.concat(rM.data || []);
+        }
+      }
+      if(seq !== provEstado.seq) return;   // uma carga mais nova já está a caminho
+      provEstado.ok = true; provEstado.erro = '';
+      provEstado.linhas = provCalcular(provisoes || [], eventos, rateios, titulos, movs, provHoje());
+      provRenderTudo();
+    } catch(e){ falhou(e); }
+  }
+
+  const provNomeSetor = (id) => { const x = todosSetores.find(s => s.id === Number(id)); return x ? x.nome : 'Setor #' + id; };
+  const provSomar = (ls, campo) => provCent(ls.reduce((a, l) => a + (Number(l[campo]) || 0), 0));
+  function provPorEvento(linhas){
+    const m = new Map();
+    linhas.forEach(l => { let g = m.get(String(l.evento)); if(!g){ g = { evento: String(l.evento), nome: l.eventoNome, ate: '', vigente: false, linhas: [] }; m.set(g.evento, g); } g.linhas.push(l); });
+    m.forEach(g => { g.ate = g.linhas.map(l => l.ate).sort().pop() || ''; g.vigente = g.linhas.some(l => l.vigente); });
+    return [...m.values()].sort((a, b) => (a.ate || '9999').localeCompare(b.ate || '9999') || Number(a.evento) - Number(b.evento));
+  }
+
+  function provRenderTudo(){ provRenderLista(); provRenderDashboard(); provRenderTopo(); }
+
+  function provRenderDashboard(){
+    const box = document.getElementById('boxProvDashboard');
+    const vig = provPorEvento(provEstado.linhas.filter(l => l.vigente));
+    if(!vig.length){ box.style.display = 'none'; return; }
+    box.style.display = '';
+    const total = provSomar(provEstado.linhas, 'aRealizar');
+    const aPagar = todosTitulos.reduce((a, t) => t.tipo_movimento === 'PAGAR' && !t.data_pagamento ? a + valorLiquidoTitulo(t) : a, 0);
+    document.getElementById('subProvDashboard').innerHTML = `<strong>${formatarMoeda(total)}</strong> ainda a realizar. A pagar em aberto + provisionado: <strong>${formatarMoeda(aPagar + total)}</strong>.`;
+    document.getElementById('listaProvDashboard').innerHTML = vig.map(g => `
+      <div class="cadastro-row">
+        <div class="cadastro-thumb">${escapeHtml(g.evento)}</div>
+        <div class="cadastro-info"><div class="principal">${escapeHtml(g.nome || 'Evento ' + g.evento)}</div>
+          <div class="meta">${g.ate ? 'Até ' + formatarData(g.ate) : 'Sem data'} · provisionado ${formatarMoeda(provSomar(g.linhas, 'valor'))} · realizado ${formatarMoeda(provSomar(g.linhas, 'realizado'))}${provSomar(g.linhas, 'estouro') ? ` · <span style="color:var(--danger);">estourado em ${formatarMoeda(provSomar(g.linhas, 'estouro'))}</span>` : ''}</div></div>
+        <div class="cadastro-valor"><div class="valor mono">${formatarMoeda(provSomar(g.linhas, 'aRealizar'))}</div></div>
+      </div>`).join('');
+  }
+
+  function provRenderTopo(){
+    const el = document.getElementById('topoProvisao');
+    const tipo = document.getElementById('filtroTipoTitulo').value, status = document.getElementById('filtroStatusPagamento').value;
+    const total = provSomar(provEstado.linhas, 'aRealizar');
+    if(!total || tipo === 'RECEBER' || status === 'pago' || document.getElementById('filtroCodigoOperacao').value.trim()){ el.style.display = 'none'; return; }
+    const de = document.getElementById('filtroTituloDataInicio').value, ate = document.getElementById('filtroTituloDataFim').value;
+    const noPeriodo = provSomar(provEstado.linhas.filter(l => (!de || !l.ate || l.ate >= de) && (!ate || !l.ate || l.ate <= ate)), 'aRealizar');
+    el.style.display = 'inline';
+    el.innerHTML = `🎯 Provisionado de eventos a realizar: <strong class="mono">${formatarMoeda(total)}</strong>${noPeriodo !== total ? ` <small style="color:var(--muted);">(no período filtrado: ${formatarMoeda(noPeriodo)})</small>` : ''}`;
+  }
+
+  function provRenderLista(){
+    document.getElementById('btnNovaProvisao').style.display = provEstado.pode && provEstado.ok ? '' : 'none';
+    const resumo = document.getElementById('provResumo'), lista = document.getElementById('provLista');
+    if(provEstado.ok === false){
+      resumo.innerHTML = /does not exist|schema cache|PGRST205/i.test(provEstado.erro) ? 'Para usar as provisões, rode antes o arquivo <strong>financeiro-provisao-evento.sql</strong> no Supabase.' : 'Não consegui carregar as provisões: ' + escapeHtml(provEstado.erro);
+      lista.innerHTML = ''; return;
+    }
+    const filtro = document.getElementById('provFiltro').value, busca = textoBuscaTitulo(document.getElementById('provBusca').value.trim());
+    const grupos = provPorEvento(provEstado.linhas).filter(g => (filtro === 'todos' || (filtro === 'vigentes') === g.vigente) && (!busca || textoBuscaTitulo(g.evento + ' ' + g.nome).includes(busca)));
+    const ls = grupos.flatMap(g => g.linhas);
+    resumo.innerHTML = `${grupos.length} evento(s) · provisionado <strong>${formatarMoeda(provSomar(ls, 'valor'))}</strong> · realizado <strong>${formatarMoeda(provSomar(ls, 'realizado'))}</strong> · a realizar <strong style="color:var(--brand-2);">${formatarMoeda(provSomar(ls, 'aRealizar'))}</strong>`;
+    if(!grupos.length){ lista.innerHTML = '<div class="vazio">Nenhuma provisão neste filtro.</div>'; return; }
+    const num = 'text-align:right; white-space:nowrap; padding:6px 8px;';
+    lista.innerHTML = grupos.map(g => `
+      <div class="chart-box">
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <h3 style="margin:0;">${escapeHtml(g.evento)} — ${escapeHtml(g.nome || 'Evento não encontrado')}</h3>
+          <span class="pill">${g.vigente ? (g.ate ? 'até ' + formatarData(g.ate) : 'sem data') : 'encerrado em ' + formatarData(g.ate)}</span>
+          <span style="flex:1;"></span>
+          ${provEstado.pode ? `<button type="button" class="ext-chip" data-prov-editar="${escapeHtml(g.evento)}">✎ Editar</button>` : ''}
+        </div>
+        <div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:.85rem; margin-top:8px;">
+          <tr style="border-bottom:1px solid var(--border); color:var(--muted);"><th style="text-align:left; padding:6px 8px;">Setor</th><th style="${num}">Provisionado</th><th style="${num}">Realizado</th><th style="${num}">A realizar</th></tr>
+          ${g.linhas.slice().sort((a, b) => provNomeSetor(a.setor_id).localeCompare(provNomeSetor(b.setor_id), 'pt-BR')).map(l => `
+          <tr style="border-bottom:1px solid var(--border);"><td style="padding:6px 8px;">${escapeHtml(provNomeSetor(l.setor_id))}</td><td style="${num}">${formatarMoeda(l.valor)}</td>
+            <td style="${num}"><a href="#" data-prov-det="${l.id}" title="Ver os lançamentos">${formatarMoeda(l.realizado)}</a></td>
+            <td style="${num}">${l.estouro ? `<span style="color:var(--danger); font-weight:600;">estourou ${formatarMoeda(l.estouro)}</span>` : l.vigente ? formatarMoeda(l.saldo) : `<span style="color:var(--muted);" title="Sobra de evento encerrado: não conta mais como custo">sobrou ${formatarMoeda(l.saldo)}</span>`}</td></tr>`).join('')}
+          <tr style="font-weight:700;"><td style="padding:6px 8px;">Total</td><td style="${num}">${formatarMoeda(provSomar(g.linhas, 'valor'))}</td><td style="${num}">${formatarMoeda(provSomar(g.linhas, 'realizado'))}</td><td style="${num}">${formatarMoeda(provSomar(g.linhas, 'aRealizar'))}</td></tr>
+        </table></div>
+      </div>`).join('');
+    lista.querySelectorAll('[data-prov-editar]').forEach(b => b.addEventListener('click', () => provAbrirModal(b.dataset.provEditar)));
+    lista.querySelectorAll('[data-prov-det]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); provAbrirDetalhe(Number(a.dataset.provDet)); }));
+  }
+
+  function provAbrirDetalhe(id){
+    const l = provEstado.linhas.find(x => x.id === id); if(!l) return;
+    document.getElementById('provDetTitulo').textContent = `Evento ${l.evento} · ${provNomeSetor(l.setor_id)} — ${formatarMoeda(l.realizado)}`;
+    document.getElementById('provDetLista').innerHTML = l.itens.length ? l.itens.map(i => `
+      <div class="cadastro-row"><div class="cadastro-thumb">${i.codigo || '—'}</div>
+        <div class="cadastro-info"><div class="principal">${escapeHtml(i.texto)}</div><div class="meta">${escapeHtml([i.pessoa, formatarData(i.data), i.situacao, i.perc < 99.99 ? `${provCent(i.perc)}% de ${formatarMoeda(i.valor)}` : ''].filter(Boolean).join(' · '))}</div></div>
+        <div class="cadastro-valor"><div class="valor mono">${formatarMoeda(i.parte)}</div></div></div>`).join('') : '<div class="vazio">Nenhum lançamento neste evento e setor ainda.</div>';
+    document.getElementById('modalProvDetalhe').classList.add('show');
+  }
+
+  // ---- cadastro ----
+  function provLinhaHtml(setorId, valor){
+    const lista = todosSetores.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const extra = setorId && !lista.some(s => s.id === Number(setorId)) ? `<option value="${setorId}" selected>${escapeHtml(provNomeSetor(setorId))}</option>` : '';
+    return `<div data-prov-linha style="display:flex; gap:8px; align-items:center;">
+      <select data-prov="setor" style="flex:1; min-width:0;"><option value="">— setor —</option>${extra}${lista.map(s => `<option value="${s.id}" ${s.id === Number(setorId) ? 'selected' : ''}>${escapeHtml(s.nome)}</option>`).join('')}</select>
+      <input type="number" step="0.01" min="0" data-prov="valor" value="${valor != null ? Number(valor).toFixed(2) : ''}" placeholder="Valor máximo" style="width:150px; text-align:right;">
+      <button type="button" data-prov-tirar title="Tirar este setor" style="background:none; border:1px solid var(--border); border-radius:7px; cursor:pointer; padding:6px 10px;">✕</button></div>`;
+  }
+  function provSomarModal(){
+    const t = [...document.querySelectorAll('#provLinhas [data-prov="valor"]')].reduce((a, i) => a + (parseFloat(i.value) || 0), 0);
+    document.getElementById('provTotal').innerHTML = `Total do evento: <strong>${formatarMoeda(t)}</strong>`;
+  }
+  function provAddLinha(setorId, valor){
+    document.getElementById('provLinhas').insertAdjacentHTML('beforeend', provLinhaHtml(setorId, valor));
+    const linha = document.getElementById('provLinhas').lastElementChild;
+    linha.querySelector('[data-prov="valor"]').addEventListener('input', provSomarModal);
+    linha.querySelector('[data-prov-tirar]').addEventListener('click', () => { linha.remove(); provSomarModal(); });
+    provSomarModal();
+  }
+  // data do evento sugerida em «Custo a realizar até»
+  async function provDataDoEvento(codigo){
+    const { data } = await sb.from('eventos').select('data_inicio, data_fim').eq('unidade_negocio_id', agenciaId).eq('numero_evento', Number(codigo)).limit(1);
+    return String(data?.[0]?.data_fim || data?.[0]?.data_inicio || '').slice(0, 10);
+  }
+  async function provAoEscolherEvento(){
+    const codigo = document.getElementById('prov_evento').value; if(!codigo) return;
+    if(!provEstado.editando && provEstado.linhas.some(l => String(l.evento) === codigo)){ provAbrirModal(codigo); return; }   // já tem provisão: abre para editar
+    const d = await provDataDoEvento(codigo);
+    document.getElementById('prov_ate').value = d;
+    document.getElementById('prov_ate').dataset.doEvento = d;
+    document.getElementById('prov_ate_info').textContent = d ? 'Data do evento. Pode mudar.' : 'O evento está sem data: informe até quando.';
+  }
+  async function provAbrirModal(evento){
+    const linhas = evento ? provEstado.linhas.filter(l => String(l.evento) === String(evento)) : [];
+    provEstado.editando = linhas.length ? String(evento) : null;
+    const busca = document.getElementById('prov_evento_busca'), oculto = document.getElementById('prov_evento'), ate = document.getElementById('prov_ate');
+    busca.value = linhas.length ? `${evento} — ${linhas[0].eventoNome}` : ''; oculto.value = linhas.length ? String(evento) : ''; busca.disabled = !!linhas.length;
+    document.getElementById('provModalTitulo').textContent = linhas.length ? 'Editar provisão do evento' : 'Provisionar evento';
+    document.getElementById('btnExcluirProvisao').style.display = linhas.length ? '' : 'none';
+    document.getElementById('provLinhas').innerHTML = '';
+    if(linhas.length) linhas.forEach(l => provAddLinha(l.setor_id, l.valor)); else provAddLinha();
+    ate.value = ''; ate.dataset.doEvento = ''; document.getElementById('prov_ate_info').textContent = '';
+    document.getElementById('modalProvisao').classList.add('show');
+    if(linhas.length){
+      const gravada = linhas.find(l => l.valido_ate)?.valido_ate, doEvento = await provDataDoEvento(evento);
+      ate.value = gravada ? String(gravada).slice(0, 10) : doEvento; ate.dataset.doEvento = doEvento;
+    }
+  }
+  async function provSalvar(){
+    const evento = document.getElementById('prov_evento').value, ate = document.getElementById('prov_ate').value;
+    if(!evento){ alert('Escolha o evento na lista.'); return; }
+    if(!ate){ alert('Informe até quando o saldo conta como custo a realizar.'); return; }
+    const linhas = [...document.querySelectorAll('#provLinhas [data-prov-linha]')]
+      .map(l => ({ setor_id: Number(l.querySelector('[data-prov="setor"]').value) || 0, valor: provCent(l.querySelector('[data-prov="valor"]').value) }))
+      .filter(l => l.setor_id || l.valor);
+    if(!linhas.length || linhas.some(l => !l.setor_id || !(l.valor > 0))){ alert('Cada linha precisa de um setor e de um valor maior que zero.'); return; }
+    if(new Set(linhas.map(l => l.setor_id)).size !== linhas.length){ alert('Há um setor repetido. Some os valores numa linha só.'); return; }
+    const antigas = provEstado.linhas.filter(l => String(l.evento) === evento);
+    const doEvento = document.getElementById('prov_ate').dataset.doEvento;
+    const btn = document.getElementById('btnSalvarProvisao'); btn.disabled = true;
+    try{
+      // data igual à do evento não é gravada: se o evento for remarcado, a provisão acompanha
+      const { error } = await sb.from('financeiro_provisao_evento').upsert(linhas.map(l => ({ unidade_negocio_id: agenciaId, evento, setor_id: l.setor_id, valor: l.valor, valido_ate: ate === doEvento ? null : ate, atualizado_em: new Date().toISOString() })), { onConflict: 'unidade_negocio_id,evento,setor_id' });
+      if(error) throw new Error(error.message);
+      const tirar = antigas.filter(a => !linhas.some(l => l.setor_id === Number(a.setor_id))).map(a => a.id);
+      if(tirar.length){ const r = await sb.from('financeiro_provisao_evento').delete().in('id', tirar).eq('unidade_negocio_id', agenciaId); if(r.error) throw new Error(r.error.message); }
+      await registrarSentinela(antigas.length ? 'financeiro_provisao_alterada' : 'financeiro_provisao_criada', `${antigas.length ? 'Alterou' : 'Criou'} a provisão do evento ${evento}: ${antigas.length ? formatarMoeda(provSomar(antigas, 'valor')) + ' → ' : ''}${formatarMoeda(provSomar(linhas, 'valor'))} (${linhas.map(l => provNomeSetor(l.setor_id) + ' ' + formatarMoeda(l.valor)).join('; ')}) até ${formatarData(ate)}`);
+      document.getElementById('modalProvisao').classList.remove('show');
+      await carregarProvisoes();
+    } catch(e){ alert('Erro ao salvar a provisão: ' + e.message); }
+    finally{ btn.disabled = false; }
+  }
+  async function provExcluir(){
+    const evento = provEstado.editando; if(!evento) return;
+    const antigas = provEstado.linhas.filter(l => String(l.evento) === evento);
+    if(!confirm(`Excluir a provisão do evento ${evento} (${formatarMoeda(provSomar(antigas, 'valor'))})?\n\nOs títulos e lançamentos NÃO são mexidos.`)) return;
+    const { data, error } = await sb.from('financeiro_provisao_evento').delete().in('id', antigas.map(a => a.id)).eq('unidade_negocio_id', agenciaId).select();
+    if(error || !data || !data.length){ alert('Não consegui excluir' + (error ? ': ' + error.message : ' (sem permissão).')); return; }
+    await registrarSentinela('financeiro_provisao_excluida', `Excluiu a provisão do evento ${evento} (${formatarMoeda(provSomar(antigas, 'valor'))})`);
+    document.getElementById('modalProvisao').classList.remove('show');
+    await carregarProvisoes();
+  }
+  ligarBuscaAutocomplete(document.getElementById('prov_evento_busca'), document.getElementById('prov_evento'), document.getElementById('prov_evento_resultados'), buscarEventosParaRateio);
+  document.getElementById('prov_evento').addEventListener('change', provAoEscolherEvento);
+  document.getElementById('btnNovaProvisao').addEventListener('click', () => provAbrirModal(null));
+  document.getElementById('btnProvAddSetor').addEventListener('click', () => provAddLinha());
+  document.getElementById('btnSalvarProvisao').addEventListener('click', provSalvar);
+  document.getElementById('btnExcluirProvisao').addEventListener('click', provExcluir);
+  ['btnXModalProvisao', 'btnFecharModalProvisao'].forEach(i => document.getElementById(i).addEventListener('click', () => document.getElementById('modalProvisao').classList.remove('show')));
+  ['btnXModalProvDetalhe', 'btnFecharModalProvDetalhe'].forEach(i => document.getElementById(i).addEventListener('click', () => document.getElementById('modalProvDetalhe').classList.remove('show')));
+  document.getElementById('provFiltro').addEventListener('change', provRenderLista);
+  document.getElementById('provBusca').addEventListener('input', provRenderLista);
 
   // INCLUIR MAIS PARCELAS NA MESMA OPERAÇÃO (14/12/2026): renovação/continuação. Entram em aberto; o rateio é o da operação (não é copiado).
   let mpBase = null;
