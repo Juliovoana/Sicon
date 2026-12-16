@@ -558,6 +558,7 @@
     <button class="aba-btn" data-aba="movpainel">📋 Movimentações</button>
     <button class="aba-btn" data-aba="notasentrada">🧾 Notas</button>
     <button class="aba-btn" data-aba="cadastrosgerais">🗂️ Cadastros</button>
+    <button class="aba-btn" data-aba="diaestoque" id="tabDiaEstoque" style="display:none;">📅 Lançamentos do dia</button>
     <button class="aba-btn" data-aba="permissoes" id="tabPermissoesEstoque" style="display:none;">🔐 Permissões</button>
     <button class="aba-btn" data-aba="relatorios">📊 Relatórios</button>
 </div>
@@ -1232,6 +1233,24 @@
             <button class="btn btn-verde" id="btnSalvarCadGenerico">Salvar</button>
         </div>
         <span class="status-msg" id="statusCadGenerico"></span>
+    </div>
+</div>
+
+<div class="conteudo-aba" id="aba-diaestoque">
+    <div class="caixa">
+        <h4 style="margin:0 0 4px 0;">📅 Lançamentos do dia</h4>
+        <p class="subtitulo" style="margin-bottom:12px;">Tudo o que aconteceu no Estoque no dia escolhido: as <strong>alterações e exclusões registradas na Sentinela</strong>, mais as notas e movimentações lançadas. Só leitura — para conferir o que foi feito e por quem.</p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px;">
+            <div class="campo" style="margin:0;"><label>Dia</label><input type="date" id="diaEstData"></div>
+            <button type="button" class="btn btn-cinza btn-pequeno" id="diaEstAnt" title="Dia anterior">◀</button>
+            <button type="button" class="btn btn-cinza btn-pequeno" id="diaEstProx" title="Próximo dia">▶</button>
+            <button type="button" class="btn btn-cinza btn-pequeno" id="diaEstHoje">Hoje</button>
+            <div class="campo" style="margin:0; min-width:200px;"><label>Operador</label><select id="diaEstOperador"><option value="">Todos os operadores</option></select></div>
+            <label style="font-size:.85em; display:flex; align-items:center; gap:4px;"><input type="checkbox" id="diaEstTodosMod"> incluir os outros módulos na Sentinela</label>
+            <button type="button" class="btn btn-azul btn-pequeno" id="diaEstAtualizar">↻ Atualizar</button>
+        </div>
+        <div id="diaEstAbas" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;"></div>
+        <div id="diaEstCorpo"><div class="subtitulo">Abra a aba para carregar.</div></div>
     </div>
 </div>
 
@@ -2294,7 +2313,7 @@
 
             <h4 style="margin-bottom:8px;">Itens</h4>
             <div id="blocoAdicionarItemNota">
-                <div class="grade col4" style="align-items:flex-end;">
+                <div class="grade col4" style="align-items:flex-start;">
                     <div class="campo" style="grid-column:span 2; position:relative;">
                         <label>Produto</label>
                         <div style="display:flex; gap:6px;">
@@ -2310,6 +2329,7 @@
                     <div class="campo"><label>Qtd</label><input type="number" step="0.01" id="notaItemQtd" value="1">
                         <label style="display:flex; align-items:center; gap:6px; font-size:0.78em; cursor:pointer; margin-top:4px; font-weight:400;" title="Em vez de 1 lançamento com a quantidade, cria 1 lançamento POR UNIDADE, cada um com seu valor — ex.: 4 compressores (um por veículo) ou 13 lavagens com valores diferentes."><input type="checkbox" id="notaItemDestrinchar" style="width:auto;"> ✂ Destrinchar (1 por linha)</label></div>
                     <div class="campo"><label>Valor unit. (R$)</label><input type="number" step="0.01" id="notaItemValor">
+                        <div style="margin-top:4px;"><label title="Quantidade × valor unitário (sem o IPI). Digite o total da linha e o valor unitário é calculado; ou digite o unitário e o total aparece.">Valor total (R$)</label><input type="number" step="0.01" min="0" id="notaItemTotal" placeholder="qtd × unitário"></div>
                         <div id="campoNotaItemIpi" style="margin-top:4px;"><label title="IPI desta linha, como está na nota (valor total, não por unidade). É somado ao custo do item.">IPI do item (R$, total da linha)</label><input type="number" step="0.01" min="0" id="notaItemIpi" placeholder="0,00"></div></div>
                 </div>
                 <div class="grade col4" style="margin-top:8px;">
@@ -3660,7 +3680,140 @@ async function dataEmissaoDaNota(notaId) {
     const { data } = await sb.from('estoque_notas').select('data_emissao').eq('id', notaId).maybeSingle();
     return data && data.data_emissao ? String(data.data_emissao).slice(0, 10) : '';
 }
+/* SENTINELA NAS ALTERAÇÕES (15/12/2026): várias ações do Estoque alteravam dados sem deixar rastro (título editado/removido, nota editada, movimentação
+   removida/editada, cadastros alterados/excluídos...). O envelope abaixo registra, DEPOIS de a ação dar certo, o que mudou (antes → depois). Falha ao registrar nunca
+   impede a ação. Quem já tem registro próprio passa `semSentinelaGenerica: true`. Criar lançamento novo não entra aqui: aparece em «📅 Lançamentos do dia». */
+const SENT_CADASTROS = {
+    Almoxarifado: ['unidade_almoxarifados', 'almoxarifado', 'nome'], Setor: ['unidade_setores', 'setor', 'nome'], Subsetor: ['unidade_subsetores', 'subsetor', 'nome'],
+    PlanoContas: ['unidade_plano_de_contas', 'plano de contas', 'descricao'], PlanoGrupo: ['unidade_plano_contas_grupos', 'grupo do plano de contas', 'descricao'],
+    Equipamento: ['unidade_equipamentos_veiculos', 'equipamento/veículo', 'nome'], TipoProjeto: ['estoque_tipos_projeto', 'tipo de projeto', 'nome'], GrupoProduto: ['unidade_grupos_produtos', 'grupo de produtos', 'nome']
+};
+const SENT_ROT = (v) => (v == null || v === '') ? 'vazio' : String(v);
+async function sentinelaAntes(acao, d) {
+    if (d && d.semSentinelaGenerica) return null;
+    if (acao === 'editarTitulo' || acao === 'removerTitulo') {
+        const { data } = await sb.from('estoque_titulos_notas').select('numero_titulo, data_vencimento, valor, status, forma_pagamento, estoque_nota_id').eq('id', d.tituloId).maybeSingle();
+        if (!data) return null;
+        const { data: n } = await sb.from('estoque_notas').select('numero_nf, nome_fornecedor').eq('id', data.estoque_nota_id).maybeSingle();
+        return { ...data, _nota: n };
+    }
+    if (acao === 'salvarTitulosNota') {
+        const { data: n } = await sb.from('estoque_notas').select('numero_nf, nome_fornecedor').eq('id', d.estoqueNotaId).maybeSingle();
+        return { _nota: n };
+    }
+    if (acao === 'salvarNotaFiscal' && d.nota && d.nota.id) {
+        const { data } = await sb.from('estoque_notas').select('numero_nf, serie, nome_fornecedor, cnpj_fornecedor, data_emissao, data_entrada, valor_desconto, valor_frete, observacoes').eq('id', d.nota.id).maybeSingle();
+        return data;
+    }
+    if (acao === 'removerMovimentacao' || acao === 'excluirMovimentacaoIndividual' || acao === 'editarMovimentacao') {
+        const { data } = await sb.from('estoque_movimentacoes').select('tipo, data, produto_id, descricao_avulsa, qtd, valor_unit, observacao, tag, evento, responsavel, setor_id, subsetor_id, equipamento_veiculo_id, almoxarifado_id, plano_contas_id, estoque_nota_id').eq('id', d.movId).maybeSingle();
+        return data;
+    }
+    if (acao === 'salvarProduto' && d.produto && d.produto.id) {
+        const { data } = await sb.from('estoque_produtos').select('nome, un, valor, grupo_id').eq('id', d.produto.id).maybeSingle();
+        return data;
+    }
+    const m = /^(excluir|salvar)(\w+)$/.exec(acao);
+    if (m && SENT_CADASTROS[m[2]] && (m[1] === 'excluir' || (d && d.id))) {
+        const [tab, , col] = SENT_CADASTROS[m[2]];
+        const { data } = await sb.from(tab).select('*').eq('id', d.id).maybeSingle();
+        return data ? { ...data, _nome: data[col] } : null;
+    }
+    return null;
+}
+async function sentinelaDepois(acao, d, antes, resultado) {
+    if (d && d.semSentinelaGenerica) return;
+    const nf = (n) => n ? `NF ${n.numero_nf || '(sem nº)'}${n.nome_fornecedor ? ' · ' + n.nome_fornecedor : ''}` : 'nota';
+    const nomeProd = (id, avulsa) => avulsa ? `${avulsa} (avulso)` : ((produtos.find(p => p.id === id) || {}).nome || '#' + id);
+    if (acao === 'editarTitulo' && antes) {
+        const mud = [];
+        if (String(antes.numero_titulo || '') !== String(d.numeroTitulo || '')) mud.push(`nº ${SENT_ROT(antes.numero_titulo)} → ${SENT_ROT(d.numeroTitulo)}`);
+        if (String(antes.data_vencimento || '').slice(0, 10) !== String(d.dataVencimento || '').slice(0, 10)) mud.push(`vencimento ${formatarDataBR(antes.data_vencimento)} → ${formatarDataBR(d.dataVencimento)}`);
+        if (Number(antes.valor) !== Number(d.valor)) mud.push(`valor ${formatarMoeda(antes.valor)} → ${formatarMoeda(d.valor)}`);
+        if (String(antes.status || 'pendente') !== String(d.status || 'pendente')) mud.push(`status ${antes.status || 'pendente'} → ${d.status || 'pendente'}`);
+        if (String(antes.forma_pagamento || '') !== String(d.formaPagamento || '')) mud.push(`forma ${SENT_ROT(antes.forma_pagamento)} → ${SENT_ROT(d.formaPagamento)}`);
+        if (mud.length) await registrarSentinela('titulo_nota_editado', `Editou o título ${antes.numero_titulo || '#' + d.tituloId} da ${nf(antes._nota)}: ${mud.join('; ')}`);
+        return;
+    }
+    if (acao === 'removerTitulo' && antes) {
+        await registrarSentinela('titulo_nota_removido', `Removeu o título ${antes.numero_titulo || '#' + d.tituloId} (venc. ${formatarDataBR(antes.data_vencimento)}, ${formatarMoeda(antes.valor)}) da ${nf(antes._nota)}`);
+        return;
+    }
+    if (acao === 'salvarTitulosNota' && (d.titulos || []).length) {
+        const tot = d.titulos.reduce((a, t) => a + Number(t.valor || 0), 0);
+        await registrarSentinela('titulos_nota_incluidos', `Incluiu ${d.titulos.length} título(s) (${formatarMoeda(tot)}; venc. ${d.titulos.map(t => formatarDataBR(t.dataVencimento)).slice(0, 4).join(', ')}${d.titulos.length > 4 ? '…' : ''}) na ${nf(antes && antes._nota)}`);
+        return;
+    }
+    if (acao === 'salvarNotaFiscal' && !(d.nota && d.nota.id) && resultado && resultado.id) {
+        const n = d.nota;
+        await registrarSentinela('nota_lancada', `Lançou ${n.tipo === 'saida' ? 'nota de saída' : 'nota de entrada'} #${resultado.id} — NF ${n.numeroNf || '(sem nº)'}${n.nomeFornecedor ? ' · ' + n.nomeFornecedor : ''}, ${formatarMoeda(n.valorTotal)}, entrada ${formatarDataBR(n.dataEntrada)}${n.chaveAcesso ? ' (importada de XML)' : ''}`);
+        return;
+    }
+    if (acao === 'salvarNotaFiscal' && antes) {
+        const n = d.nota, mud = [], cmp = (rot, a, b) => { if (String(a == null ? '' : a).trim() !== String(b == null ? '' : b).trim()) mud.push(`${rot} ${SENT_ROT(a)} → ${SENT_ROT(b)}`); };
+        cmp('NF', antes.numero_nf, n.numeroNf); cmp('série', antes.serie, n.serie); cmp('fornecedor', antes.nome_fornecedor, n.nomeFornecedor); cmp('CNPJ', antes.cnpj_fornecedor, n.cnpjFornecedor);
+        cmp('data da nota', String(antes.data_emissao || '').slice(0, 10), String(n.dataEmissao || '').slice(0, 10)); cmp('data de entrada', String(antes.data_entrada || '').slice(0, 10), String(n.dataEntrada || '').slice(0, 10));
+        if (n.valorDesconto != null && Number(antes.valor_desconto || 0) !== Number(n.valorDesconto || 0)) mud.push(`desconto ${formatarMoeda(antes.valor_desconto)} → ${formatarMoeda(n.valorDesconto)}`);
+        if (n.valorFrete != null && Number(antes.valor_frete || 0) !== Number(n.valorFrete || 0)) mud.push(`frete ${formatarMoeda(antes.valor_frete)} → ${formatarMoeda(n.valorFrete)}`);
+        cmp('observação', antes.observacoes, n.observacoes);
+        if (mud.length) await registrarSentinela('nota_entrada_editada', `Editou o cabeçalho da NF ${antes.numero_nf || '#' + n.id} (${antes.nome_fornecedor || 'sem fornecedor'}): ${mud.join('; ')}`);
+        return;
+    }
+    if ((acao === 'removerMovimentacao' || acao === 'excluirMovimentacaoIndividual') && antes) {
+        await registrarSentinela('movimentacao_removida', `Removeu a ${antes.tipo === 'entrada' ? 'entrada' : 'saída'} #${d.movId} de "${nomeProd(antes.produto_id, antes.descricao_avulsa)}" (${antes.qtd} un., ${formatarMoeda(antes.valor_unit)}, ${formatarDataBR(antes.data)}${antes.estoque_nota_id ? ', nota #' + antes.estoque_nota_id : ''}${antes.evento ? ', evento ' + antes.evento : ''})`);
+        return;
+    }
+    if (acao === 'editarMovimentacao' && antes) {
+        const mud = [];
+        if (d.novaQtd != null && Number(antes.qtd) !== Number(d.novaQtd)) mud.push(`qtd ${antes.qtd} → ${d.novaQtd}`);
+        if (d.novoValorUnit != null && Number(antes.valor_unit) !== Number(d.novoValorUnit)) mud.push(`valor unit. ${formatarMoeda(antes.valor_unit)} → ${formatarMoeda(d.novoValorUnit)}`);
+        const cat = catalogosBaixa || {};
+        const nomeCat = (lista, id, col) => { if (id == null || id === '') return 'vazio'; const x = (lista || []).find(i => String(i.id) === String(id)); return x ? String(x[col] || id) : '#' + id; };
+        const o = (rot, a, b, lista, col) => {
+            if (b === undefined || String(a == null ? '' : a) === String(b == null ? '' : b)) return;
+            mud.push(lista ? `${rot} ${nomeCat(lista, a, col)} → ${nomeCat(lista, b, col)}` : `${rot} ${SENT_ROT(a)} → ${SENT_ROT(b)}`);
+        };
+        o('responsável', antes.responsavel, d.responsavel); o('observação', antes.observacao, d.observacao); o('tag', antes.tag, d.tag); o('evento', antes.evento, d.evento);
+        o('setor', antes.setor_id, d.setorId, cat.setores, 'nome'); o('subsetor', antes.subsetor_id, d.subsetorId, cat.subsetores, 'nome'); o('veículo', antes.equipamento_veiculo_id, d.veiculoId, cat.veiculos, 'nome');
+        o('almoxarifado', antes.almoxarifado_id, d.almoxarifadoId, cat.almoxarifados, 'nome'); o('plano de contas', antes.plano_contas_id, d.planoContasId, cat.planoContas, 'descricao');
+        const tudo = mud;
+        if (tudo.length) await registrarSentinela('movimentacao_editada', `Editou a ${antes.tipo === 'entrada' ? 'entrada' : 'saída'} #${d.movId} de "${nomeProd(antes.produto_id, antes.descricao_avulsa)}" (${formatarDataBR(antes.data)}): ${tudo.join('; ')}`);
+        return;
+    }
+    if (acao === 'salvarProduto' && antes && d.produto) {
+        const p = d.produto, mud = [];
+        if (String(antes.nome || '') !== String(p.nome || '')) mud.push(`nome "${antes.nome}" → "${p.nome}"`);
+        if (String(antes.un || '') !== String(p.un || '')) mud.push(`unidade ${SENT_ROT(antes.un)} → ${SENT_ROT(p.un)}`);
+        if (p.valor != null && Number(antes.valor || 0) !== Number(p.valor || 0)) mud.push(`valor ${formatarMoeda(antes.valor)} → ${formatarMoeda(p.valor)}`);
+        if (p.grupoId != null && String(antes.grupo_id || '') !== String(p.grupoId || '')) mud.push('grupo alterado');
+        if (mud.length) await registrarSentinela('produto_alterado', `Alterou o produto #${p.id} "${antes.nome}": ${mud.join('; ')}`);
+        return;
+    }
+    if (acao === 'gerarProtocolo') {
+        await registrarSentinela('protocolo_gerado', `Gerou o protocolo ${resultado && resultado.nr_protocolo != null ? resultado.nr_protocolo : (typeof resultado === 'number' || typeof resultado === 'string' ? resultado : '')} com ${(d.notaIds || []).length} nota(s)`);
+        return;
+    }
+    const m = /^(excluir|salvar)(\w+)$/.exec(acao);
+    if (m && SENT_CADASTROS[m[2]]) {
+        const [, rot, col] = SENT_CADASTROS[m[2]];
+        if (m[1] === 'excluir') { await registrarSentinela('cadastro_excluido', `Excluiu ${rot}${antes ? ` "${antes._nome || antes.nome || antes.descricao || ''}"` : ''} #${d.id}`); return; }
+        if (d.id && antes) {
+            const mud = [], novoNome = d.nome != null ? d.nome : d.descricao;
+            if (novoNome != null && String(antes._nome || '') !== String(novoNome)) mud.push(`nome "${antes._nome || ''}" → "${novoNome}"`);
+            if (d.ativo != null && antes.ativo != null && Boolean(antes.ativo) !== Boolean(d.ativo)) mud.push(d.ativo ? 'reativado' : 'inativado');
+            if (d.codigo != null && antes.codigo != null && String(antes.codigo) !== String(d.codigo)) mud.push(`código ${antes.codigo} → ${d.codigo}`);
+            if (mud.length) await registrarSentinela('cadastro_alterado', `Alterou ${rot} #${d.id} "${antes._nome || ''}": ${mud.join('; ')}`);
+        }
+    }
+}
 async function chamarPost(acao, d) {
+    let antes = null;
+    try { antes = await sentinelaAntes(acao, d); } catch (_) { /* a conferência não pode atrapalhar a ação */ }
+    const resultado = await chamarPostSemSentinela(acao, d);
+    try { await sentinelaDepois(acao, d, antes, resultado); } catch (_) { /* idem */ }
+    return resultado;
+}
+async function chamarPostSemSentinela(acao, d) {
     if (acao === 'desfazerProtocolo') {
         // função atômica no banco (estoque-desfazer-protocolo.sql): só o ÚLTIMO protocolo, e só se o Sicon ainda não sincronizou
         const { data, error } = await sb.rpc('fn_desfazer_protocolo_notas', {
@@ -4159,6 +4312,7 @@ async function chamarPost(acao, d) {
         return data;
     }
     if (acao === 'editarTitulo') {
+        if (tituloPagoNoFinanceiro(d.tituloId)) throw new Error(textoTituloPago(d.tituloId));
         if (d.dataVencimento) {
             const { data: ant } = await sb.from('estoque_titulos_notas').select('data_vencimento, estoque_nota_id').eq('id', d.tituloId).maybeSingle();
             const eV = await erroVencimentoDigitado(d.dataVencimento, 'vencimento do título', ant && ant.data_vencimento); if (eV) throw new Error(eV);
@@ -4178,6 +4332,7 @@ async function chamarPost(acao, d) {
         return;
     }
     if (acao === 'removerTitulo') {
+        if (tituloPagoNoFinanceiro(d.tituloId)) throw new Error(textoTituloPago(d.tituloId));
         const { error } = await sb.from('estoque_titulos_notas').delete().eq('id', d.tituloId);
         if (error) throw error;
         return;
@@ -4494,6 +4649,119 @@ function atualizarTagContagem() {
         `${produtos.length} produtos · ${movimentacoes.length} movimentações · ${projetos.length} projetos`;
 }
 
+/* ---------- LANÇAMENTOS DO DIA (15/12/2026) ----------
+   Parecido com «Lançamentos do dia» do Financeiro. Fontes: Sentinela (servir_sentinela), notas (estoque_notas) e movimentações (estoque_movimentacoes).
+   Notas e movimentações são buscadas pela HORA em que foram gravadas (created_at/criado_em, se a tabela tiver); sem essa coluna, pela data do lançamento
+   (e a tela avisa, porque lançamento feito hoje com data de outro dia não aparece). Só leitura. */
+const diaEst = { iniciado: false, dia: '', dados: null, secao: 'sen' };
+const diaEstISO = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+function diaEstFaixa(dia) { const [y, m, d] = dia.split('-').map(Number); return [new Date(y, m - 1, d).toISOString(), new Date(y, m - 1, d + 1).toISOString()]; }
+const diaEstHora = (ts) => ts ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+const diaEstOper = (o) => String(o || '').trim().toUpperCase();
+const diaEstRisco = (acao) => /exclu|remov|desfaz|apag|delet|cancel/i.test(String(acao || ''));
+async function diaEstTudo(montar) {
+    const linhas = [];
+    for (let i = 0; i < 20000; i += 1000) {
+        const { data, error } = await montar().range(i, i + 999);
+        if (error) return { error, data: linhas };
+        linhas.push(...(data || []));
+        if (!data || data.length < 1000) break;
+    }
+    return { error: null, data: linhas };
+}
+async function diaEstDoDia(tab, sel, dia, ini, fim, colDia) {
+    for (const col of ['created_at', 'criado_em']) {
+        const r = await diaEstTudo(() => sb.from(tab).select(sel + ', ' + col).eq('unidade_negocio_id', meuPerfil.unidadeId).gte(col, ini).lt(col, fim).order('id'));
+        if (!r.error) return { linhas: r.data.map(x => ({ ...x, _quando: x[col] })), porHora: true };
+    }
+    const r = await diaEstTudo(() => sb.from(tab).select(sel).eq('unidade_negocio_id', meuPerfil.unidadeId).eq(colDia, dia).order('id'));
+    return { linhas: r.data || [], porHora: false, erro: r.error };
+}
+function diaEstIniciar() {
+    const el = document.getElementById('diaEstData');
+    if (!diaEst.iniciado) { diaEst.iniciado = true; el.value = diaEstISO(new Date()); }
+    diaEstCarregar();
+}
+async function diaEstCarregar() {
+    const dia = diaEst.dia = document.getElementById('diaEstData').value || diaEstISO(new Date());
+    const corpo = document.getElementById('diaEstCorpo');
+    corpo.innerHTML = '<div class="subtitulo">Carregando o dia…</div>';
+    const [ini, fim] = diaEstFaixa(dia), todosMod = document.getElementById('diaEstTodosMod').checked;
+    try {
+        const [rSen, rNotas, rMovs] = await Promise.all([
+            diaEstTudo(() => { let q = sb.from('servir_sentinela').select('id, modulo, tipo_acao, descricao, operador, created_at').eq('unidade_negocio_id', meuPerfil.unidadeId).gte('created_at', ini).lt('created_at', fim).order('created_at', { ascending: false }).order('id'); if (!todosMod) q = q.eq('modulo', 'estoque'); return q; }),
+            diaEstDoDia('estoque_notas', 'id, tipo, numero_nf, nome_fornecedor, data_entrada, valor_total, responsavel', dia, ini, fim, 'data_entrada'),
+            diaEstDoDia('estoque_movimentacoes', 'id, tipo, data, produto_id, descricao_avulsa, qtd, valor_unit, responsavel, estoque_nota_id, evento', dia, ini, fim, 'data'),
+        ]);
+        if (rSen.error) throw new Error(rSen.error.message);
+        diaEst.dados = { dia, sen: rSen.data, notas: rNotas, movs: rMovs, todosMod };
+        const ops = new Set();
+        rSen.data.forEach(x => ops.add(diaEstOper(x.operador))); rNotas.linhas.forEach(x => ops.add(diaEstOper(x.responsavel))); rMovs.linhas.forEach(x => ops.add(diaEstOper(x.responsavel)));
+        ops.delete('');
+        const sel = document.getElementById('diaEstOperador'), atual = sel.value;
+        sel.innerHTML = '<option value="">Todos os operadores</option>' + [...ops].sort().map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+        sel.value = ops.has(atual) ? atual : '';
+        diaEstRenderizar();
+    } catch (e) {
+        corpo.innerHTML = '<div class="subtitulo" style="color:#c62828;">Não consegui carregar o dia: ' + escapeHtml(e.message) + '</div>';
+    }
+}
+function diaEstRenderizar() {
+    const D = diaEst.dados; if (!D) return;
+    const op = document.getElementById('diaEstOperador').value, ok = (o) => !op || diaEstOper(o) === op;
+    const sen = D.sen.filter(x => ok(x.operador)), notas = D.notas.linhas.filter(x => ok(x.responsavel)), movs = D.movs.linhas.filter(x => ok(x.responsavel));
+    const riscos = sen.filter(x => diaEstRisco(x.tipo_acao));
+    const abas = [['resumo', 'Resumo', null], ['sen', 'Sentinela', sen.length], ['notas', 'Notas', notas.length], ['movs', 'Movimentações', movs.length]];
+    if (!abas.some(a => a[0] === diaEst.secao)) diaEst.secao = 'sen';
+    document.getElementById('diaEstAbas').innerHTML = abas.map(([k, r, n]) => `<button type="button" class="btn ${diaEst.secao === k ? 'btn-azul' : 'btn-cinza'} btn-pequeno" data-dia-est-aba="${k}">${r}${n === null ? '' : ' (' + n + ')'}</button>`).join('');
+    document.querySelectorAll('[data-dia-est-aba]').forEach(b => b.addEventListener('click', () => { diaEst.secao = b.dataset.diaEstAba; diaEstRenderizar(); }));
+    const corpo = document.getElementById('diaEstCorpo'), sec = diaEst.secao;
+    const aviso = (r, rot) => r.porHora ? '' : `<p class="subtitulo" style="color:#8a5e12;">⚠ ${rot}: esta tabela não guarda a hora em que o lançamento foi gravado, então a lista mostra o que tem <strong>data de ${formatarDataBR(D.dia)}</strong>. Algo lançado hoje com data de outro dia não aparece aqui.</p>`;
+    const tabela = (cab, linhas, vazio) => linhas.length ? `<div style="max-height:62vh; overflow:auto;"><table class="tabela"><thead><tr>${cab}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>` : `<div class="subtitulo">${vazio}</div>`;
+    const th = (...c) => c.map(x => `<th${/^~/.test(x) ? ' class="num"' : ''}>${x.replace(/^~/, '')}</th>`).join('');
+    const nomeProd = (m) => m.descricao_avulsa ? `${escapeHtml(m.descricao_avulsa)} <span class="subtitulo">(avulso)</span>` : escapeHtml((produtos.find(p => p.id === m.produto_id) || {}).nome || '#' + m.produto_id);
+    if (sec === 'resumo') {
+        const card = (rot, val, sub, alerta) => `<div style="flex:1; min-width:170px; background:#f5f7fa; border:1px solid #dde3ea; border-radius:8px; padding:10px 12px;"><div style="font-size:.78em; color:#667;">${rot}</div><div style="font-size:1.5em; font-weight:700; ${alerta ? 'color:#c62828;' : ''}">${val}</div><div style="font-size:.78em; color:#667;">${sub}</div></div>`;
+        const ent = movs.filter(m => m.tipo === 'entrada'), sai = movs.filter(m => m.tipo !== 'entrada'), tot = (a) => a.reduce((s, m) => s + Number(m.qtd) * Number(m.valor_unit), 0);
+        const ops = new Map(), get = (o) => { const k = diaEstOper(o) || '(sem operador)'; if (!ops.has(k)) ops.set(k, { sen: 0, risco: 0, notas: 0, movs: 0 }); return ops.get(k); };
+        sen.forEach(x => { const r = get(x.operador); r.sen++; if (diaEstRisco(x.tipo_acao)) r.risco++; }); notas.forEach(x => get(x.responsavel).notas++); movs.forEach(x => get(x.responsavel).movs++);
+        const linhasOp = [...ops.entries()].sort((a, b) => (b[1].sen + b[1].notas + b[1].movs) - (a[1].sen + a[1].notas + a[1].movs)).map(([k, r]) => `<tr><td>${escapeHtml(k)}</td><td class="num">${r.sen}</td><td class="num"${r.risco ? ' style="color:#c62828; font-weight:600;"' : ''}>${r.risco || ''}</td><td class="num">${r.notas}</td><td class="num">${r.movs}</td></tr>`);
+        corpo.innerHTML = `<p class="subtitulo">Dia <strong>${formatarDataBR(D.dia)}</strong>${D.todosMod ? ' (Sentinela de todos os módulos)' : ''}. Só leitura.</p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+              ${card('Ações na Sentinela', sen.length, riscos.length ? `${riscos.length} exclusão(ões)/remoção(ões)` : 'nenhuma exclusão ou remoção', riscos.length > 0)}
+              ${card('Notas', notas.length, `${formatarMoeda(notas.reduce((s, n) => s + Number(n.valor_total || 0), 0))}`)}
+              ${card('Movimentações', movs.length, `Entradas ${formatarMoeda(tot(ent))} (${ent.length}) · Saídas ${formatarMoeda(tot(sai))} (${sai.length})`)}
+            </div>
+            <h4 style="margin:6px 0 8px;">Por operador</h4>
+            ${tabela(th('Operador', '~Ações Sentinela', '~Exclusões', '~Notas', '~Movimentações'), linhasOp, 'Nada foi feito neste dia.')}
+            ${aviso(D.notas, 'Notas')}${aviso(D.movs, 'Movimentações')}`;
+        return;
+    }
+    if (sec === 'sen') {
+        corpo.innerHTML = tabela(th('Hora', 'Módulo', 'Ação', 'Descrição', 'Operador'),
+            sen.map(x => `<tr${diaEstRisco(x.tipo_acao) ? ' style="background:#fdecea;"' : ''}><td style="white-space:nowrap;">${diaEstHora(x.created_at)}</td><td>${escapeHtml(x.modulo || '')}</td><td>${escapeHtml(String(x.tipo_acao || '').replace(/_/g, ' '))}</td><td>${escapeHtml(x.descricao || '')}</td><td>${escapeHtml(x.operador || '')}</td></tr>`),
+            'Nenhuma ação registrada na Sentinela neste dia.');
+        return;
+    }
+    if (sec === 'notas') {
+        corpo.innerHTML = aviso(D.notas, 'Notas') + tabela(th('Hora', 'Tipo', 'NF', 'Fornecedor / destino', 'Entrada', '~Valor', 'Responsável'),
+            notas.map(n => `<tr><td>${diaEstHora(n._quando)}</td><td>${n.tipo === 'saida' ? 'Saída' : 'Entrada'}</td><td>${escapeHtml(n.numero_nf || '#' + n.id)}</td><td>${escapeHtml(n.nome_fornecedor || '')}</td><td>${formatarDataBR(n.data_entrada)}</td><td class="num">${formatarMoeda(n.valor_total)}</td><td>${escapeHtml(n.responsavel || '')}</td></tr>`),
+            'Nenhuma nota neste dia.');
+        return;
+    }
+    corpo.innerHTML = aviso(D.movs, 'Movimentações') + tabela(th('Hora', 'Tipo', 'Produto', '~Qtd', '~Valor unit.', '~Total', 'Evento', 'Nota', 'Responsável'),
+        movs.map(m => `<tr><td>${diaEstHora(m._quando)}</td><td>${m.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td><td>${nomeProd(m)}</td><td class="num">${m.qtd}</td><td class="num">${formatarMoeda(m.valor_unit)}</td><td class="num">${formatarMoeda(Number(m.qtd) * Number(m.valor_unit))}</td><td>${escapeHtml(m.evento || '')}</td><td>${m.estoque_nota_id ? '#' + m.estoque_nota_id : ''}</td><td>${escapeHtml(m.responsavel || '')}</td></tr>`),
+        'Nenhuma movimentação neste dia.');
+}
+document.getElementById('diaEstAtualizar').addEventListener('click', diaEstCarregar);
+document.getElementById('diaEstData').addEventListener('change', diaEstCarregar);
+document.getElementById('diaEstTodosMod').addEventListener('change', diaEstCarregar);
+document.getElementById('diaEstOperador').addEventListener('change', diaEstRenderizar);
+const diaEstMover = (n) => { const el = document.getElementById('diaEstData'), [y, m, d] = (el.value || diaEstISO(new Date())).split('-').map(Number); el.value = diaEstISO(new Date(y, m - 1, d + n)); diaEstCarregar(); };
+document.getElementById('diaEstAnt').addEventListener('click', () => diaEstMover(-1));
+document.getElementById('diaEstProx').addEventListener('click', () => diaEstMover(1));
+document.getElementById('diaEstHoje').addEventListener('click', () => { document.getElementById('diaEstData').value = diaEstISO(new Date()); diaEstCarregar(); });
+
 /* ---------- abas ---------- */
 document.querySelectorAll('.aba-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -4504,6 +4772,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
         if (btn.dataset.aba === 'relatorios') popularRelatoriosSelects();
         if (btn.dataset.aba === 'movpainel') abrirPainelMovimentacoes();
         if (btn.dataset.aba === 'notasentrada') carregarListaNotasEntrada();
+        if (btn.dataset.aba === 'diaestoque') diaEstIniciar();
         if (btn.dataset.aba === 'cadastrosgerais') carregarCadastrosGerais();
     });
 });
@@ -4520,7 +4789,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque',
-    ultimaRevisao: '15/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '16/12/2026',   // XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -4800,6 +5069,7 @@ const AJUDA_ESTOQUE = {
                 só desliga o vínculo — não mexe no estoque. Removendo a nota definitiva, as notas de pedido <strong>não são
                 removidas</strong>, só deixam de estar agregadas. Uma nota que já recebe outras notas não pode ser
                 agregada a uma terceira, e a nota principal não pode agregar a si mesma.</li>
+                <li><strong>Título pago no Financeiro</strong>: na nota, cada título mostra a situação no Financeiro (<em>No Financeiro #código</em> ou <em>⏳ ainda não enviado</em>). Se já foi <strong>pago</strong> lá, aparece «Pago em dd/mm/aaaa», o status vira Pago e o título fica <strong>travado</strong>: não dá para editar nem remover (para mexer, desfaça a baixa no Financeiro). Ao clicar em <strong>Salvar cabeçalho</strong>, o sistema confere e envia ao Financeiro os títulos que ainda não foram (com «Gerar o financeiro direto» ligado em Parâmetros; desligado, o envio segue pelo protocolo).</li>
                 <li><strong>Vencimento não pode ser menor que a data da nota</strong>: ao incluir, gerar parcelas ou editar um título (inclusive na importação de XML e na OP rápida), o sistema recusa um vencimento anterior à «Data da nota» e pede para conferir o ano digitado. Nota sem data da nota não é conferida (a data de entrada não vale, porque lançar hoje uma nota já vencida é normal). Título antigo já gravado só é conferido se a data for alterada.</li>
                 <li><strong>Fornecedor e placa na Baixa Direta</strong>: a <strong>saída</strong> ligada a uma nota mantém o nome do fornecedor (e a NF) da entrada, em vez de «Almoxarifado». Se a saída tiver veículo, a <strong>placa fica gravada também na entrada</strong> (quando a entrada ainda não tem veículo). Saída avulsa do estoque, sem nota ligada, continua como «Almoxarifado».</li>
                 <li><strong>Baixa Direta (saída imediata) com classificação própria</strong>: na nota manual
@@ -4820,6 +5090,8 @@ const AJUDA_ESTOQUE = {
                 ou, se a nota só traz o IPI no rodapé, o campo <strong>IPI da nota a ratear</strong> do cabeçalho (dividido pelo valor de cada item). Use um ou outro para o mesmo IPI, para não somar duas vezes.</li>
                 <li><strong>🧮 Multiplicar (entrada por XML)</strong> — quando a nota vem em caixa/pacote e o estoque é em unidades. No botão sob a <strong>Qtd</strong>, informe quantas unidades vêm em cada embalagem (se a descrição disser, por exemplo «COM 1000», o número já vem sugerido): a <strong>quantidade é multiplicada</strong>, o <strong>valor unitário é dividido</strong> e a unidade vira UN — o total do item não muda (ex.: 12,65 CX a R$ 484,00 × 1000 = 12.650 UN a R$ 0,484; nas listas o valor aparece arredondado em 2 casas). <strong>↩ Desfazer</strong> volta como estava. Os dados fiscais continuam os do XML. A conversão não fica gravada para a próxima nota.</li>
                 <li><strong>✂ Destrinchar (1 por linha)</strong> — para quando a nota traz uma quantidade que você precisa tratar unidade a unidade (ex.: <strong>4 compressores</strong>, um para cada veículo; <strong>13 lavagens de veículo</strong> com valores diferentes). Na <strong>importação de XML</strong>, cada item com quantidade inteira tem o botão «✂ Destrinchar em N linhas»: vira N linhas de 1 (cada uma com seu valor, almoxarifado e produto; nas avulsas dá para escrever um complemento, ex.: a placa) e «↩ Juntar» desfaz. Produto novo destrinchado é criado uma vez só. Na <strong>nota manual</strong>, marque «✂ Destrinchar (1 por linha)» ao adicionar o item: abre uma janela com uma linha por unidade (valor e complemento) antes de gravar. Depois, na baixa direta, a janela «Revisar baixa direta» mostra uma linha para cada unidade — escolha o veículo de cada uma ali.</li>
+                <li><strong>Valor unitário ou valor total</strong> (item da nota manual): digite um dos dois que o outro é calculado pela quantidade. Vale o último que você digitou: mudando a <em>Qtd</em>, o outro é refeito. O total é <em>sem o IPI</em> (o IPI do item continua no campo próprio). Se o total não dividir exato pela quantidade, o unitário fica com mais casas para o total fechar.</li>
+                <li><strong>A nota não fecha depois da baixa direta</strong>: na <strong>importação de XML</strong> ("Registrar como Baixa Direta") a janela da importação fecha e a <strong>nota registrada abre sozinha</strong>; na <strong>nota manual</strong> ("Registrar como Baixa Direta (todos os itens)") a nota continua aberta. Assim dá para usar <strong>🧾 Imprimir ordem de pagamento</strong> (recibos dos títulos) logo em seguida. A nota só fecha quando você fechar.</li>
                 <li><strong>Revisar a baixa direta</strong>: depois de <strong>qualquer baixa direta</strong> (importação de XML,
                 baixa direta da nota manual, "Baixar itens dessa nota" e "Baixa direta (sem projeto)") o sistema pergunta
                 <strong>"Deseja revisar?"</strong>. Respondendo que sim, abre a janela <strong>🔎 Revisar baixa direta</strong> com as
@@ -4936,6 +5208,14 @@ const AJUDA_ESTOQUE = {
                 combustível etc.).</li>
             </ul>
         ` },
+        { id: 'diaestoque', titulo: 'Lançamentos do dia', corpo: `
+            <p>Aba só para <strong>Principal e Administrador</strong>. Escolha o <strong>dia</strong> (◀ ▶ e «Hoje») e, se quiser, um <strong>operador</strong>: a tela mostra tudo o que aconteceu naquele dia no Estoque, só para conferência.</p>
+            <ul>
+                <li><strong>Sentinela</strong>: cada alteração e exclusão registrada (hora, ação, descrição e quem fez). As <strong>exclusões e remoções ficam em vermelho</strong>. Marque «incluir os outros módulos» para ver também Financeiro, Staff etc.</li>
+                <li><strong>Notas</strong> e <strong>Movimentações</strong>: o que foi lançado no dia (pela hora de gravação; se a tabela não guardar a hora, pela data do lançamento — a tela avisa).</li>
+                <li><strong>Resumo</strong>: totais do dia e a produção por operador.</li>
+            </ul>
+            <p>Passam a ser registradas na Sentinela: nota lançada (manual ou XML), item lançado na nota, título editado/removido/incluído na nota, cabeçalho da nota editado, movimentação editada (qualquer campo: quantidade, valor, setor, evento, plano de contas, veículo, almoxarifado…) ou removida, produto alterado, protocolo gerado e cadastros (almoxarifado, setor, subsetor, plano de contas, equipamento, tipo de projeto, grupo de produtos) alterados ou excluídos. Cada lançamento novo de movimentação (sem nota) não vai para a Sentinela: aparece na lista de Movimentações do dia.</p>` },
         { id: 'permissoes', titulo: 'Permissões', corpo: `
             <p>Os papéis aqui são específicos do Estoque, diferentes dos outros módulos:
             <strong>Administrador</strong>, <strong>Almoxarife</strong>,
@@ -8347,9 +8627,18 @@ async function processarImportacaoNFe(tipo) {
         document.getElementById('nfeInfo').innerHTML = '';
         document.getElementById('nfeBlocoItens').style.display = 'none';
 
-        setTimeout(() => {
+        if (tipo === 'saida' && estoqueNotaId) {
+            // baixa direta por XML: NÃO deixa a nota sumir — fecha só a janela da importação e abre a nota registrada,
+            // onde ficam os títulos e o botão «Imprimir ordem de pagamento» (recibos); ela só fecha quando o operador fechar
             document.getElementById('modalImportarNFe').classList.remove('aberto');
-        }, 2000);
+            await abrirNotaEntradaExistente(estoqueNotaId);
+            const stNota = document.getElementById('statusNotaEntrada');
+            if (stNota) { stNota.className = 'status-msg sucesso'; stNota.textContent = '✅ Baixa direta registrada. A nota ficou aberta para imprimir os recibos de pagamento; feche quando terminar.'; }
+        } else {
+            setTimeout(() => {
+                document.getElementById('modalImportarNFe').classList.remove('aberto');
+            }, 2000);
+        }
         finalizarColetaBaixas();   // baixa direta: pergunta se quer revisar setor/solicitante/plano/evento/tag
     } catch (err) {
         coletaBaixas = null;
@@ -9657,10 +9946,25 @@ async function registrarSentinela(tipoAcao, descricao) {
             operador: meuPerfil.nomeOperador,
             operador_user_id: meuPerfil.userId
         });
-        if (error) console.error('Falha ao gravar na sentinela:', error);
+        if (error) { console.error('Falha ao gravar na sentinela:', error); avisarFalhaSentinela(error.message); }
     } catch (e) {
         console.error('Falha ao gravar na sentinela:', e);
+        avisarFalhaSentinela(e && e.message);
     }
+}
+// a ação já foi feita; só avisa (faixa vermelha por alguns segundos) que o REGISTRO na Sentinela falhou — antes isso só aparecia no console e ninguém via
+function avisarFalhaSentinela(motivo) {
+    try {
+        let el = document.getElementById('avisoFalhaSentinela');
+        if (!el) {
+            el = document.createElement('div'); el.id = 'avisoFalhaSentinela';
+            el.style.cssText = 'position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:99999; background:#c62828; color:#fff; padding:10px 16px; border-radius:8px; font-size:.9em; max-width:90vw; box-shadow:0 2px 10px rgba(0,0,0,.3);';
+            document.body.appendChild(el);
+        }
+        el.textContent = '⚠ A ação foi feita, mas NÃO consegui registrá-la na Sentinela' + (motivo ? ' (' + motivo + ')' : '') + '. Avise o administrador.';
+        el.style.display = 'block';
+        clearTimeout(avisarFalhaSentinela._t); avisarFalhaSentinela._t = setTimeout(() => { el.style.display = 'none'; }, 12000);
+    } catch (_) { /* aviso é só cortesia */ }
 }
 
 function ehAdministradorOuPrincipal() {
@@ -9684,7 +9988,7 @@ function aplicarPermissoesNaInterface() {
     };
     let abaAtivaFicouEscondida = false;
     document.querySelectorAll('.aba-btn').forEach(btn => {
-        if (btn.dataset.aba === 'permissoes') return; // tratada à parte
+        if (btn.dataset.aba === 'permissoes' || btn.dataset.aba === 'diaestoque') return; // tratadas à parte
         const permissaoNecessaria = mapaAbaPermissao[btn.dataset.aba];
         const liberado = !permissaoNecessaria || temPermissaoEstoque(permissaoNecessaria);
         btn.style.display = liberado ? '' : 'none';
@@ -9693,6 +9997,11 @@ function aplicarPermissoesNaInterface() {
 
     // guia Permissões: só Principal ou Administrador explícito, nunca
     // pelo "acesso total por padrão" de quem ainda não tem papel
+    const tabDia = document.getElementById('tabDiaEstoque');   // «Lançamentos do dia» mostra o que cada operador fez: só Principal ou Administrador
+    if (tabDia) {
+        tabDia.style.display = ehAdministradorOuPrincipal() ? '' : 'none';
+        if (!ehAdministradorOuPrincipal() && tabDia.classList.contains('ativa')) abaAtivaFicouEscondida = true;
+    }
     const tabPermissoes = document.getElementById('tabPermissoesEstoque');
     const podeGerenciarPermissoes = ehAdministradorOuPrincipal();
     if (tabPermissoes) {
@@ -12182,7 +12491,7 @@ async function excluirAtendimento(movId, itemId) {
     try {
         // busca os dados antes de excluir, já que depois a linha não existe mais
         const { data: movAntiga } = await sb.from('estoque_movimentacoes').select('*').eq('id', movId).single();
-        await chamarPost('removerMovimentacao', { movId });
+        await chamarPost('removerMovimentacao', { movId, semSentinelaGenerica: true });   // este fluxo já registra («exclusao_atendimento_projeto»)
         await Promise.all([carregarProdutos(), carregarMovimentacoes(), carregarSaldosAlmoxarifado()]);
         atualizarTagContagem();
         if (movAntiga) {
@@ -14255,17 +14564,6 @@ document.getElementById('btnSalvarEditarMovGeral').addEventListener('click', asy
         // do produto continuam batendo com o histórico real (só do produto editado: ver reprocessarMovimentosDoProduto)
         const { error: erroReprocessar } = await reprocessarMovimentosDoProduto(movGeralOriginal ? (movGeralOriginal.produto_id == null ? null : movGeralOriginal.produto_id) : undefined);
         if (erroReprocessar) throw erroReprocessar;
-
-        if (movGeralOriginal) {
-            const mudancas = [];
-            if (Number(movGeralOriginal.qtd) !== novaQtd) mudancas.push(`qtd ${movGeralOriginal.qtd} → ${novaQtd}`);
-            if (Number(movGeralOriginal.valor_unit) !== novoValorUnit) mudancas.push(`valor unit. ${formatarMoeda(movGeralOriginal.valor_unit)} → ${formatarMoeda(novoValorUnit)}`);
-            if ((movGeralOriginal.almoxarifado_id || null) !== novoAlmoxarifadoId) mudancas.push('almoxarifado alterado');
-            if (mudancas.length) {
-                await registrarSentinela('edicao_movimentacao',
-                    `Editou movimentação #${movGeralEmEdicaoId} de "${movGeralOriginal.nomeProduto}" (${movGeralOriginal.tipo}, ${formatarData(movGeralOriginal.data)}): ${mudancas.join(', ')}`);
-            }
-        }
 
         document.getElementById('modalEditarMovGeral').classList.remove('aberto');
         movGeralEmEdicaoId = null;
@@ -16357,6 +16655,27 @@ function renderizarPedidosAgregados() {
     }));
 }
 
+/* SITUAÇÃO DO TÍTULO NO FINANCEIRO (15/12/2026) — espelha estoque-titulos-situacao-financeiro.sql: para cada título da nota, se já está no Financeiro,
+   o código lá e, se foi PAGO, a data. Título pago não pode ser alterado nem removido (o banco também recusa). Sem o SQL rodado, o mapa fica vazio e
+   a tela se comporta como antes. */
+let situacaoTitulosNota = new Map();
+function tituloPagoNoFinanceiro(tituloId) { const s = situacaoTitulosNota.get(Number(tituloId)); return !!(s && s.pago); }
+function textoTituloPago(tituloId) { const s = situacaoTitulosNota.get(Number(tituloId)); return s && s.pago ? `Este título já foi pago no Financeiro em ${formatarDataBR(s.data_pagamento)}: não pode ser alterado nem removido. Desfaça a baixa lá antes.` : ''; }
+async function carregarSituacaoTitulosNota(notaId) {
+    situacaoTitulosNota = new Map();
+    if (!notaId || notaTipoEmEdicao === 'saida') return;
+    try {
+        const { data, error } = await sb.rpc('fn_estoque_titulos_situacao', { p_nota_id: notaId });
+        if (error || !Array.isArray(data)) return;
+        data.forEach(x => situacaoTitulosNota.set(Number(x.titulo_id), x));
+    } catch (_) { return; }
+    // espelha no Estoque: título pago no Financeiro fica com status «pago» (o banco permite só esta mudança nele)
+    for (const t of titulosNotaAtual) {
+        if (tituloPagoNoFinanceiro(t.id) && t.status !== 'pago') {
+            try { const { error } = await sb.from('estoque_titulos_notas').update({ status: 'pago' }).eq('id', t.id); if (!error) t.status = 'pago'; } catch (_) { /* só espelho */ }
+        }
+    }
+}
 async function carregarItensETitulosDaNota(notaId) {
     const [itens, titulos, agregados] = await Promise.all([
         chamarGet('listarItensNota', { notaId }),
@@ -16376,6 +16695,7 @@ async function carregarItensETitulosDaNota(notaId) {
     // valor em dobro
     itensNotaAtual = (itens || []).filter(m => m.tipo === notaTipoEmEdicao);
     titulosNotaAtual = titulos || [];
+    await carregarSituacaoTitulosNota(notaId);
     renderizarItensNota();
     renderizarTitulosNota();
     await preencherSelectForma('tituloFormaPagamento', formaPadraoTitulo);
@@ -16538,10 +16858,16 @@ function renderizarTitulosNota() {
             <td class="num">${formatarMoeda(t.valor)}</td>
             <td>${escapeHtml(t.forma_pagamento || (formasPagamento.find(x => x.id === t.forma_pagamento_id) || {}).nome) || '-'}${(() => { const f = t.forma_pagamento_id ? formasPagamento.find(x => x.id === t.forma_pagamento_id) : null, cid = f ? contaIdDaForma(f) : null; return cid != null ? `<br><small style="color:#6b7280;">conta: ${escapeHtml(contasFinanceiras.get(cid) || '#' + cid)}</small>` : ''; })()}</td>
             <td><span class="pill ${t.origem === 'xml' ? 'pill-entrada' : 'pill-saida'}">${t.origem === 'xml' ? 'XML' : 'Manual'}</span></td>
-            <td>${mapaStatusLabel[t.status] || t.status}</td>
+            <td>${(() => {
+                const sit = situacaoTitulosNota.get(Number(t.id)), rotulo = mapaStatusLabel[t.status] || t.status;
+                if (sit && sit.pago) return `<strong style="color:#2e7d32">✅ Pago em ${formatarDataBR(sit.data_pagamento)}</strong><br><small>Financeiro #${sit.financeiro_codigo}</small>`;
+                if (sit && sit.no_financeiro) return `${rotulo}<br><small style="color:#1565c0">No Financeiro #${sit.financeiro_codigo}</small>`;
+                if (sit && financeiroDiretoAtivo && notaTipoEmEdicao === 'entrada' && t.status !== 'cancelado' && Number(t.valor) > 0) return `${rotulo}<br><small style="color:#e65100">⏳ ainda não enviado ao Financeiro (vai ao salvar)</small>`;
+                return rotulo;
+            })()}</td>
             <td class="center">
-                <button class="btn btn-cinza btn-pequeno" data-editar-titulo="${t.id}">✏️</button>
-                <button class="btn btn-vermelho btn-pequeno" data-remover-titulo="${t.id}">🗑️</button>
+                <button class="btn btn-cinza btn-pequeno" data-editar-titulo="${t.id}"${tituloPagoNoFinanceiro(t.id) ? ' disabled title="Pago no Financeiro: não pode ser alterado"' : ''}>✏️</button>
+                <button class="btn btn-vermelho btn-pequeno" data-remover-titulo="${t.id}"${tituloPagoNoFinanceiro(t.id) ? ' disabled title="Pago no Financeiro: não pode ser removido"' : ''}>🗑️</button>
             </td>
         `;
         corpo.appendChild(tr);
@@ -16719,8 +17045,17 @@ document.getElementById('btnSalvarCabecalhoNota').addEventListener('click', asyn
             try { if (empresaNota) localStorage.setItem('estoque_nota_empresa_' + meuPerfil.unidadeId, String(empresaNota.id)); } catch (e) { /* sem storage */ }
             notaEmEdicaoId = nota.id;
             valorTotalSalvoNota = Number(nota.valor_total || 0);
+            // confere o Financeiro: o que ainda não foi enviado vai agora (só com «Gerar o financeiro direto» ligado)
+            let msgEnvio = '';
+            if (notaTipoEmEdicao === 'entrada' && financeiroDiretoAtivo) {
+                try {
+                    const { data: env, error: eEnv } = await sb.rpc('fn_estoque_enviar_titulos_nota', { p_nota_id: nota.id });
+                    if (eEnv) console.warn('Envio dos títulos ao Financeiro:', eEnv.message);
+                    else if (env && Number(env.enviados) > 0) msgEnvio = ` ${env.enviados} título(s) enviado(s) ao Financeiro.`;
+                } catch (eEnv) { console.warn('Envio dos títulos ao Financeiro:', eEnv); }
+            }
             statusEl.className = 'status-msg sucesso';
-            statusEl.textContent = '✅ Cabeçalho salvo.';
+            statusEl.textContent = '✅ Cabeçalho salvo.' + msgEnvio;
             document.getElementById('tituloNotaEntrada').textContent = `Editando entrada — NF ${nota.numero_nf || '#' + nota.id}`;
             document.getElementById('blocoItensTitulosNota').style.display = 'block';
             await carregarItensETitulosDaNota(notaEmEdicaoId);
@@ -16824,7 +17159,7 @@ document.getElementById('btnSalvarNovoProdutoNota').addEventListener('click', as
         atualizarResumoParciaisItemNota();
         document.getElementById('notaItemProdutoBusca').value = p.nome;
         document.getElementById('notaItemProdutoSelecionado').textContent = `Selecionado: #${p.id} — ${p.nome}`;
-        if (!document.getElementById('notaItemValor').value) document.getElementById('notaItemValor').value = valor;
+        if (!document.getElementById('notaItemValor').value) { document.getElementById('notaItemValor').value = valor; sincronizarValoresItemNota('unit'); }
         document.getElementById('notaItemProdutoResultados').classList.remove('aberto');
         try { await registrarSentinela('produto_criado_na_nota_entrada', `Produto "${nomeMaiusculo}" (#${p.id}) cadastrado pela nota de entrada (grupo ${grupoSelecionadoNovoProdutoNota.nome}, almoxarifado ${almoxSelecionadoNovoProdutoNota.nome})`); } catch (_) { /* auditoria não bloqueia */ }
         document.getElementById('modalNovoProdutoNota').classList.remove('aberto');
@@ -16832,6 +17167,22 @@ document.getElementById('btnSalvarNovoProdutoNota').addEventListener('click', as
         console.error(e); erro('⚠️ ' + (e.message || e));
     } finally { btn.disabled = false; }
 });
+
+/* ---------- valor unitário <-> valor total do item da nota manual: o último que o operador digitou manda (mudar a Qtd recalcula o outro) ---------- */
+let notaItemBaseValor = 'unit';
+function sincronizarValoresItemNota(base) {
+    if (base) notaItemBaseValor = base;
+    const qtd = parseFloat(document.getElementById('notaItemQtd').value);
+    const campoUnit = document.getElementById('notaItemValor'), campoTotal = document.getElementById('notaItemTotal');
+    const deTotal = notaItemBaseValor === 'total';
+    const origem = deTotal ? campoTotal : campoUnit, destino = deTotal ? campoUnit : campoTotal;
+    const v = parseFloat(origem.value);
+    if (isNaN(v) || !(qtd > 0)) { destino.value = ''; return; }
+    destino.value = deTotal ? unitQueFecha(v, qtd) : Math.round(qtd * v * 100) / 100;
+}
+document.getElementById('notaItemValor').addEventListener('input', () => sincronizarValoresItemNota('unit'));
+document.getElementById('notaItemTotal').addEventListener('input', () => sincronizarValoresItemNota('total'));
+document.getElementById('notaItemQtd').addEventListener('input', () => sincronizarValoresItemNota());
 
 /* ---------- busca de produto pro item da nota ---------- */
 document.getElementById('notaItemProdutoBusca').addEventListener('input', () => {
@@ -16845,7 +17196,10 @@ document.getElementById('notaItemProdutoBusca').addEventListener('input', () => 
     renderizarResultadosBusca('notaItemProdutoResultados', termo, (p) => {
         produtoSelecionadoItemNota = p;
         document.getElementById('notaItemProdutoSelecionado').textContent = `Selecionado: #${p.id} — ${p.nome}`;
-        document.getElementById('notaItemValor').value = p.valor;
+        if (!(notaItemBaseValor === 'total' && document.getElementById('notaItemTotal').value !== '')) {
+            document.getElementById('notaItemValor').value = p.valor;
+            sincronizarValoresItemNota('unit');
+        }
         document.getElementById('notaItemProdutoBusca').value = p.nome;
         document.getElementById('notaItemProdutoResultados').classList.remove('aberto');
     });
@@ -16971,6 +17325,7 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
                 throw e;
             }
         }
+        if (aGravar.length) await registrarSentinela('item_lancado_nota', `Lançou ${aGravar.length > 1 ? aGravar.length + ' itens' : 'item'} na ${notaTipoEmEdicao === 'saida' ? 'nota de saída' : 'nota de entrada'} NF ${document.getElementById('notaNumeroNf').value || '#' + notaEmEdicaoId}: "${nomeDigitado}"${ehAvulso ? ' (avulso)' : ''} — ${aGravar.reduce((t, x) => t + Number(x.qtd), 0)} un. × ${formatarMoeda(valorUnit)}`);
         if (linhasSeparadas) { const st = document.getElementById('statusNotaEntrada'); st.className = 'status-msg sucesso'; st.textContent = `✂ ${aGravar.length} itens lançados, um por linha.`; document.getElementById('notaItemDestrinchar').checked = false; }
         salvarUltimaClassificacaoEntrada(setorId, eventoSelecionadoNotaItem.codigo, planoContasSelecionadoNotaItem.id);
         if (usaParciais) {
@@ -16987,6 +17342,8 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
         document.getElementById('notaItemProdutoSelecionado').textContent = '';
         document.getElementById('notaItemQtd').value = 1;
         document.getElementById('notaItemValor').value = '';
+        document.getElementById('notaItemTotal').value = '';
+        notaItemBaseValor = 'unit';
         document.getElementById('notaItemIpi').value = '';
         produtoSelecionadoItemNota = null;
         if (ehAvulso) atualizarModoAvulsoItemNota();   // modo avulso continua ligado (vários avulsos seguidos); só repõe o aviso
@@ -17107,7 +17464,7 @@ document.getElementById('btnRegistrarBaixaDiretaNota').addEventListener('click',
             statusEl.textContent = 'Todos os itens dessa nota já foram baixados anteriormente.';
         } else {
             statusEl.className = 'status-msg sucesso';
-            statusEl.textContent = `✅ Baixa direta registrada em ${qtdRegistrada} item(ns).`;
+            statusEl.textContent = `✅ Baixa direta registrada em ${qtdRegistrada} item(ns). A nota continua aberta para imprimir os recibos de pagamento.`;
             await Promise.all([carregarProdutos(), carregarMovimentacoes(), carregarSaldosAlmoxarifado()]);
             atualizarTagContagem();
             renderizarTabelaEstoque(buscarProdutos(document.getElementById('buscaEstoque').value));
@@ -17387,8 +17744,10 @@ document.getElementById('btnAplicarFormaTodos').addEventListener('click', async 
     if (!f.id && !f.nome && !confirm('Limpar a forma de pagamento de todos os títulos da nota?')) return;
     try {
         const campos = { forma_pagamento: f.nome || null, forma_pagamento_id: f.id || null };
-        let { error } = await sb.from('estoque_titulos_notas').update(campos).eq('estoque_nota_id', notaEmEdicaoId);
-        if (error && /forma_pagamento_id/i.test(error.message || '')) ({ error } = await sb.from('estoque_titulos_notas').update({ forma_pagamento: campos.forma_pagamento }).eq('estoque_nota_id', notaEmEdicaoId));
+        const idsLivres = titulosNotaAtual.filter(t => !tituloPagoNoFinanceiro(t.id)).map(t => t.id);   // título pago no Financeiro não muda
+        if (!idsLivres.length) { alert('Todos os títulos desta nota já foram pagos no Financeiro.'); return; }
+        let { error } = await sb.from('estoque_titulos_notas').update(campos).eq('estoque_nota_id', notaEmEdicaoId).in('id', idsLivres);
+        if (error && /forma_pagamento_id/i.test(error.message || '')) ({ error } = await sb.from('estoque_titulos_notas').update({ forma_pagamento: campos.forma_pagamento }).eq('estoque_nota_id', notaEmEdicaoId).in('id', idsLivres));
         if (error) throw error;
         await carregarItensETitulosDaNota(notaEmEdicaoId);
     } catch (err) { alert('Erro ao aplicar a forma de pagamento: ' + ((err && err.message) || err)); }
@@ -17553,6 +17912,7 @@ document.getElementById('btnConfirmarParcelasIguais').addEventListener('click', 
 async function abrirModalEditarTitulo(tituloId) {
     const t = titulosNotaAtual.find(x => x.id === tituloId);
     if (!t) return;
+    if (tituloPagoNoFinanceiro(tituloId)) { alert(textoTituloPago(tituloId)); return; }
     tituloEmEdicaoId = tituloId;
     await preencherSelectForma('editTituloFormaPagamento', { id: t.forma_pagamento_id, nome: t.forma_pagamento });
     document.getElementById('editTituloNumero').value = t.numero_titulo || '';

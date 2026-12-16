@@ -462,6 +462,8 @@
         <div class="campo">
             <label>Quantidade atendida agora</label>
             <input type="number" step="0.01" id="atenderQtd">
+            <div id="atenderEmbalagem"></div>
+            <div id="atenderEquivalencia" style="font-size:0.8em; color:var(--brand-2); margin-top:4px;"></div>
         </div>
         <div class="campo">
             <label id="atenderValorLabel">Valor unitário (R$)</label>
@@ -628,7 +630,7 @@ const REQ_ATENDER_URL = new URLSearchParams(window.location.search).get('atender
 // ---------------------------------------------------------------
 const AJUDA_REQRAPIDA = {
     titulo: 'Requisição Rápida',
-    ultimaRevisao: '22/10/2026',
+    ultimaRevisao: '16/12/2026',
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p>App de requisição de material e serviço/abastecimento do almoxarifado --
@@ -659,6 +661,10 @@ const AJUDA_REQRAPIDA = {
                 <li>Em Material: buscar produto cadastrado, ou <strong>"✏️ Descrever
                 produto"</strong> pra pedir algo que ainda não existe no cadastro (fica
                 marcado como "novo" até alguém do Estoque cadastrar de verdade).</li>
+                <li><strong>Fardo / caixa:</strong> quando o produto tem <em>embalagem padrão</em> no cadastro (Estoque → editar produto),
+                aparece abaixo da quantidade a escolha entre a unidade e a embalagem (ex.: <em>Fardo c/ 15</em>). Escolhendo a
+                embalagem, 1 = 1 fardo = 15 unidades; a tela mostra o total em unidades. O mesmo vale ao <strong>atender</strong>.
+                O estoque é sempre baixado e gravado em <strong>unidades</strong>, e o valor unitário é por unidade.</li>
                 <li>Cada item da lista tem um botão de <strong>detalhes</strong> que permite
                 sobrescrever setor/evento/plano de contas só daquele item, sem mudar o resto
                 da requisição.</li>
@@ -1216,13 +1222,16 @@ async function carregarProdutosESaldos() {
         return todos;
     }
     const [dadosProdutos, dadosSaldos] = await Promise.all([
-        buscarTudo('estoque_produtos', 'id, nome, un, codigo_externo, valor, preco_medio, preco_ultima_compra'),
+        // embalagem padrão do produto (fardo, caixa...): se as colunas ainda não existirem no banco, carrega sem elas
+        buscarTudo('estoque_produtos', 'id, nome, un, codigo_externo, valor, preco_medio, preco_ultima_compra, embalagem_tipo, embalagem_qtd')
+            .catch(() => buscarTudo('estoque_produtos', 'id, nome, un, codigo_externo, valor, preco_medio, preco_ultima_compra')),
         buscarTudo('estoque_saldo_almoxarifado', 'produto_id, almoxarifado_id, estoque, preco_medio, preco_ultima_compra')
     ]);
     produtos = (dadosProdutos || []).map(p => ({
         id: p.id, nome: p.nome, un: p.un, codigo_externo: p.codigo_externo,
         valor: Number(p.valor) || 0, precoMedio: p.preco_medio != null ? Number(p.preco_medio) : null,
-        precoUltimaCompra: p.preco_ultima_compra != null ? Number(p.preco_ultima_compra) : null
+        precoUltimaCompra: p.preco_ultima_compra != null ? Number(p.preco_ultima_compra) : null,
+        embTipo: p.embalagem_tipo || null, embQtd: Number(p.embalagem_qtd) || 0
     }));
     saldosAlmoxarifado = (dadosSaldos || []).map(s => ({
         produtoId: Number(s.produto_id), almoxarifadoId: Number(s.almoxarifado_id), estoque: Number(s.estoque) || 0,
@@ -1350,9 +1359,34 @@ document.getElementById('campoBuscaProduto').addEventListener('input', (e) => {
     });
 });
 
+// ---- EMBALAGEM (fardo, caixa...) conforme o cadastro do produto. Tudo é GRAVADO em unidades; a embalagem só converte na digitação.
+const EMBALAGENS_PLURAL = { 'Fardo': 'fardos', 'Caixa': 'caixas', 'Pacote': 'pacotes', 'Engradado': 'engradados', 'Saco': 'sacos', 'Cartela': 'cartelas', 'Rolo': 'rolos', 'Galão': 'galões', 'Balde': 'baldes' };
+function embalagemDoProduto(produtoId) {
+    const p = produtoId != null ? produtos.find(x => x.id === produtoId) : null;
+    if (!p || !p.embTipo || !(p.embQtd > 0) || p.embQtd === 1) return null;
+    return { tipo: p.embTipo, qtd: p.embQtd, un: p.un || 'UN' };
+}
+const numBR = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+const arred3 = (n) => Math.round(n * 1000) / 1000;
+function nomeEmbalagem(tipo, n) { return n === 1 ? tipo.toLowerCase() : (EMBALAGENS_PLURAL[tipo] || tipo.toLowerCase() + 's'); }
+// "2 fardos + 3 UN" para uma quantidade em unidades ('' quando não há embalagem ou não chega a uma)
+function textoEmbalagem(produtoId, qtdUn) {
+    const emb = embalagemDoProduto(produtoId);
+    const total = Math.round(Number(qtdUn) * 1000), por = emb ? Math.round(emb.qtd * 1000) : 0;
+    if (!emb || !(por > 0) || !(total >= por)) return '';
+    const inteiras = Math.floor(total / por), sobra = (total - inteiras * por) / 1000;
+    return `${numBR(inteiras)} ${nomeEmbalagem(emb.tipo, inteiras)}${sobra ? ` + ${numBR(sobra)} ${emb.un}` : ''}`;
+}
+function seletorEmbalagemHtml(emb, porEmbalagem, atributos) {
+    return `<select ${atributos} style="margin-top:4px; width:100%; min-width:120px; padding:4px;">
+        <option value="un" ${porEmbalagem ? '' : 'selected'}>${escapeHtml(emb.un)}</option>
+        <option value="emb" ${porEmbalagem ? 'selected' : ''}>${escapeHtml(emb.tipo)} c/ ${numBR(emb.qtd)}</option>
+    </select>`;
+}
+
 function adicionarItemNovaReq(prod) {
     const existente = itensNovaReq.find(i => i.produtoId === prod.id);
-    if (existente) existente.qtd += 1;
+    if (existente) existente.qtd = arred3(existente.qtd + (existente.porEmbalagem && embalagemDoProduto(prod.id) ? embalagemDoProduto(prod.id).qtd : 1));
     else itensNovaReq.push({ produtoId: prod.id, nome: prod.nome, un: prod.un, qtd: 1, planoContasId: planoContasSelecionado ? planoContasSelecionado.id : null });
     renderizarItensNovaReq();
 }
@@ -1386,11 +1420,18 @@ function renderizarItensNovaReq() {
         }
         const saldo = almoxSelecionado ? saldoDoProdutoNoAlmoxarifado(item.produtoId, almoxSelecionado) : null;
         const disp = almoxSelecionado ? (saldo ? saldo.estoque : 0) : '-';
+        const emb = embalagemDoProduto(item.produtoId);
+        const porEmb = !!(emb && item.porEmbalagem);
+        const qtdCampo = porEmb ? arred3(item.qtd / emb.qtd) : item.qtd;
+        const minCampo = qtdAtendida > 0 ? (porEmb ? arred3(qtdAtendida / emb.qtd) : qtdAtendida) : (porEmb ? 0.001 : 0.01);
+        const blocoEmb = emb ? seletorEmbalagemHtml(emb, porEmb, `data-emb-idx="${idx}" class="sel-emb-nova-req"`)
+            + `<div data-emb-equiv="${idx}" style="font-size:0.75em; color:var(--brand-2); margin-top:2px;">${porEmb ? '= ' + numBR(item.qtd) + ' ' + escapeHtml(emb.un) : ''}</div>` : '';
+        const dispEmb = disp !== '-' ? textoEmbalagem(item.produtoId, disp) : '';
         return `
             <tr>
                 <td>${escapeHtml(item.nome)} <span style="color:var(--muted); font-size:0.8em;">(${escapeHtml(item.un)})</span></td>
-                <td>${disp}</td>
-                <td><input type="number" min="${qtdAtendida > 0 ? qtdAtendida : 0.01}" step="0.01" value="${item.qtd}" data-idx="${idx}" class="input-qtd-nova-req">${jaAtendidoTexto}</td>
+                <td>${disp}${dispEmb ? `<div style="font-size:0.75em; color:var(--muted);">${dispEmb}</div>` : ''}</td>
+                <td><input type="number" min="${minCampo}" step="${porEmb ? 'any' : '0.01'}" value="${qtdCampo}" data-idx="${idx}" class="input-qtd-nova-req">${blocoEmb}${jaAtendidoTexto}</td>
                 <td>${btnDetalhes}</td>
                 <td>${btnRemover}</td>
             </tr>`;
@@ -1401,14 +1442,33 @@ function renderizarItensNovaReq() {
     corpo.querySelectorAll('.input-qtd-nova-req').forEach(inp => {
         inp.addEventListener('change', () => {
             const item = itensNovaReq[Number(inp.dataset.idx)];
+            const emb = item.porEmbalagem ? embalagemDoProduto(item.produtoId) : null;
             let novoValor = parseFloat(inp.value) || 0;
+            if (emb) novoValor = arred3(novoValor * emb.qtd);   // digitado em fardos/caixas -> grava em unidades
             const qtdAtendida = item.qtdAtendida || 0;
             if (novoValor < qtdAtendida) {
                 alert(`Não dá pra reduzir abaixo de ${qtdAtendida}, que já foi atendido.`);
                 novoValor = qtdAtendida;
-                inp.value = novoValor;
+                inp.value = emb ? arred3(novoValor / emb.qtd) : novoValor;
             }
             item.qtd = novoValor;
+            const equiv = corpo.querySelector(`[data-emb-equiv="${inp.dataset.idx}"]`);
+            if (equiv && emb) equiv.textContent = '= ' + numBR(item.qtd) + ' ' + emb.un;
+        });
+    });
+    corpo.querySelectorAll('.sel-emb-nova-req').forEach(sel => {
+        sel.addEventListener('change', () => {
+            const item = itensNovaReq[Number(sel.dataset.embIdx)];
+            const emb = embalagemDoProduto(item.produtoId);
+            if (!emb) return;
+            item.porEmbalagem = sel.value === 'emb';
+            // para fardo: se o que estava digitado não fecha embalagens inteiras, o número vira a quantidade de fardos (1 -> 1 fardo)
+            if (item.porEmbalagem) {
+                const n = arred3(item.qtd / emb.qtd);
+                if (!Number.isInteger(n)) item.qtd = arred3(item.qtd * emb.qtd);
+                if (item.qtdAtendida && item.qtd < item.qtdAtendida) item.qtd = item.qtdAtendida;
+            }
+            renderizarItensNovaReq();
         });
     });
     corpo.querySelectorAll('[data-remover]').forEach(btn => {
@@ -2243,7 +2303,7 @@ function renderizarRequisicoesAtender() {
                 <div class="item-req-linha-wrap">
                     <div class="item-req-linha">
                         <span class="nome-produto">${nomeExibido}</span>
-                        <span>Solicitado: <strong>${item.qtd_solicitada != null ? item.qtd_solicitada : '-'}${item.unidade_medida ? ' ' + escapeHtml(item.unidade_medida) : ''}</strong></span>
+                        <span>Solicitado: <strong>${item.qtd_solicitada != null ? item.qtd_solicitada : '-'}${item.unidade_medida ? ' ' + escapeHtml(item.unidade_medida) : ''}</strong>${textoEmbalagem(item.produto_id, item.qtd_solicitada) ? ` <small style="color:var(--brand-2);">(${textoEmbalagem(item.produto_id, item.qtd_solicitada)})</small>` : ''}</span>
                         <span>Atendido: <strong>${item.qtd_atendida || 0}</strong></span>
                         ${badgeStatus}
                         ${item.observacao ? `<span class="obs-item">💬 ${escapeHtml(item.observacao)}</span>` : ''}
@@ -2575,6 +2635,7 @@ function abrirModalAtenderItem(itemId) {
     }
 
     document.getElementById('atenderQtd').value = temQtdDefinida ? restante : '';
+    prepararEmbalagemAtender(ehServico ? null : itemAlvo.produto_id);
     document.getElementById('atenderObservacao').value = itemAlvo.observacao || '';
     document.getElementById('atenderGerarCompra').checked = false;
     document.getElementById('atenderCompraUrgente').checked = false;
@@ -2583,6 +2644,39 @@ function abrirModalAtenderItem(itemId) {
     document.getElementById('statusAtenderItem').textContent = '';
     document.getElementById('modal-atender-item').classList.add('aberto');
 }
+
+// quantidade do atendimento em unidade ou em fardo/caixa (conforme o cadastro do produto)
+let embAtender = null;
+function porEmbalagemNoAtender() { const sel = document.getElementById('selEmbAtender'); return !!(embAtender && sel && sel.value === 'emb'); }
+function qtdAtenderEmUnidades() {
+    const n = parseFloat(document.getElementById('atenderQtd').value) || 0;
+    return porEmbalagemNoAtender() ? arred3(n * embAtender.qtd) : n;
+}
+function atualizarEquivalenciaAtender() {
+    document.getElementById('atenderEquivalencia').textContent = porEmbalagemNoAtender()
+        ? '= ' + numBR(qtdAtenderEmUnidades()) + ' ' + embAtender.un + ' (o valor unitário continua sendo por ' + embAtender.un + ')' : '';
+}
+function prepararEmbalagemAtender(produtoId) {
+    embAtender = embalagemDoProduto(produtoId);
+    document.getElementById('atenderQtd').step = '0.01';
+    document.getElementById('atenderEmbalagem').innerHTML = embAtender ? seletorEmbalagemHtml(embAtender, false, 'id="selEmbAtender"') : '';
+    atualizarEquivalenciaAtender();
+    if (!embAtender) return;
+    document.getElementById('selEmbAtender').addEventListener('change', (e) => {
+        const campo = document.getElementById('atenderQtd');
+        const n = parseFloat(campo.value) || 0;
+        if (e.target.value === 'emb') {
+            campo.step = 'any';
+            // 30 un -> 2 fardos; sem fechar embalagem inteira: as inteiras que cabem (no mínimo 1)
+            if (n) campo.value = Math.max(1, Math.floor(n / embAtender.qtd + 1e-9));
+        } else {
+            campo.step = '0.01';
+            if (n) campo.value = arred3(n * embAtender.qtd);
+        }
+        atualizarEquivalenciaAtender();
+    });
+}
+document.getElementById('atenderQtd').addEventListener('input', atualizarEquivalenciaAtender);
 
 document.getElementById('atenderGerarCompra').addEventListener('change', (e) => {
     document.getElementById('blocoDetalhesCompra').classList.toggle('hidden', !e.target.checked);
@@ -2819,7 +2913,7 @@ function calcularValorPadraoItem(itemAlvo, reqAlvo) {
 document.getElementById('btnConfirmarAtender').addEventListener('click', async () => {
     const statusEl = document.getElementById('statusAtenderItem');
     statusEl.textContent = '';
-    const qtd = parseFloat(document.getElementById('atenderQtd').value) || 0;
+    const qtd = qtdAtenderEmUnidades();   // sempre em unidades, mesmo digitando fardo/caixa
     const valorUnit = parseFloat(document.getElementById('atenderValorUnit').value) || 0;
     const observacao = document.getElementById('atenderObservacao').value.trim();
     const km = document.getElementById('atenderKm').value ? Number(document.getElementById('atenderKm').value) : null;
@@ -3000,7 +3094,7 @@ async function construirPdfRequisicao(req, itens, formato) {
             } else {
                 const prod = produtos.find(p => p.id === item.produto_id);
                 tituloItem = item.produto_id != null ? (prod ? prod.nome : '#' + item.produto_id) : `${item.descricao_livre} (novo)`;
-                detalhes = [`Qtd: ${item.qtd_solicitada}`];
+                detalhes = [`Qtd: ${item.qtd_solicitada}${textoEmbalagem(item.produto_id, item.qtd_solicitada) ? ' (' + textoEmbalagem(item.produto_id, item.qtd_solicitada) + ')' : ''}`];
                 if (linhaValorBobina) detalhes.push(linhaValorBobina);
             }
             const linhasTitulo = doc.splitTextToSize(`${idx + 1}. ${tituloItem}`, larguraUtil);
@@ -3039,8 +3133,9 @@ async function construirPdfRequisicao(req, itens, formato) {
             } else {
                 const prod = produtos.find(p => p.id === item.produto_id);
                 const nome = item.produto_id != null ? (prod ? prod.nome : '#' + item.produto_id) : `${item.descricao_livre} (novo)`;
-                doc.text(nome, margem, y, { maxWidth: 150 });
-                doc.text(String(item.qtd_solicitada), margem + larguraUtil, y, { align: 'right' });
+                const emEmb = textoEmbalagem(item.produto_id, item.qtd_solicitada);
+                doc.text(nome, margem, y, { maxWidth: emEmb ? 130 : 150 });
+                doc.text(String(item.qtd_solicitada) + (emEmb ? ` (${emEmb})` : ''), margem + larguraUtil, y, { align: 'right' });
             }
             y += 6;
             if (linhaValorA4) {

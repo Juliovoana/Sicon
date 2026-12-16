@@ -964,6 +964,7 @@
 
         <div class="caixa-rateio" id="t_caixa_rateio"></div>
       </div>
+      <div id="t_rodapeAuditoria" style="display:none; padding:8px 16px; border-top:1px solid var(--border); font-size:0.78rem; color:var(--muted); line-height:1.6;"></div>
       <div class="modal-lista-add">
         <button class="btn-danger-outline" id="btnExcluirTitulo" style="display:none;">Excluir</button>
         <button class="btn-novo" id="btnSalvarTitulo" style="flex:1;">Salvar título</button>
@@ -3142,35 +3143,49 @@
   // AVISO (25/11/2026): conta corrente SEM EMPRESA PADRÃO cadastrada — a empresa das regras e dos lançamentos gerados vem da conta (Cadastros → Contas Correntes).
   // Mostra uma faixa fixa sobre as abas e, uma vez por conta (por sessão da página), um alerta.
   const concAvisouEmpresa = new Set();
-  /* SALDO DA CONTA NA CONCILIAÇÃO (15/12/2026): mostra o saldo da conta da conciliação (o mesmo do Extrato de contas) e atualiza sozinho a cada recarga da tela —
-     depois de conciliar, gerar lançamento, trocar a conta de um lançamento ou desfazer —, sem precisar abrir o extrato. Vem do banco (financeiro_extrato_resumo). */
+  /* SALDO DA CONTA NA CONCILIAÇÃO (15/12/2026; 16/12/2026 passou a seguir o período De/Até): mostra saldo anterior, entradas, saídas e saldo atual da conta
+     NO PERÍODO da conciliação — a mesma função e os mesmos parâmetros do Extrato de contas (financeiro_extrato_resumo), então bate com o extrato do mesmo período.
+     Atualiza sozinho a cada recarga (conciliar, gerar, trocar conta, desfazer, mudar datas) e pelo botão ↻. */
   let concSaldoSeq = 0;
   function concAtualizarSaldo(){
     const el = document.getElementById('concSaldoBarra'); if(!el) return Promise.resolve();
     const id = Number(concEstado.contaId);
     if(!id){ el.style.display = 'none'; return Promise.resolve(); }
-    const meu = ++concSaldoSeq;
+    const de = concEstado.de || '', ate = concEstado.ate || '';
+    const meu = ++concSaldoSeq, chave = id + '|' + de + '|' + ate;
     el.style.display = 'flex';
-    if(!el.dataset.pronto || el.dataset.conta !== String(id)){ el.dataset.pronto = '1'; el.dataset.conta = String(id); el.innerHTML = `<span class="ext-nota" style="margin:0;">Calculando o saldo de ${escapeHtml(extNomeConta(id))}...</span>`; }
+    if(el.dataset.chave !== chave){ el.dataset.chave = chave; el.innerHTML = `<span class="ext-nota" style="margin:0;">Calculando o saldo de ${escapeHtml(extNomeConta(id))}...</span>`; }
+    const ligarBotao = () => { const b = document.getElementById('concSaldoRecarregar'); if(b) b.addEventListener('click', () => { concLerFiltros(); el.dataset.chave = ''; concAtualizarSaldo(); }); };
+    if(de && ate && de > ate){ el.innerHTML = `<span class="ext-nota" style="margin:0; color:var(--danger);">A data «De» é maior que a «Até»: ajuste o período para ver o saldo.</span>`; return Promise.resolve(); }
     return (async () => {
       try{
         const hoje = extDataISO(new Date());
-        const [rh, rt] = await Promise.all([
-          sb.rpc('financeiro_extrato_resumo', { p_unidade: agenciaId, p_de: null, p_ate: hoje }),
-          sb.rpc('financeiro_extrato_resumo', { p_unidade: agenciaId, p_de: null, p_ate: null })]);
-        if(rh.error) throw new Error(rh.error.message);
-        if(meu !== concSaldoSeq) return;   // chegou outra atualização (ou outra conta) enquanto esta calculava
-        const lh = (rh.data || []).find(x => Number(x.id_conta) === id), lt = rt.error ? null : (rt.data || []).find(x => Number(x.id_conta) === id);
-        const sh = lh ? Number(lh.saldo_atual) : 0, st = lt ? Number(lt.saldo_atual) : sh, futuro = Math.abs(st - sh) >= 0.005;
-        const cor = v => v < 0 ? 'var(--danger)' : 'var(--brand-2)', hora = new Date().toLocaleTimeString('pt-BR');
-        el.innerHTML = `<strong>💰 Saldo de ${escapeHtml(extNomeConta(id))}:</strong> <strong style="font-size:1.05rem; color:${cor(sh)};">${formatarMoeda(sh)}</strong>
-          <span class="ext-nota" style="margin:0;">até hoje (${formatarData(hoje)})${futuro ? ` · com os lançamentos futuros: <strong style="color:${cor(st)};">${formatarMoeda(st)}</strong>` : ''} · atualizado às ${hora}</span>
-          <button type="button" class="ext-chip" id="concSaldoRecarregar" title="Recalcula o saldo agora">↻</button>`;
-        const b = document.getElementById('concSaldoRecarregar'); if(b) b.addEventListener('click', () => concAtualizarSaldo());
+        const resumo = (pDe, pAte) => sb.rpc('financeiro_extrato_resumo', { p_unidade: agenciaId, p_de: pDe, p_ate: pAte });
+        const [rp, rt] = await Promise.all([resumo(de || null, ate || null), resumo(null, null)]);
+        if(rp.error) throw new Error(rp.error.message);
+        if(meu !== concSaldoSeq) return;   // chegou outra atualização (outra conta ou período) enquanto esta calculava
+        const zero = { saldo_anterior: 0, entradas: 0, saidas: 0, saldo_atual: 0 };
+        const l = (rp.data || []).find(x => Number(x.id_conta) === id) || zero;
+        const lt = rt.error ? null : (rt.data || []).find(x => Number(x.id_conta) === id);
+        const ant = Number(l.saldo_anterior), ent = Number(l.entradas), sai = Number(l.saidas), atual = Number(l.saldo_atual);
+        const total = lt ? Number(lt.saldo_atual) : atual;
+        const cor = v => v < -0.004 ? 'var(--danger)' : 'var(--brand-2)', hora = new Date().toLocaleTimeString('pt-BR');
+        const bloco = (rotulo, v, destaque) => `<span>${rotulo}: <strong class="mono" style="color:${destaque ? cor(v) : 'var(--ink)'};${destaque ? ' font-size:1.05rem;' : ''}">${formatarMoeda(v)}</strong></span>`;
+        const rotuloAtual = 'Saldo atual' + (ate ? ' (em ' + formatarData(ate) + ')' : '');
+        const notas = [];
+        if(de && Math.abs(ant + ent - sai - atual) >= 0.005) notas.push('há um <strong>saldo lançado</strong> dentro do período, por isso anterior + entradas − saídas não dá o saldo atual');
+        if(Math.abs(total - atual) >= 0.005) notas.push(`com <strong>todos</strong> os lançamentos da conta (fora do período, inclusive futuros): <strong style="color:${cor(total)};">${formatarMoeda(total)}</strong>`);
+        el.innerHTML = `<strong>💰 ${escapeHtml(extNomeConta(id))}</strong>
+          ${de ? bloco('Saldo anterior (antes de ' + formatarData(de) + ')', ant) : ''}
+          ${bloco('Entradas', ent)} ${bloco('Saídas', sai)}
+          ${bloco(rotuloAtual, atual, true)}
+          <button type="button" class="ext-chip" id="concSaldoRecarregar" title="Recalcula o saldo do período que está na tela">↻ Atualizar saldo</button>
+          <span class="ext-nota" style="margin:0; flex-basis:100%;">${notas.length ? notas.join(' · ') + ' · ' : ''}Mesmo cálculo do «Extrato de contas» no mesmo período · atualizado às ${hora}${ate && ate > hoje ? ' · o período inclui datas futuras' : ''}</span>`;
+        ligarBotao();
       } catch(e){
         if(meu !== concSaldoSeq) return;
         el.innerHTML = `<span class="ext-nota" style="margin:0; color:var(--danger);">Não consegui calcular o saldo: ${escapeHtml(e.message)}</span> <button type="button" class="ext-chip" id="concSaldoRecarregar">↻ Tentar de novo</button>`;
-        const b = document.getElementById('concSaldoRecarregar'); if(b) b.addEventListener('click', () => concAtualizarSaldo());
+        ligarBotao();
       }
     })();
   }
@@ -4389,7 +4404,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '15/12/2026',   // busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '16/12/2026',   // busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -4446,6 +4461,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         Plano de Contas preenchidos, e a <strong>soma dos percentuais das linhas precisa fechar
         exatamente 100%</strong> — o sistema não deixa salvar fora disso.</p>
         <ul>
+          <li><strong>Rodapé do título:</strong> ao abrir um título, o rodapé mostra a <strong>origem</strong> (qual módulo gerou), quem <strong>incluiu</strong>
+          e quem fez a <strong>última alteração</strong> (com data e hora). Só a última alteração aparece; o histórico está em «Lançamentos do dia».</li>
           <li><strong>Parcelar esse título</strong>: transforma um valor total em várias parcelas, com
           vencimentos por intervalo fixo em dias (7/10/15/30 ou outro) ou sempre no mesmo dia do mês.</li>
           <li><strong>➕ Incluir mais parcelas</strong> (renovação ou continuação): abra qualquer título da operação e use o botão. Informe quantidade, valor de cada uma e 1º vencimento (já vêm sugeridos a partir da última parcela) e ajuste linha a linha se precisar. Entram em aberto, na <strong>mesma operação</strong> e com o <strong>mesmo rateio</strong> — se o evento ou o plano mudam na renovação, faça um lançamento novo (mudar o rateio aqui mudaria também o das parcelas antigas).</li>
@@ -4562,7 +4579,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           (crédito soma, débito subtrai; pode ser 1 linha do banco para vários lançamentos e o contrário) — e clique em <strong>✔ Conciliar marcados</strong> (botão <strong>flutuante</strong> no canto da tela: fica sempre à vista, mesmo rolando a lista, com a diferença ao lado; só habilita quando os valores fecham): nasce um <strong>código de conciliação</strong>, gravado nas linhas do extrato e nos lançamentos. Se o pagamento <strong>já está no caixa</strong>, marque o lançamento: só recebe o código. Se ainda <strong>não está</strong>, marque o <strong>título em aberto</strong> (um ou vários, que somem o valor do PIX/pagamento): ao conciliar, o título é <strong>quitado</strong> (data do extrato, conta do banco), o <strong>lançamento de caixa é criado</strong> com o rateio do próprio título e tudo fica conciliado. Se o valor do banco não bate com o do título — <strong>juros ou multa, desconto, alteração do acordo de pagamento ou lançamento a maior/menor</strong> — <strong>clique no título</strong> da lista: abre a janela «Ajustar o valor do título», onde você lança o acréscimo ou o desconto (o valor original do título é preservado), escolhe o <strong>motivo</strong> (fica gravado na observação do título e na auditoria) e usa <strong>Preencher para fechar</strong>, que calcula o valor para igualar o extrato; ao salvar, o título fica marcado e os valores fecham. A lista de títulos mostra o sentido das linhas marcadas (débito = a pagar, crédito = a receber), pelo vencimento dentro da janela escolhida; a busca (fornecedor, título ou valor) também respeita a janela — marque «ignorar o período» para procurar em todos os vencimentos. <strong>Desfazer</strong> reabre os títulos e apaga o lançamento de caixa que a conciliação criou.
           <strong>Sugestões automáticas</strong> procura pares de mesmo valor com data até 3 dias de diferença (as exatas já vêm marcadas; as prováveis e as em lote pedem conferência). <strong>Ignorar</strong> tira linhas da conciliação.</li>
           <li><strong>Baixou na conta errada?</strong> Acima da lista da direita, em <strong>Conta dos lançamentos</strong>, troque a conta da conciliação por <strong>outra conta</strong> (ou «Todas as contas») e use a busca para achar o lançamento. Marque-o com a linha do extrato e concilie: o sistema pede confirmação e o lançamento <strong>passa para a conta do extrato</strong> — o título que ele pagou (quando é um só) também. O saldo das duas contas é corrigido, a data acompanha o extrato e o <strong>Desfazer</strong> da conciliação devolve a conta anterior. A conta que o lançamento tinha antes fica registrada na Sentinela. As <strong>sugestões automáticas</strong> usam só lançamentos da própria conta.</li>
-          <li><strong>Saldo da conta na conciliação</strong>: logo abaixo da escolha da conta aparece o <strong>saldo dela</strong> (o mesmo do Extrato de contas), já com o valor <em>até hoje</em> e, se houver, o total com os lançamentos futuros. Ele é recalculado sozinho a cada vez que a tela recarrega — depois de conciliar, gerar lançamento, trocar a conta de um lançamento ou desfazer uma conciliação — e tem o botão <strong>↻</strong> para atualizar na hora. Assim não precisa abrir o extrato para conferir o saldo.</li>
+          <li><strong>Saldo da conta na conciliação</strong>: logo abaixo da escolha da conta aparecem o <strong>saldo anterior</strong> (antes da data «De»), as <strong>entradas</strong>, as <strong>saídas</strong> e o <strong>saldo atual</strong> (na data «Até») — o <strong>mesmo cálculo do Extrato de contas</strong>, então bate com o extrato quando o período é o mesmo. Muda sozinho ao trocar conta ou datas e depois de conciliar, gerar ou desfazer; o botão <strong>↻ Atualizar saldo</strong> recalcula na hora. Se houver lançamentos fora do período (inclusive futuros), o total com todos aparece embaixo.</li>
           <li><strong>Transferência entre contas já lançada pela outra conta</strong>: o «⇄ Transferência» (ou a regra de transferência) feito a partir do extrato da conta A cria <strong>as duas pernas</strong> e já as marca como conciliadas; por isso, ao abrir a conta B, a linha do banco aparece <strong>pendente</strong> e não há lançamento livre para marcar. Na aba <strong>Conciliar</strong> da conta B, a perna aparece na lista da direita com <strong>🔗 perna de transferência já lançada (conciliação #N)</strong>: marque a linha do extrato e a perna e clique em <strong>Conciliar marcados</strong> — o sistema só <strong>vincula</strong> (nenhum lançamento novo, nenhum saldo muda) e a linha fica conciliada. Não misture a perna com outros lançamentos ou títulos. Na aba <strong>Gerar lançamentos</strong>, a linha que já tem a perna mostra o aviso «🔗 transferência já lançada» e pede confirmação antes de gerar de novo (gerar duplicaria o valor nas duas contas). <strong>Desfazer</strong> a conciliação vinculada só devolve a linha a pendente; desfazer a conciliação original (que apaga as duas pernas) também devolve a linha vinculada a pendente. Exige rodar <code>financeiro-conciliacao-transferencia-vinculada.sql</code> uma vez.</li>
           <li><strong>Corrigir conta pagadora, data de pagamento, juros ou desconto</strong>: errou a conta ou digitou a data da baixa errada? Na lista <strong>Lançamentos sem conciliação</strong>, <strong>clique no lançamento</strong> (como se clica no título para juros/multa): abre a janela «Corrigir lançamento», onde você troca a <strong>conta pagadora</strong> e/ou a <strong>data de pagamento</strong> e, quando há um título único, corrige os <strong>juros/multa e o desconto</strong> dele (o <strong>valor do lançamento de caixa muda junto</strong>, pela diferença, e o motivo vai na observação do título). O lançamento de caixa muda e, quando ele veio da baixa de <strong>um único título</strong>, o título acompanha (mesma conta e data). Vale só para lançamento ainda <strong>sem conciliação</strong> (o já conciliado se corrige desfazendo a conciliação). Datas absurdas são barradas pela trava de datas. Tudo fica na Sentinela, com o antes e o depois.</li>
           <li><strong>Corrigir um lançamento (juros, valor, conta, data)</strong>: clique no lançamento pendente, ou vá em <strong>Conciliações feitas → Ver → ✏️ Corrigir</strong>. Com título ligado, altere o <strong>valor do título</strong>, os <strong>juros</strong> ou o <strong>desconto</strong>; sem título, o valor do próprio lançamento. <strong>Já conciliado</strong>: conta, data e valor pago não mudam (têm de bater com o banco); você só separa o total entre título, juros e desconto. Mudar valor pede o motivo e fica na Sentinela.</li>
@@ -6146,6 +6163,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       document.getElementById('tituloModalTitulo').textContent = 'Título #' + t.codigo;
       document.getElementById('btnExcluirTitulo').style.display = t.origem === 'manual' ? 'block' : 'none';
       document.getElementById('btnExcluirTitulo').dataset.tituloId = t.id;
+      rodapeAuditoriaTitulo(t);
       document.getElementById('t_tipo_movimento').value = t.tipo_movimento;
       document.getElementById('t_titulo').value = t.titulo || '';
       document.getElementById('t_documento_fiscal').value = t.documento_fiscal || '';
@@ -6187,6 +6205,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       }
     } else {
       document.getElementById('tituloModalTitulo').textContent = 'Novo título';
+      rodapeAuditoriaTitulo(null);
       document.getElementById('btnExcluirTitulo').style.display = 'none';
       if(parametrosGerais?.conta_padrao_id){
         const contaPadrao = todasContas.find(c => c.id === parametrosGerais.conta_padrao_id);
@@ -6202,6 +6221,22 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     ligarNavegacaoEnter(document.getElementById('modalTitulo'));
     ligarAvisoDiaUtil(document.getElementById('t_vencimento'), document.getElementById('avisoDiaUtilTitulo'));
     document.getElementById('modalTitulo').classList.add('show');
+  }
+  // rodapé do título (16/12/2026): módulo que gerou, quem incluiu e quem fez a última alteração (colunas de auditoria de financeiro_titulos)
+  const NOMES_ORIGEM_TITULO = { manual: 'Lançamento manual (Financeiro)', estoque: 'Estoque', staff: 'Staff', parceiros: 'Parceiros', armarinho: 'Armarinho', viagens: 'Agência de Viagens', obras: 'Obras' };
+  function rodapeAuditoriaTitulo(t){
+    const el = document.getElementById('t_rodapeAuditoria');
+    if(!t){ el.style.display = 'none'; el.innerHTML = ''; return; }
+    const modulo = NOMES_ORIGEM_TITULO[t.origem] || (todosModulos.find(m => m.chave === t.origem) || {}).nome || t.origem || 'não informado';
+    const ref = String(t.id_registro_na_origem || '');
+    const prot = /^prot(\d+):/.exec(ref), nota = /^nota(\d+):/.exec(ref);
+    const detalhe = t.origem === 'estoque' && prot ? ` — protocolo nº ${prot[1]}` : t.origem === 'estoque' && nota ? ` — nota de entrada #${nota[1]}` : '';
+    const quando = (d) => d ? ' em ' + new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const alterado = !!t.atualizado_em && (!t.criado_em || Math.abs(new Date(t.atualizado_em) - new Date(t.criado_em)) > 2000);
+    el.innerHTML = `<div><strong>Origem:</strong> ${escapeHtml(modulo + detalhe)}</div>
+      <div><strong>Incluído por:</strong> ${escapeHtml(t.criado_por || 'não registrado')}${quando(t.criado_em)}</div>
+      <div><strong>Última alteração:</strong> ${alterado ? escapeHtml(t.atualizado_por || 'não registrado') + quando(t.atualizado_em) : 'sem alteração depois da inclusão'}</div>`;
+    el.style.display = 'block';
   }
   document.getElementById('btnFecharModalTitulo').addEventListener('click', () => document.getElementById('modalTitulo').classList.remove('show'));
 
