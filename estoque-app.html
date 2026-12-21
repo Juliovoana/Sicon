@@ -519,6 +519,7 @@
     </select>
     <span class="subtitulo" style="margin:0;">Fica salvo como padrão pra você — todas as telas de entrada/saída já vêm com ele selecionado, sem precisar escolher de novo toda vez.</span>
     <button class="btn btn-cinza btn-pequeno" id="btnAbrirInventario" style="margin-left:auto;">📋 Inventário</button>
+    <button class="btn btn-cinza btn-pequeno" id="btnAbrirInvUnificado" title="Produtos × almoxarifados numa tela só, com o que está em comodato">🧮 Inventário unificado</button>
 </div>
 
 <div class="modal-overlay" id="modalInventario">
@@ -534,6 +535,38 @@
             <button class="btn-icone" id="inventarioCompartilhar" title="Compartilhar">📤</button>
             <button class="btn-icone" id="inventarioSalvar" title="Salvar">💾</button>
             <button class="btn btn-cinza" id="btnFecharInventario" style="margin-left:auto;">Fechar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalInvUnif">
+    <div class="modal-caixa larga" style="max-height:92vh; display:flex; flex-direction:column;">
+        <h4 style="margin:0; padding-right:90px;">🧮 Inventário unificado — produtos × almoxarifados</h4>
+        <p class="subtitulo" style="margin:6px 0 10px;">Cada coluna é um almoxarifado; mostra a quantidade de cada produto em cada um e o total. Onde há <strong>comodato em aberto</strong> (aguardando devolução), a quantidade vem com «<span style="color:#B45309;">▸ N em comodato</span>».</p>
+        <div class="grade col2" style="gap:10px;">
+            <div class="campo"><label>Produto (parte do nome)</label><input type="text" id="invUnifBuscaProduto" placeholder="Ex: copo, cerveja..." autocomplete="off"></div>
+            <div class="campo"><label>Grupo (parte do nome)</label><input type="text" id="invUnifBuscaGrupo" placeholder="Ex: bebidas..." autocomplete="off"></div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px 20px; margin-top:8px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; font-weight:500; cursor:pointer; width:auto;"><input type="checkbox" id="invUnifSoComodato" style="width:auto;"> Só o que está em comodato</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-weight:500; cursor:pointer; width:auto;"><input type="checkbox" id="invUnifSemEstoque" style="width:auto;"> Mostrar também itens sem estoque</label>
+        </div>
+        <div style="margin:6px 0;">
+            <strong style="font-size:0.9em;">Almoxarifados:</strong>
+            <a href="#" id="invUnifTodos" style="font-size:0.85em; margin-left:8px;">marcar todos</a> ·
+            <a href="#" id="invUnifNenhum" style="font-size:0.85em;">limpar</a>
+            <div id="invUnifAlmoxs" style="display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:4px;"></div>
+        </div>
+        <p class="status-msg" id="statusInvUnif" style="margin:4px 0;"></p>
+        <div style="overflow:auto; flex:1; min-height:120px; border:1px solid #ddd; border-radius:6px;">
+            <table class="tabela" id="tabelaInvUnif" style="margin:0;"><thead></thead><tbody></tbody></table>
+        </div>
+        <div class="linha-ferramentas-relatorio" style="margin-top:12px;">
+            <select id="invUnifFormato"><option value="pdf">PDF</option><option value="xlsx">Excel</option></select>
+            <button class="btn-icone" id="invUnifVer" title="Visualizar">👁️</button>
+            <button class="btn-icone" id="invUnifCompartilhar" title="Compartilhar">📤</button>
+            <button class="btn-icone" id="invUnifSalvar" title="Salvar">💾</button>
+            <button class="btn btn-cinza" id="btnFecharInvUnif" style="margin-left:auto;">Fechar</button>
         </div>
     </div>
 </div>
@@ -4803,7 +4836,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque',
-    ultimaRevisao: '21/12/2026',   // filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '21/12/2026',   // Inventário unificado (produto × almoxarifado + comodato) (21/12/2026); filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -4848,6 +4881,7 @@ const AJUDA_ESTOQUE = {
             <strong>mesmo número</strong> (1, 2, 3... por unidade) com <strong>relatório em PDF</strong> (declaração, lista de produtos e duas linhas de assinatura; Visualizar/Baixar/Compartilhar).
             Há dois tipos: <strong>Transferência</strong> (definitiva) e <strong>Comodato</strong>, em que você informa <strong>evento</strong>, <strong>setor</strong> e a
             <strong>data prevista de devolução</strong> — o comodato fica «em aberto» até o material voltar.</p>
+            <p><strong>🧮 Inventário unificado</strong> (botão ao lado de «📋 Inventário»): mostra <strong>cada produto em cada almoxarifado</strong> numa tabela só, agrupado por grupo, com a coluna <strong>Total</strong>. Marque quais almoxarifados entram (central, bares...), filtre por <strong>parte do nome do produto</strong> ou do <strong>grupo</strong>, e use <strong>Só o que está em comodato</strong> para ver o que saiu e ainda não voltou — a quantidade em comodato aparece como «▸ N em comodato» na coluna do almoxarifado onde ela está (já contada no saldo dele). Sai em tela, <strong>PDF</strong> (paisagem, 👁️ visualizar / 📤 compartilhar / 💾 baixar) e <strong>Excel</strong>. É só consulta: nada é alterado.</p>
             <p><strong>↩ Devolução do comodato</strong>, total ou parcial, de duas formas: (1) <strong>📋 Comodatos e transferências</strong> → localize o comodato (atrasados aparecem em vermelho, com os dias de atraso) →
             <strong>↩ Devolver</strong> e informe quanto voltou de cada item; ou (2) <strong>↩ Devolver comodato</strong> (botão ao lado de «Comodatos e transferências», ou a aba <strong>Devolver por produto</strong>): lista <strong>cada produto que saiu em comodato e ainda não voltou</strong> (com comodato, evento, setor, onde está e a data prevista) — ajuste a quantidade, clique no ↩ da linha (ou marque vários e use <strong>Devolver marcados</strong>); ou (3) faça uma <strong>transferência reversa</strong> (do destino de volta para a origem do comodato): a tela reconhece
             e pergunta se ela é a devolução do comodato nº X — se confirmar, ela é lançada como devolução e baixa o pendente. Nos dois casos o comodato passa a «devolvido parcial» e, quando tudo volta, a «devolvido».
@@ -19035,6 +19069,155 @@ document.getElementById('inventarioSalvar').addEventListener('click', () => {
     const r = gerarPdfInventario();
     if (r) executarAcaoPdf('salvar', r.doc, `inventario-${slugArquivo(r.nomeAlmox)}.pdf`);
 });
+
+/* =========================================================================
+   INVENTÁRIO UNIFICADO (21/12/2026, pedido do usuário): produto × almoxarifado numa tela só (saldo de estoque_saldo_almoxarifado), agrupado por grupo,
+   com o total e o que está em COMODATO em aberto em cada almoxarifado de destino (estoque_transferencias tipo comodato, status aberto/devolvido_parcial:
+   qtd − qtd_devolvida). Uso: transferir do almoxarifado central para os bares e aguardar a devolução. Só leitura; sai em tela, PDF (paisagem) e Excel.
+   ========================================================================= */
+let invUnif = { comodato: {}, almoxs: [], marcados: new Set(), linhas: [] };   // comodato: 'almoxId|produtoId' -> pendente
+const invUnifQtd = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+
+async function invUnifCarregar() {
+    const st = document.getElementById('statusInvUnif');
+    st.className = 'status-msg'; st.textContent = 'Carregando saldos...';
+    try {
+        if (!catalogosBaixa.almoxarifados || !catalogosBaixa.almoxarifados.length) catalogosBaixa = await chamarGet('listarCatalogosBaixa');
+        await carregarSaldosAlmoxarifado();
+        invUnif.comodato = {};
+        try {
+            const { data, error } = await sb.from('estoque_transferencias').select('para_almoxarifado_id, status, estoque_transferencias_itens(produto_id, qtd, qtd_devolvida)')
+                .eq('unidade_negocio_id', meuPerfil.unidadeId).eq('tipo', 'comodato').in('status', ['aberto', 'devolvido_parcial']).limit(2000);
+            if (error) throw error;
+            (data || []).forEach(c => (c.estoque_transferencias_itens || []).forEach(i => {
+                const pend = (Number(i.qtd) || 0) - (Number(i.qtd_devolvida) || 0);
+                if (pend <= 0) return;
+                const k = c.para_almoxarifado_id + '|' + i.produto_id;
+                invUnif.comodato[k] = (invUnif.comodato[k] || 0) + pend;
+            }));
+        } catch (e) { console.warn('Comodatos indisponíveis para o inventário unificado:', e && e.message); }
+        const comSaldo = new Set(saldosAlmoxarifado.map(x => x.almoxarifadoId));
+        invUnif.almoxs = (catalogosBaixa.almoxarifados || []).filter(a => a.ativo !== false || comSaldo.has(a.id))
+            .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
+        if (!invUnif.marcados.size) invUnif.almoxs.filter(a => comSaldo.has(a.id)).forEach(a => invUnif.marcados.add(a.id));
+        st.textContent = '';
+        invUnifDesenharAlmoxs();
+        invUnifRender();
+    } catch (e) { st.className = 'status-msg erro'; st.textContent = 'Não foi possível carregar: ' + (e && e.message || e); }
+}
+function invUnifDesenharAlmoxs() {
+    const box = document.getElementById('invUnifAlmoxs');
+    box.innerHTML = invUnif.almoxs.map(a => `<label style="display:flex; align-items:center; gap:5px; cursor:pointer; font-size:0.9em;"><input type="checkbox" data-iu-almox="${a.id}" ${invUnif.marcados.has(a.id) ? 'checked' : ''}> ${escapeHtml(a.nome)}</label>`).join('');
+    box.querySelectorAll('[data-iu-almox]').forEach(cb => cb.addEventListener('change', () => {
+        const id = Number(cb.dataset.iuAlmox); if (cb.checked) invUnif.marcados.add(id); else invUnif.marcados.delete(id);
+        invUnifRender();
+    }));
+}
+// monta as linhas conforme os filtros: [{grupo, produto, valores:{almoxId: qtd}, comod:{almoxId: pend}, total}]
+function invUnifMontar() {
+    const buscaProd = document.getElementById('invUnifBuscaProduto').value.trim();
+    const buscaGrupo = document.getElementById('invUnifBuscaGrupo').value.trim();
+    const soComodato = document.getElementById('invUnifSoComodato').checked;
+    const semEstoque = document.getElementById('invUnifSemEstoque').checked;
+    const cols = invUnif.almoxs.filter(a => invUnif.marcados.has(a.id));
+    const linhas = [];
+    produtos.forEach(p => {
+        const grupo = p.grupoId != null ? (catalogosBaixa.grupos || []).find(g => g.id === p.grupoId) : null;
+        const nomeGrupo = grupo ? grupo.nome : 'Sem grupo definido';
+        if (buscaProd && !(casaBusca(p.nome, buscaProd) || String(p.id) === buscaProd || String(p.codigoExterno || '') === buscaProd)) return;
+        if (buscaGrupo && !casaBusca(nomeGrupo, buscaGrupo)) return;
+        const valores = {}, comod = {}; let total = 0, temSaldo = false, temComod = false;
+        cols.forEach(a => {
+            const sd = saldoDoProdutoNoAlmoxarifado(p.id, a.id);
+            if (sd) { temSaldo = true; valores[a.id] = Number(sd.estoque) || 0; total += valores[a.id]; }
+            const c = invUnif.comodato[a.id + '|' + p.id]; if (c > 0) { comod[a.id] = c; temComod = true; }
+        });
+        if (!temSaldo && !temComod) return;                       // nunca teve movimento nesses almoxarifados
+        if (soComodato && !temComod) return;
+        if (!semEstoque && total <= 0 && !temComod) return;       // zerado em todos
+        linhas.push({ grupo: nomeGrupo, produto: p, valores, comod, total });
+    });
+    linhas.sort((a, b) => a.grupo.localeCompare(b.grupo, 'pt-BR') || String(a.produto.nome).localeCompare(String(b.produto.nome), 'pt-BR', { numeric: true }));
+    return { cols, linhas };
+}
+function invUnifRender() {
+    const { cols, linhas } = invUnifMontar();
+    invUnif.linhas = linhas;
+    const tb = document.getElementById('tabelaInvUnif'), st = document.getElementById('statusInvUnif');
+    st.className = 'status-msg';
+    if (!cols.length) { tb.querySelector('thead').innerHTML = ''; tb.querySelector('tbody').innerHTML = ''; st.textContent = 'Marque pelo menos um almoxarifado.'; return; }
+    tb.querySelector('thead').innerHTML = '<tr><th style="position:sticky; left:0; background:#f3f3f3;">Produto</th><th>Un.</th>' +
+        cols.map(a => `<th style="text-align:right;">${escapeHtml(a.nome)}</th>`).join('') + '<th style="text-align:right;">Total</th></tr>';
+    let html = '', grupoAtual = null;
+    linhas.forEach(l => {
+        if (l.grupo !== grupoAtual) { grupoAtual = l.grupo; html += `<tr><td colspan="${cols.length + 3}" style="background:#EAF2EE; font-weight:700; color:#1B4332;">${escapeHtml(l.grupo)}</td></tr>`; }
+        html += `<tr><td style="position:sticky; left:0; background:#fff;">${escapeHtml(l.produto.nome)}</td><td>${escapeHtml(l.produto.un || 'UN')}</td>` +
+            cols.map(a => {
+                const q = l.valores[a.id], c = l.comod[a.id];
+                if (q === undefined && !c) return '<td style="text-align:right; color:#bbb;">–</td>';
+                return `<td style="text-align:right;">${invUnifQtd(q || 0)}${c ? `<div style="font-size:0.75em; color:#B45309;">▸ ${invUnifQtd(c)} em comodato</div>` : ''}</td>`;
+            }).join('') + `<td style="text-align:right;"><strong>${invUnifQtd(l.total)}</strong></td></tr>`;
+    });
+    tb.querySelector('tbody').innerHTML = html || `<tr><td colspan="${cols.length + 3}" class="vazio">Nenhum produto encontrado com esses filtros.</td></tr>`;
+    st.textContent = linhas.length ? `${linhas.length} produto(s) em ${cols.length} almoxarifado(s).` : '';
+}
+function invUnifDadosExcel() {
+    const { cols, linhas } = invUnifMontar();
+    const colunas = ['Grupo', 'Produto', 'Un.', ...cols.map(a => a.nome), 'Total', 'Em comodato (aguardando devolução)'];
+    const dados = linhas.map(l => {
+        const o = { 'Grupo': l.grupo, 'Produto': l.produto.nome, 'Un.': l.produto.un || 'UN' };
+        cols.forEach(a => { o[a.nome] = l.valores[a.id] !== undefined ? l.valores[a.id] : null; });
+        o['Total'] = l.total;
+        o['Em comodato (aguardando devolução)'] = cols.filter(a => l.comod[a.id]).map(a => `${a.nome}: ${invUnifQtd(l.comod[a.id])}`).join('; ');
+        return o;
+    });
+    dados._colunas = colunas;
+    return dados;
+}
+function invUnifPdf() {
+    const { cols, linhas } = invUnifMontar();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: cols.length > 4 ? 'landscape' : 'portrait' });
+    const larg = doc.internal.pageSize.getWidth();
+    doc.setFontSize(16); doc.text('Inventário unificado por almoxarifado', 14, 16);
+    doc.setFontSize(9); doc.text(`Emitido em: ${formatarDataBR(hojeISO())}`, 14, 22);
+    doc.text(`Almoxarifados: ${cols.map(a => a.nome).join(', ')}`, 14, 27, { maxWidth: larg - 28 });
+    doc.setTextColor(180, 83, 9); doc.text('«(N com.)» = quantidade em comodato, aguardando devolução (já está contada no almoxarifado de destino).', 14, 33, { maxWidth: larg - 28 }); doc.setTextColor(0);
+    const corpo = [];
+    let grupoAtual = null;
+    linhas.forEach(l => {
+        if (l.grupo !== grupoAtual) { grupoAtual = l.grupo; corpo.push([{ content: l.grupo, colSpan: cols.length + 3, styles: { fontStyle: 'bold', fillColor: [234, 242, 238], textColor: [27, 67, 50] } }]); }
+        corpo.push([l.produto.nome, l.produto.un || 'UN', ...cols.map(a => {
+            const q = l.valores[a.id], c = l.comod[a.id];
+            if (q === undefined && !c) return '–';
+            return invUnifQtd(q || 0) + (c ? ` (${invUnifQtd(c)} com.)` : '');
+        }), invUnifQtd(l.total)]);
+    });
+    const colStyles = {}; for (let i = 2; i < cols.length + 3; i++) colStyles[i] = { halign: 'right' };
+    doc.autoTable({
+        startY: 38, head: [['Produto', 'Un.', ...cols.map(a => a.nome), 'Total']], body: corpo,
+        styles: { fontSize: 8 }, headStyles: { fillColor: [27, 67, 50] }, columnStyles: colStyles, margin: { left: 14, right: 14 },
+        didDrawPage: () => { const n = doc.internal.getNumberOfPages(); doc.setFontSize(8); doc.setTextColor(120); doc.text(`Página ${doc.internal.getCurrentPageInfo().pageNumber}`, larg - 14, doc.internal.pageSize.getHeight() - 8, { align: 'right' }); doc.setTextColor(0); }
+    });
+    return doc;
+}
+function invUnifExecutar(acao) {
+    const st = document.getElementById('statusInvUnif');
+    if (!invUnif.marcados.size) { st.className = 'status-msg erro'; st.textContent = 'Marque pelo menos um almoxarifado.'; return; }
+    if (!invUnif.linhas.length) { st.className = 'status-msg erro'; st.textContent = 'Nada para gerar com esses filtros.'; return; }
+    const nome = `inventario-unificado-${hojeISO()}`;
+    if (document.getElementById('invUnifFormato').value === 'pdf') executarAcaoPdf(acao, invUnifPdf(), nome + '.pdf');
+    else executarAcaoExcel(acao, invUnifDadosExcel(), 'Inventário unificado', nome + '.xlsx', 'Inventário unificado');
+}
+document.getElementById('btnAbrirInvUnificado').addEventListener('click', () => { document.getElementById('modalInvUnif').classList.add('aberto'); invUnifCarregar(); });
+document.getElementById('btnFecharInvUnif').addEventListener('click', () => document.getElementById('modalInvUnif').classList.remove('aberto'));
+['invUnifBuscaProduto', 'invUnifBuscaGrupo'].forEach(id => document.getElementById(id).addEventListener('input', invUnifRender));
+['invUnifSoComodato', 'invUnifSemEstoque'].forEach(id => document.getElementById(id).addEventListener('change', invUnifRender));
+document.getElementById('invUnifTodos').addEventListener('click', (e) => { e.preventDefault(); invUnif.almoxs.forEach(a => invUnif.marcados.add(a.id)); invUnifDesenharAlmoxs(); invUnifRender(); });
+document.getElementById('invUnifNenhum').addEventListener('click', (e) => { e.preventDefault(); invUnif.marcados.clear(); invUnifDesenharAlmoxs(); invUnifRender(); });
+document.getElementById('invUnifVer').addEventListener('click', () => invUnifExecutar('ver'));
+document.getElementById('invUnifCompartilhar').addEventListener('click', () => invUnifExecutar('compartilhar'));
+document.getElementById('invUnifSalvar').addEventListener('click', () => invUnifExecutar('salvar'));
 
 /* =========================================================================
    ORDEM / RECIBO DE PAGAMENTO por título (25/11/2026, pedido do usuário) — modelo «Recibo de pagamento» do SICOM.
