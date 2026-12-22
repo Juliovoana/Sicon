@@ -1340,6 +1340,7 @@
         <button class="drawer-close" id="btnFecharModalCadastro">✕</button>
       </div>
       <div class="modal-lista-body" id="corpoModalCadastro"></div>
+      <div id="cad_rodapeAuditoria" style="display:none; padding:8px 16px; border-top:1px solid var(--border); font-size:0.78rem; color:var(--muted); line-height:1.6;"></div>
       <div class="modal-lista-add">
         <button class="btn-danger-outline" id="btnExcluirCadastro" style="display:none;">Excluir</button>
         <button class="btn-novo" id="btnSalvarCadastro" style="flex:1;">Salvar</button>
@@ -4690,7 +4691,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '18/12/2026',   // observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '22/12/2026',   // rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -4912,7 +4913,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         filtra a tabela escolhida enquanto você digita — por parte do nome, código ou CNPJ/CPF (sem diferenciar
         maiúscula nem acento; com várias palavras, todas precisam aparecer) — e mostra «N de M» cadastros:</p>
         <ul>
-          <li><strong>Pessoas</strong> — clientes e fornecedores (quem recebe ou é pago).</li>
+          <li><strong>Pessoas</strong> — clientes e fornecedores (quem recebe ou é pago). Ao abrir uma pessoa, o <strong>rodapé</strong> mostra em qual <strong>módulo</strong> ela foi criada (Financeiro, Estoque, Eventos, Staff, Parceiros ou Armarinho), <strong>quem incluiu</strong> e <strong>quem fez a última alteração</strong>, com data e hora. Cadastros antigos podem aparecer como «não registrado».</li>
           <li><strong>Empresas</strong> — a "marca"/CNPJ dentro da unidade que está pagando ou recebendo
           (obrigatória em toda linha de rateio).</li>
           <li><strong>Setores</strong> e <strong>Plano de Contas</strong> — a classificação gerencial do
@@ -6868,10 +6869,12 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     const { data: id, error: erroId } = await sb.rpc('fn_proximo_id_manual', { p_tabela: 'pessoa' });
     if(erroId) throw new Error('Erro ao gerar o cadastro: ' + erroId.message);
     const { data: max } = await sb.from('pessoa').select('codigo').eq('unidade_negocio_id', agenciaId).order('codigo', { ascending: false }).limit(1);
-    const { data, error } = await sb.from('pessoa').insert({
+    const dadosPessoa = {
       id, unidade_negocio_id: agenciaId, codigo: (max && max[0] && max[0].codigo) ? max[0].codigo + 1 : 1, nome,
       tipo_pessoa: parte.doc.length === 11 ? 'FISICA' : 'JURIDICA', documento: parte.doc ? aplicarMascaraCpfCnpj(parte.doc) : null,
-    }).select().single();
+    };
+    let { data, error } = await sb.from('pessoa').insert({ ...dadosPessoa, origem_modulo: 'Financeiro' }).select().single();
+    if(error && /origem_modulo/i.test(error.message || '')) ({ data, error } = await sb.from('pessoa').insert(dadosPessoa).select().single());   // banco sem pessoa-auditoria.sql
     if(error) throw new Error('Erro ao cadastrar ' + nome + ': ' + error.message);
     nfsePessoas.push(data);
     return data;
@@ -8700,7 +8703,19 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
       input.addEventListener('input', () => { input.value = aplicarMascaraCpfCnpj(input.value); });
     });
     ligarCamposDeImagem();
+    rodapeAuditoriaPessoa(entidade === 'pessoa' && id ? item : null);
     document.getElementById('modalCadastro').classList.add('show');
+  }
+  // rodapé do cadastro de PESSOAS (22/12/2026): módulo onde foi criada, quem incluiu e quem fez a última alteração (pessoa-auditoria.sql)
+  function rodapeAuditoriaPessoa(p){
+    const el = document.getElementById('cad_rodapeAuditoria');
+    if(!p){ el.style.display = 'none'; el.innerHTML = ''; return; }
+    const quando = (d) => d ? ' em ' + new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    const alterado = !!p.atualizado_em && (!p.criado_em || Math.abs(new Date(p.atualizado_em) - new Date(p.criado_em)) > 2000);
+    el.innerHTML = `<div><strong>Criado no módulo:</strong> ${escapeHtml(p.origem_modulo || 'não registrado')}</div>
+      <div><strong>Incluído por:</strong> ${escapeHtml(p.criado_por || 'não registrado')}${quando(p.criado_em)}</div>
+      <div><strong>Última alteração:</strong> ${alterado ? escapeHtml(p.atualizado_por || 'não registrado') + quando(p.atualizado_em) : 'sem alteração depois da inclusão'}</div>`;
+    el.style.display = 'block';
   }
   document.getElementById('btnFecharModalCadastro').addEventListener('click', () => document.getElementById('modalCadastro').classList.remove('show'));
 
@@ -8728,9 +8743,11 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
         const { data: maxCodigo } = await sb.from(entidade).select('codigo').eq('unidade_negocio_id', agenciaId).order('codigo', { ascending: false }).limit(1);
         payload.codigo = (maxCodigo && maxCodigo.length && maxCodigo[0].codigo) ? maxCodigo[0].codigo + 1 : 1;
       }
-      const { data: registroSalvo, error } = cadastroIdAtual
+      const novoDePessoa = !cadastroIdAtual && entidade === 'pessoa';   // o módulo de origem fica no rodapé do cadastro
+      let { data: registroSalvo, error } = cadastroIdAtual
         ? await sb.from(entidade).update(payload).eq('id', cadastroIdAtual).select().single()
-        : await sb.from(entidade).insert(payload).select().single();
+        : await sb.from(entidade).insert(novoDePessoa ? { ...payload, origem_modulo: 'Financeiro' } : payload).select().single();
+      if(error && novoDePessoa && /origem_modulo/i.test(error.message || '')) ({ data: registroSalvo, error } = await sb.from(entidade).insert(payload).select().single());
       if(error) throw new Error(error.message);
       await renderizarListaCadastro();
       if(['unidade_setores', 'unidade_plano_de_contas', 'financeiro_contas_correntes', 'empresas', 'pessoa', 'servir_feriados_regionais'].includes(entidade)) await carregarTudo();

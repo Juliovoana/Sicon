@@ -2382,11 +2382,13 @@ async function garantirPessoaDoParceiro(p) {
     const { data: maxCodigo } = await sb.from('pessoa').select('codigo').eq('unidade_negocio_id', meuPerfil.unidadeId).order('codigo', { ascending: false }).limit(1);
     const proximoCodigo = (maxCodigo && maxCodigo.length && maxCodigo[0].codigo) ? maxCodigo[0].codigo + 1 : 1;
     const doc = soDigitos(p.documento);
-    const { data: nova, error } = await sb.from('pessoa').insert({
+    const dadosPessoa = {
         id: proximoId, codigo: proximoCodigo, unidade_negocio_id: meuPerfil.unidadeId, ativo: true,
         nome: p.nome, tipo_pessoa: doc.length === 14 ? 'JURIDICA' : 'FISICA', documento: p.documento || null,
         telefone: p.whatsapp || p.telefone || null, cidade: p.cidade || null, endereco: p.endereco || null,
-    }).select('id').single();
+    };
+    let { data: nova, error } = await sb.from('pessoa').insert({ ...dadosPessoa, origem_modulo: 'Parceiros' }).select('id').single();
+    if (error && /origem_modulo/i.test(error.message || '')) ({ data: nova, error } = await sb.from('pessoa').insert(dadosPessoa).select('id').single());
     if (error) throw error;
     const { error: e2 } = await sb.from('parceiros_parceiros').update({ pessoa_id: nova.id }).eq('id', p.id);
     if (e2) throw e2;

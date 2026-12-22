@@ -15384,7 +15384,10 @@ async function garantirPessoaFornecedor(nome, cnpj) {
     if (eId) throw eId;
     const { data: ult } = await sb.from('pessoa').select('codigo').eq('unidade_negocio_id', unidade).not('codigo', 'is', null).order('codigo', { ascending: false }).limit(1);
     const codigo = (ult && ult.length && Number(ult[0].codigo) > 0) ? Number(ult[0].codigo) + 1 : 1;
-    const { data: nova, error: eIns } = await sb.from('pessoa').insert({ id: proximoId, unidade_negocio_id: unidade, nome: n, tipo_pessoa: dig.length === 11 ? 'FISICA' : 'JURIDICA', documento: doc || null, codigo, ativo: true }).select('id').single();
+    const dadosPessoa = { id: proximoId, unidade_negocio_id: unidade, nome: n, tipo_pessoa: dig.length === 11 ? 'FISICA' : 'JURIDICA', documento: doc || null, codigo, ativo: true };
+    let { data: nova, error: eIns } = await sb.from('pessoa').insert({ ...dadosPessoa, origem_modulo: 'Estoque' }).select('id').single();
+    // sem o pessoa-auditoria.sql a coluna origem_modulo não existe: grava sem ela
+    if (eIns && /origem_modulo/i.test(eIns.message || '')) ({ data: nova, error: eIns } = await sb.from('pessoa').insert(dadosPessoa).select('id').single());
     if (eIns) throw eIns;
     fornecedoresAdicionar(n, doc, nova.id); fornecedoresMapa.get(normNome(n)).docPessoa = !!doc;
     return nova.id;

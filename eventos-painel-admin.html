@@ -5621,7 +5621,9 @@
     if(erroId) throw new Error('Erro ao gerar ID: ' + erroId.message);
     const { data: maxCodigo } = await sb.from('pessoa').select('codigo').eq('unidade_negocio_id', agenciaId).order('codigo', { ascending: false }).limit(1);
     const codigo = (maxCodigo && maxCodigo.length && maxCodigo[0].codigo) ? maxCodigo[0].codigo + 1 : 1;
-    const { data, error } = await sb.from('pessoa').insert({ id: proximoId, codigo, unidade_negocio_id: agenciaId, ativo: true, ...campos }).select().single();
+    const dadosPessoa = { id: proximoId, codigo, unidade_negocio_id: agenciaId, ativo: true, ...campos };
+    let { data, error } = await sb.from('pessoa').insert({ ...dadosPessoa, origem_modulo: 'Eventos' }).select().single();
+    if(error && /origem_modulo/i.test(error.message || '')) ({ data, error } = await sb.from('pessoa').insert(dadosPessoa).select().single());   // banco sem pessoa-auditoria.sql
     if(error) throw new Error(textoErroPessoa(error));
     pessoasPorId[data.id] = data;
     return data;

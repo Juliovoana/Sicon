@@ -2700,14 +2700,16 @@ document.getElementById('btnSalvarCliente').addEventListener('click', async () =
         if (erroId) throw new Error('Erro ao gerar ID: ' + erroId.message);
         const { data: maxCodigo } = await sb.from('pessoa').select('codigo').eq('unidade_negocio_id', meuPerfil.unidadeId).order('codigo', { ascending: false }).limit(1);
         const proximoCodigo = (maxCodigo && maxCodigo.length && maxCodigo[0].codigo) ? maxCodigo[0].codigo + 1 : 1;
-        const { data: nova, error } = await sb.from('pessoa').insert({
+        const dadosPessoa = {
             id: proximoId, codigo: proximoCodigo, unidade_negocio_id: meuPerfil.unidadeId, ativo: true,
             nome, tipo_pessoa: document.getElementById('cli_tipo').value,
             documento: document.getElementById('cli_documento').value.trim() || null,
             telefone: document.getElementById('cli_telefone').value.trim() || null,
             cidade: document.getElementById('cli_cidade').value.trim() || null,
             endereco: document.getElementById('cli_endereco').value.trim() || null,
-        }).select().single();
+        };
+        let { data: nova, error } = await sb.from('pessoa').insert({ ...dadosPessoa, origem_modulo: 'Armarinho' }).select().single();
+        if (error && /origem_modulo/i.test(error.message || '')) ({ data: nova, error } = await sb.from('pessoa').insert(dadosPessoa).select().single());
         if (error) throw error;
         selecionarCliente(nova);
         document.getElementById('modal-cliente').classList.remove('aberto');
