@@ -1748,7 +1748,8 @@
   const diaOperTxt = (o) => { o = String(o || '').trim(); return o ? (o.includes('@') ? o.split('@')[0] : o) : '—'; };
   const diaLiquido = (t) => Number(t.valor_titulo || 0) - Number(t.descontos || 0) + Number(t.acrescimos || 0);
   const DIA_ACOES = { financeiro_titulo_baixado: 'Título baixado', financeiro_baixa_desfeita: 'Baixa desfeita', financeiro_titulo_criado: 'Título criado',
-    financeiro_titulo_editado: 'Título editado', financeiro_titulo_excluido: 'Título excluído' };
+    financeiro_titulo_editado: 'Título editado', financeiro_titulo_excluido: 'Título excluído',
+    financeiro_extrato_ignorado: 'Extrato ignorado', financeiro_extrato_reativado: 'Extrato ignorado reativado' };
   const diaAcaoTxt = (a) => DIA_ACOES[a] || String(a || '').replace(/^financeiro_/, '').replace(/_/g, ' ');
   const diaAcaoRisco = (a) => /exclu|desfeit|cancel|estorn/i.test(String(a || ''));
 
@@ -3769,7 +3770,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     // (09/12/2026) pernas de TRANSFERÊNCIA já lançadas pela conciliação da OUTRA conta: já têm código, então não entram em «sem conciliação», mas a linha do extrato desta conta
     // precisa ser vinculada a elas (sem gerar nada de novo). Só para a conta da conciliação; sem o SQL novo (tabela de vínculos) a lista simplesmente não aparece.
     let pernas = []; concEstado.vincOk = false; concEstado.vincErro = '';
-    if(!concEstado.contaMov){
+    {   // (22/12/2026) independe do filtro «Conta dos lançamentos»: a perna é sempre da conta do extrato (antes a caixa 🔗 sumia com outro filtro)
       try{
         // (15/12/2026) a perna é procurada no período do EXTRATO (De/Até do topo) com folga de 10 dias — a transferência pode ter sido lançada pela outra conta em data um pouco diferente,
         // e a janela da coluna da direita («dia exato», ±0) escondia a perna. Sem De/Até, traz as mais recentes.
@@ -3813,7 +3814,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           ${todasContas.filter(c => c.id !== Number(concEstado.contaId) && (c.ativo !== false || String(c.id) === concEstado.contaMov)).map(c => `<option value="${c.id}">${escapeHtml(c.nome)}</option>`).join('')}
         </select>
         <input type="text" id="concMovBusca" placeholder="Buscar lançamento: histórico, fornecedor ou valor..." value="${escapeHtml(concEstado.movBusca)}" style="flex:1; min-width:200px; padding:6px;">
-        ${concEstado.vincOk ? `<label style="font-size:.78rem; display:flex; align-items:center; gap:4px;" title="Transferências entre contas que a conciliação da OUTRA conta já lançou. Marque a perna junto com a linha do extrato para vincular, sem lançar nada de novo."><input type="checkbox" id="concVerPernas" ${concEstado.verPernas ? 'checked' : ''}> 🔗 transferências já lançadas</label>` : (concEstado.vincErro ? `<span class="ext-nota" style="margin:0; color:var(--danger);" title="${escapeHtml(concEstado.vincErro)}">⚠ 🔗 transferências já lançadas indisponíveis: ${/does not exist|schema cache|relation/i.test(concEstado.vincErro) ? 'rode o financeiro-conciliacao-transferencia-vinculada.sql no Supabase' : escapeHtml(concEstado.vincErro)}</span>` : '')}
+        ${concEstado.vincOk ? `<label style="font-size:.78rem; display:flex; align-items:center; gap:4px;" title="Transferências entre contas que a conciliação da OUTRA conta já lançou. Marque a perna junto com a linha do extrato para vincular, sem lançar nada de novo."><input type="checkbox" id="concVerPernas" ${concEstado.verPernas ? 'checked' : ''}> 🔗 transferências já lançadas (${concEstado.movs.filter(m => m.jaConc).length})</label>` : (concEstado.vincErro ? `<span class="ext-nota" style="margin:0; color:var(--danger);" title="${escapeHtml(concEstado.vincErro)}">⚠ 🔗 transferências já lançadas indisponíveis: ${/does not exist|schema cache|relation/i.test(concEstado.vincErro) ? 'rode o financeiro-conciliacao-transferencia-vinculada.sql no Supabase' : escapeHtml(concEstado.vincErro)}</span>` : '')}
         <span class="ext-nota" id="concContaMovAviso" style="margin:0;">${concEstado.contaMov ? '⚠ Lançamento de OUTRA conta: ao conciliar, ele <strong>passa para a conta do extrato</strong> (' + escapeHtml(extNomeConta(Number(concEstado.contaId))) + ').' : ''}</span>
       </div>
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:14px;">
@@ -3960,9 +3961,11 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   }
   async function concIgnorarMarcados(){
     if(!concEstado.selE.size){ alert('Marque as linhas do extrato que quer ignorar.'); return; }
-    if(!confirm(`Ignorar ${concEstado.selE.size} linha(s) do extrato? Elas saem da conciliação (podem ser reativadas depois em "Conciliações feitas").`)) return;
+    if(!confirm(`Ignorar ${concEstado.selE.size} linha(s) do extrato? Elas saem da conciliação (podem ser reativadas depois em "Conciliações feitas", botão Reativar).`)) return;
+    const ignoradas = concEstado.extratos.filter(e => concEstado.selE.has(e.id));
     const { error } = await sb.from('financeiro_extrato_bancario').update({ situacao: 'ignorado' }).eq('unidade_negocio_id', agenciaId).in('id', [...concEstado.selE]).eq('situacao', 'pendente');
     if(error){ alert('Não consegui: ' + error.message); return; }
+    await registrarSentinela('financeiro_extrato_ignorado', `Ignorou ${ignoradas.length} linha(s) do extrato da conta "${extNomeConta(Number(concEstado.contaId))}": ${ignoradas.slice(0, 8).map(e => `${formatarData(e.data)} ${(e.historico || '').slice(0, 40)} ${concNum(concLiquido(e))}`).join('; ')}${ignoradas.length > 8 ? '…' : ''}`);
     concEstado.selE.clear(); await concRenderConciliar();
   }
 
@@ -4472,7 +4475,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     } else if(loc){
       corpo = `<div class="vazio">A conciliação <strong>#${loc}</strong> não existe nesta unidade (talvez já tenha sido desfeita ou excluída).${orfas.length ? `<br><br>⚠️ Mas há ${orfas.length === 10 ? '10 ou mais' : orfas.length} lançamento(s) de caixa ainda marcados com esse código:<br>${orfas.map(x => `${formatarData(x.data)} · ${escapeHtml(extNomeConta(x.id_conta))} · ${escapeHtml(x.historico || '')} · ${concNum(concLiquidoMov(x))}`).join('<br>')}` : ''}</div>`;
     } else corpo = '<div class="vazio">Nenhuma conciliação neste período.</div>';
-    document.getElementById('concCorpo').innerHTML = barra + corpo;
+    document.getElementById('concCorpo').innerHTML = barra + (loc ? '' : '<div id="concIgnoradas"></div>') + corpo;
+    if(!loc) concCarregarIgnoradas();
     const irLoc = () => concLocalizar(document.getElementById('concLocNum').value);
     document.getElementById('concLocBtn').addEventListener('click', irLoc);
     document.getElementById('concLocNum').addEventListener('keydown', ev => { if(ev.key === 'Enter'){ ev.preventDefault(); irLoc(); } });
@@ -4482,6 +4486,38 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     document.querySelectorAll('[data-conc-exc]').forEach(b => b.addEventListener('click', () => concExcluirAbrir(Number(b.dataset.concExc))));
     concLigarOrd(() => concRenderFeitas(true));
     if(loc && data.some(c => Number(c.codigo) === loc)) concVer(loc);      // já abre o detalhe da procurada
+  }
+  // (22/12/2026) LINHAS IGNORADAS do extrato (conta e período do topo), com «Reativar»: voltam a pendente e reaparecem em «2 · Conciliar»
+  let concIgnSeq = 0;
+  async function concCarregarIgnoradas(){
+    const alvo = document.getElementById('concIgnoradas'); if(!alvo) return;
+    const meu = ++concIgnSeq;
+    let q = sb.from('financeiro_extrato_bancario').select('id, id_conta, data, historico, documento, credito, debito, atualizado_por, atualizado_em').eq('unidade_negocio_id', agenciaId).eq('situacao', 'ignorado');
+    if(concEstado.contaId) q = q.eq('id_conta', Number(concEstado.contaId));
+    if(concEstado.de) q = q.gte('data', concEstado.de); if(concEstado.ate) q = q.lte('data', concEstado.ate);
+    const { data, error } = await q.order('data', { ascending: false }).limit(500);
+    if(meu !== concIgnSeq || !alvo.isConnected) return;
+    if(error){ alvo.innerHTML = '<p class="ext-nota">Não consegui listar as linhas ignoradas: ' + escapeHtml(error.message) + '</p>'; return; }
+    const linhas = data || [];
+    if(!linhas.length){ alvo.innerHTML = ''; return; }
+    alvo.innerHTML = `<div class="ext-graf" style="margin:0 0 14px;"><h3 style="margin:0 0 6px;">Linhas ignoradas do extrato (${linhas.length})</h3>
+      <p class="ext-nota" style="margin:0 0 8px;">Ficam fora da conciliação. <strong>Reativar</strong> devolve a linha para <em>2 · Conciliar</em>.</p>
+      <div class="ext-tabela-wrap" style="max-height:40vh; overflow:auto;"><table class="ext-tabela"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th class="num">Valor</th><th></th></tr></thead><tbody>
+      ${linhas.map(e => `<tr><td style="white-space:nowrap;">${formatarData(e.data)}</td><td>${escapeHtml(extNomeConta(e.id_conta))}</td><td>${escapeHtml(e.historico || '')}${e.documento ? `<div class="ext-cod" style="margin:0;">${escapeHtml(e.documento)}</div>` : ''}</td><td class="num ${concLiquido(e) < 0 ? 'ext-neg' : ''}">${concNum(concLiquido(e))}</td>
+        <td style="white-space:nowrap;"><button class="ext-chip" data-conc-reativar="${e.id}">↩ Reativar</button></td></tr>`).join('')}
+      </tbody></table></div></div>`;
+    alvo.querySelectorAll('[data-conc-reativar]').forEach(b => b.addEventListener('click', () => concReativarLinha(linhas.find(e => String(e.id) === b.dataset.concReativar), b)));
+  }
+  async function concReativarLinha(e, btn){
+    if(!e) return;
+    const desc = `${formatarData(e.data)} · ${(e.historico || '').slice(0, 60)} · ${concNum(concLiquido(e))} · conta "${extNomeConta(e.id_conta)}"`;
+    if(!confirm(`Reativar esta linha do extrato?\n\n${desc}\n\nEla volta para «2 · Conciliar» como pendente.`)) return;
+    btn.disabled = true;
+    const { data, error } = await sb.from('financeiro_extrato_bancario').update({ situacao: 'pendente' }).eq('unidade_negocio_id', agenciaId).eq('id', e.id).eq('situacao', 'ignorado').select('id');
+    if(error){ alert('Não consegui reativar: ' + error.message); btn.disabled = false; return; }
+    if(!data || !data.length) alert('Essa linha não está mais como ignorada. A lista vai ser atualizada.');
+    else await registrarSentinela('financeiro_extrato_reativado', `Reativação: linha do extrato que estava IGNORADA voltou para a conciliação — ${desc}${e.atualizado_por ? '; tinha sido ignorada por ' + e.atualizado_por + (e.atualizado_em ? ' em ' + new Date(e.atualizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '') : ''}`);
+    await concCarregarIgnoradas();
   }
   // localizador: 0/vazio volta à lista normal; funciona de qualquer aba (leva para «Conciliações feitas»)
   function concLocalizar(cod){
@@ -4662,7 +4698,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   }
 
   concLigarBuscaConta();
-  document.getElementById('concConta').addEventListener('change', () => { concEstado.selE.clear(); concEstado.selM.clear(); concEstado.selT.clear(); concEstado.previa = null; concLerFiltros(); concRender(); });
+  document.getElementById('concConta').addEventListener('change', () => { concEstado.contaMov = ''; concEstado.selE.clear(); concEstado.selM.clear(); concEstado.selT.clear(); concEstado.previa = null; concLerFiltros(); concRender(); });
   aoConfirmarData(document.getElementById('concDe'), () => { concLerFiltros(); concRender(); });
   aoConfirmarData(document.getElementById('concAte'), () => { concLerFiltros(); concRender(); });
   document.querySelectorAll('[data-conc-atalho]').forEach(b => b.addEventListener('click', () => concAtalho(b.dataset.concAtalho)));
@@ -4691,7 +4727,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '22/12/2026',   // rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '22/12/2026',   // linhas ignoradas do extrato com Reativar + rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -4868,7 +4904,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           (linha igual — mesma data, histórico, documento e valor — não duplica; dá para importar de novo um período que se sobrepõe). Linhas de saldo e lançamentos futuros são ignorados.</li>
           <li><strong>2 · Conciliar</strong>: à esquerda as linhas pendentes do banco (com busca por histórico, documento, data ou valor; linha já marcada continua visível mesmo fora da busca), à direita os lançamentos da conta ainda sem conciliação <strong>e os títulos em aberto do contas a pagar/receber</strong> — esses dois quadros obedecem à barra «Lançamentos e títulos»: <strong>período do filtro</strong> (De/Até do topo), <strong>dia exato</strong> ou <strong>outro período</strong>, com tolerância opcional de ± dias (padrão 0 = exato) e o botão <strong>Data da linha marcada</strong>, que usa a data das linhas do extrato selecionadas (lançamento pela data, título pelo vencimento). Marque dos dois lados — os valores precisam <strong>fechar</strong>
           (crédito soma, débito subtrai; pode ser 1 linha do banco para vários lançamentos e o contrário) — e clique em <strong>✔ Conciliar marcados</strong> (botão <strong>flutuante</strong> no canto da tela: fica sempre à vista, mesmo rolando a lista, com a diferença ao lado; só habilita quando os valores fecham): nasce um <strong>código de conciliação</strong>, gravado nas linhas do extrato e nos lançamentos. Se o pagamento <strong>já está no caixa</strong>, marque o lançamento: só recebe o código. Se ainda <strong>não está</strong>, marque o <strong>título em aberto</strong> (um ou vários, que somem o valor do PIX/pagamento): ao conciliar, o título é <strong>quitado</strong> (data do extrato, conta do banco), o <strong>lançamento de caixa é criado</strong> com o rateio do próprio título e tudo fica conciliado. Se o valor do banco não bate com o do título — <strong>juros ou multa, desconto, alteração do acordo de pagamento ou lançamento a maior/menor</strong> — <strong>clique no título</strong> da lista: abre a janela «Ajustar o valor do título», onde você lança o acréscimo ou o desconto (o valor original do título é preservado), escolhe o <strong>motivo</strong> (fica gravado na observação do título e na auditoria) e usa <strong>Preencher para fechar</strong>, que calcula o valor para igualar o extrato; ao salvar, o título fica marcado e os valores fecham. A lista de títulos mostra o sentido das linhas marcadas (débito = a pagar, crédito = a receber), pelo vencimento dentro da janela escolhida; a busca (fornecedor, título ou valor) também respeita a janela — marque «ignorar o período» para procurar em todos os vencimentos. <strong>Desfazer</strong> reabre os títulos e apaga o lançamento de caixa que a conciliação criou.
-          <strong>Sugestões automáticas</strong> procura pares de mesmo valor com data até 3 dias de diferença (as exatas já vêm marcadas; as prováveis e as em lote pedem conferência). <strong>Ignorar</strong> tira linhas da conciliação.</li>
+          <strong>Sugestões automáticas</strong> procura pares de mesmo valor com data até 3 dias de diferença (as exatas já vêm marcadas; as prováveis e as em lote pedem conferência). <strong>Ignorar</strong> tira linhas da conciliação; para trazer de volta, vá em <strong>Conciliações feitas → Linhas ignoradas do extrato → ↩ Reativar</strong> (respeita a conta e o período escolhidos no topo). Ignorar e reativar ficam registrados na <strong>Sentinela</strong>, com quem fez e quando.</li>
           <li><strong>Baixou na conta errada?</strong> Acima da lista da direita, em <strong>Conta dos lançamentos</strong>, troque a conta da conciliação por <strong>outra conta</strong> (ou «Todas as contas») e use a busca para achar o lançamento. Marque-o com a linha do extrato e concilie: o sistema pede confirmação e o lançamento <strong>passa para a conta do extrato</strong> — o título que ele pagou (quando é um só) também. O saldo das duas contas é corrigido, a data acompanha o extrato e o <strong>Desfazer</strong> da conciliação devolve a conta anterior. A conta que o lançamento tinha antes fica registrada na Sentinela. As <strong>sugestões automáticas</strong> usam só lançamentos da própria conta.</li>
           <li><strong>Saldo da conta na conciliação</strong>: logo abaixo da escolha da conta aparecem o <strong>saldo anterior</strong> (antes da data «De»), as <strong>entradas</strong>, as <strong>saídas</strong> e o <strong>saldo atual</strong> (na data «Até») — o <strong>mesmo cálculo do Extrato de contas</strong>, então bate com o extrato quando o período é o mesmo. Muda sozinho ao trocar conta ou datas e depois de conciliar, gerar ou desfazer; o botão <strong>↻ Atualizar saldo</strong> recalcula na hora. Se houver lançamentos fora do período (inclusive futuros), o total com todos aparece embaixo.</li>
           <li><strong>Transferência entre contas já lançada pela outra conta</strong>: o «⇄ Transferência» (ou a regra de transferência) feito a partir do extrato da conta A cria <strong>as duas pernas</strong> e já as marca como conciliadas; por isso, ao abrir a conta B, a linha do banco aparece <strong>pendente</strong> e não há lançamento livre para marcar. Na aba <strong>Conciliar</strong> da conta B, a perna aparece na lista da direita com <strong>🔗 perna de transferência já lançada (conciliação #N)</strong>: marque a linha do extrato e a perna e clique em <strong>Conciliar marcados</strong> — o sistema só <strong>vincula</strong> (nenhum lançamento novo, nenhum saldo muda) e a linha fica conciliada. Não misture a perna com outros lançamentos ou títulos. Na aba <strong>Gerar lançamentos</strong>, a linha que já tem a perna mostra o aviso «🔗 transferência já lançada» e pede confirmação antes de gerar de novo (gerar duplicaria o valor nas duas contas). <strong>Desfazer</strong> a conciliação vinculada só devolve a linha a pendente; desfazer a conciliação original (que apaga as duas pernas) também devolve a linha vinculada a pendente. Exige rodar <code>financeiro-conciliacao-transferencia-vinculada.sql</code> uma vez.</li>
