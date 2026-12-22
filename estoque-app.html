@@ -135,6 +135,8 @@
        sem efeito nenhum, porque não existia regra que escondesse por
        padrão. Resultado: a lista ficava sempre visível assim que
        tinha conteúdo, nunca recolhia depois de escolher um item. */
+    .lote-res { max-width:620px; border:1px solid #ddd; border-radius:6px; margin-top:6px; max-height:220px; overflow-y:auto; display:none; background:#fff; }
+    .lote-res.aberto { display:block; }
     #baixaResultadosProduto, #movFiltroEventoResultados, #movFiltroProdutoResultados, #movFiltroVeiculoResultados, #movFiltroPlanoResultados,
     #nfeVinculoResultados, #relResultadosEvento, #resultadosBuscaEvento, #resultadosBuscaItemProjeto {
         max-width: 620px; border: 1px solid #ddd; border-radius: 6px; margin-top: 6px;
@@ -571,6 +573,51 @@
     </div>
 </div>
 
+<div class="modal-overlay" id="modalLoteXml">
+    <div class="modal-caixa larga" style="max-height:92vh; overflow-y:auto;">
+        <h4 style="margin:0; padding-right:90px;">📚 Importar XMLs em lote</h4>
+        <p class="subtitulo" style="margin:6px 0 10px;">Selecione todos os XMLs de uma vez (ex.: um por abastecimento). Cada XML vira <strong>a sua nota</strong> (chave, DANFE e dados fiscais preservados); no final é gerado <strong>um único pagamento por fornecedor</strong>. Placa, KM e motorista são lidos das informações da nota.</p>
+        <input type="file" id="loteArquivos" accept=".xml" multiple>
+        <p class="status-msg" id="statusLote" style="margin:8px 0;"></p>
+        <div id="loteCorpo" style="display:none;">
+            <div id="loteAvisos" style="font-size:0.88em; margin-bottom:8px;"></div>
+            <div id="loteProdutos" style="margin-bottom:10px;"></div>
+            <div class="grade col2" style="gap:10px;">
+                <div class="campo"><label>Data do lançamento</label>
+                    <select id="loteModoData"><option value="emissao">A data de cada nota (dia do abastecimento)</option><option value="unica">Uma data única</option></select>
+                    <input type="date" id="loteData" style="display:none; margin-top:6px;"></div>
+                <div class="campo"><label>Responsável (usado quando a nota não traz o motorista)</label><input type="text" id="loteResponsavel"></div>
+                <div class="campo"><label>Almoxarifado</label><input type="text" id="loteAlmoxBusca" placeholder="Digite parte do nome..." autocomplete="off"><div id="loteAlmoxResultados" class="lote-res"></div><div id="loteAlmoxSelecionado" style="margin-top:4px; font-size:0.85em;"></div></div>
+                <div class="campo"><label>Setor</label><input type="text" id="loteSetorBusca" placeholder="Digite parte do nome..." autocomplete="off"><div id="loteSetorResultados" class="lote-res"></div><div id="loteSetorSelecionado" style="margin-top:4px; font-size:0.85em;"></div></div>
+                <div class="campo"><label>Plano de contas</label><input type="text" id="lotePlanoBusca" placeholder="Código ou descrição..." autocomplete="off"><div id="lotePlanoResultados" class="lote-res"></div><div id="lotePlanoSelecionado" style="margin-top:4px; font-size:0.85em;"></div></div>
+                <div class="campo"><label>Evento</label><input type="text" id="loteEventoBusca" placeholder="Buscar evento..." autocomplete="off"><div id="loteEventoResultados" class="lote-res"></div><div id="loteEventoSelecionado" style="margin-top:4px; font-size:0.85em;"></div></div>
+                <div class="campo" style="grid-column: span 2;"><label>Observação</label><input type="text" id="loteObservacao" maxlength="150"></div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px 22px; margin:10px 0;">
+                <label style="display:inline-flex; align-items:center; gap:6px; width:auto; cursor:pointer;"><input type="radio" name="loteTipo" value="saida" checked style="width:auto;"> <strong>Baixa direta</strong> (consumido no veículo)</label>
+                <label style="display:inline-flex; align-items:center; gap:6px; width:auto; cursor:pointer;"><input type="radio" name="loteTipo" value="entrada" style="width:auto;"> Entrada em estoque</label>
+            </div>
+            <datalist id="loteVeiculosLista"></datalist>
+            <div style="overflow:auto; max-height:320px; border:1px solid #ddd; border-radius:6px;">
+                <table class="tabela" id="tabelaLote" style="margin:0; min-width:1080px;"><thead><tr><th><input type="checkbox" id="loteTodos" checked style="width:auto;"></th><th>Data</th><th>NF</th><th>Veículo (nome ou placa)</th><th>KM</th><th>Motorista</th><th>Produto</th><th style="text-align:right;">Qtd</th><th style="text-align:right;">Total</th><th>Situação</th></tr></thead><tbody></tbody></table>
+            </div>
+            <p id="loteResumo" style="font-weight:700; margin:8px 0;"></p>
+            <div style="background:#EAF2EE; border:1px solid #1B4332; border-radius:8px; padding:10px 12px;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600;"><input type="checkbox" id="loteGerarPagamento" checked style="width:auto;"> Gerar um único pagamento (por fornecedor) com todas as notas</label>
+                <div class="grade col3" id="lotePagamentoCampos" style="gap:10px; margin-top:8px;">
+                    <div class="campo"><label>Vencimento</label><input type="date" id="loteVencimento"></div>
+                    <div class="campo"><label>Nº do boleto / fatura (opcional)</label><input type="text" id="loteNumero"></div>
+                    <div class="campo"><label>Forma de pagamento</label><select id="loteForma"></select></div>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+            <button class="btn btn-verde" id="btnLoteImportar" style="display:none;">📥 Importar</button>
+            <button class="btn btn-cinza" id="btnLoteFechar" style="margin-left:auto;">Fechar</button>
+        </div>
+    </div>
+</div>
+
 <div class="modal-overlay" id="modalAjudaOverlay" style="z-index:1300;">
     <div class="modal-caixa larga" style="max-width:900px; height:min(640px, 85vh); display:flex; flex-direction:column; padding:0;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:14px 22px; border-bottom:1px solid #ddd; flex-shrink:0;">
@@ -607,6 +654,7 @@
         <button class="btn btn-verde" id="btnNovoProduto" style="margin-top:8px;">+ Novo produto</button>
         <button class="btn btn-azul" id="btnBaixaDireta" style="margin-top:8px;">⬇️ Baixa direta (sem projeto)</button>
         <button class="btn btn-cinza" id="btnImportarNFe" style="margin-top:8px;">📄 Importar NF-e / NFS-e (XML)</button>
+        <button class="btn btn-cinza" id="btnImportarLote" style="margin-top:8px;" title="Vários XMLs de uma vez (ex.: um por abastecimento), com um único pagamento">📚 Importar XMLs em lote</button>
         <button class="btn btn-cinza" id="btnPreencherNcm" style="margin-top:8px;" title="Preenche o NCM dos produtos sem NCM a partir dos dados fiscais das notas já importadas">🏷️ Preencher NCM (das notas)</button>
         <button class="btn btn-cinza" id="btnAtalhoRateioAlmox" style="margin-top:8px;" title="Cruzada plano de contas × setor do consumo do almoxarifado, com os percentuais e o rateio do valor real pago">📊 Rateio do almoxarifado</button>
         <button class="btn btn-azul" id="btnNovaTransferencia" style="margin-top:8px;" title="Transfere produtos entre almoxarifados ou cede em comodato (com evento, setor e data prevista de devolução)">🔁 Transferência / Comodato</button>
@@ -918,6 +966,7 @@
                 <button class="btn btn-verde" id="btnNovaNotaEntrada">+ Nova entrada direta</button>
                 <button class="btn btn-verde" id="btnOpRapida" type="button" title="Nota de entrada + saída do material + título em aberto, numa tela só (produto único; a observação é o produto)">⚡ OP rápida</button>
                 <button class="btn btn-cinza" id="btnImportarNFeNotas" type="button">📄 Importar NF-e / NFS-e (XML)</button>
+                <button class="btn btn-cinza" id="btnImportarLoteNotas" type="button" title="Vários XMLs de uma vez, com um único pagamento">📚 Importar XMLs em lote</button>
                 <button class="btn btn-azul" id="btnAbrirProtocolo" type="button" title="Agrupar notas já lançadas num número de protocolo (Financeiro)">📮 Protocolo</button>
                 <button class="btn btn-cinza" id="btnUnirBoleto" type="button" title="Fornecedor juntou 2 ou mais notas num boleto: una aqui antes de enviar ao Financeiro">🔗 Unir em boleto</button>
                 <button class="btn btn-cinza" id="btnDevolucoes" type="button" title="Notas de devolução lançadas, saldo a abater e onde foi abatido">↩ Devoluções</button>
@@ -4836,7 +4885,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque',
-    ultimaRevisao: '21/12/2026',   // Inventário unificado (produto × almoxarifado + comodato) (21/12/2026); filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '22/12/2026',   // Importar XMLs em lote com pagamento único (22/12/2026); Inventário unificado (produto × almoxarifado + comodato) (21/12/2026); filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -4901,6 +4950,7 @@ const AJUDA_ESTOQUE = {
             <strong>não foi pro catálogo</strong> (peça pra cadastrar no Staff → Uniformes/EPI → Catálogo). Vale só
             pra produto novo cadastrado aqui — produto que já existia no almoxarifado segue sem catálogo até ser
             cadastrado lá.</p>
+            <p><strong>📚 Importar XMLs em lote</strong> (ex.: uma NF-e por abastecimento): selecione <strong>todos os XMLs de uma vez</strong>. Cada um vira a <strong>sua própria nota</strong> (chave, DANFE e dados fiscais preservados) e, no final, sai <strong>um único pagamento por fornecedor</strong> (boleto unido), com o vencimento que você informar. A <strong>placa, o KM e o motorista</strong> são lidos das informações da nota e o veículo é achado pela placa (dá para trocar na tabela digitando nome ou placa). Almoxarifado, setor, plano de contas, evento e observação são informados <strong>uma vez só</strong> para o lote. Escolha <strong>Baixa direta</strong> (consumido no veículo) ou <strong>Entrada em estoque</strong>. Notas <strong>já importadas</strong> ficam bloqueadas, e notas <strong>consolidadas</strong> (que referenciam cupons NFC-e) vêm desmarcadas, para não lançar o mesmo combustível duas vezes. Se uma nota falhar, as outras continuam e a tela lista o que falhou. Se não quiser gerar o pagamento na hora, desmarque a opção e use depois <strong>Notas → 🔗 Unir boletos</strong>.</p>
             <p><strong>🛠 NFS-e (nota de serviço):</strong> o mesmo <strong>Importar NF-e / NFS-e (XML)</strong> aceita o XML da nota de serviço (prefeituras no layout ABRASF e padrão nacional; um arquivo por nota). O serviço entra como <strong>um item avulso</strong> — a descrição do serviço vira o nome do item (editável), sem produto de catálogo e sem saldo — e a Observação já vem preenchida com ela. As <strong>retenções</strong> (ISS retido, IR, INSS…) saem do total: item e título ficam no valor <strong>líquido a pagar</strong>. Para <strong>ligar o serviço a um veículo</strong>, use <strong>Registrar como Baixa Direta</strong> e escolha o veículo e o KM. Se a mesma NFS-e já foi importada no Financeiro, o sistema avisa para não duplicar o título.</p>
             <p><strong>📄 Importar NF-e (XML)</strong> lê o arquivo da nota fiscal do fornecedor e já
             cria a nota de entrada com itens e valores preenchidos automaticamente, sem digitar um por
@@ -10247,6 +10297,7 @@ function aplicarPermissoesNaInterface() {
 
     const btnImportarNFe = document.getElementById('btnImportarNFe');
     if (btnImportarNFe) btnImportarNFe.style.display = temPermissaoEstoque('notas_entrada') ? '' : 'none';
+    ['btnImportarLote', 'btnImportarLoteNotas'].forEach(id => { const bt = document.getElementById(id); if (bt) bt.style.display = temPermissaoEstoque('notas_entrada') ? '' : 'none'; });
     const btnAbrirProtocolo = document.getElementById('btnAbrirProtocolo');
     if (btnAbrirProtocolo) btnAbrirProtocolo.style.display = temPermissaoEstoque('protocolo') ? '' : 'none';
     const btnClassificarNotas = document.getElementById('btnClassificarNotas');
@@ -19069,6 +19120,322 @@ document.getElementById('inventarioSalvar').addEventListener('click', () => {
     const r = gerarPdfInventario();
     if (r) executarAcaoPdf('salvar', r.doc, `inventario-${slugArquivo(r.nomeAlmox)}.pdf`);
 });
+
+/* =========================================================================
+   IMPORTAÇÃO DE XMLs EM LOTE (22/12/2026, pedido do usuário: o posto passou a emitir uma NF-e por abastecimento, 70 a 80 por fechamento).
+   Cada XML continua sendo UMA nota (chave, DANFE, itens fiscais); no fim, um boleto unido por fornecedor (fn_estoque_unir_boleto) gera um único pagamento.
+   Placa / KM / motorista vêm do infCpl («PLACA: ABC1D23 KM: 123 MOTORISTA: FULANO»).
+   ========================================================================= */
+let lote = { notas: [], produtos: [], setor: null, plano: null, evento: null, almox: null, rodando: false };
+const loteEl = (id) => document.getElementById(id);
+// placa antiga e Mercosul comparam iguais (ABC1234 == ABC1C34: a 5ª posição A..J vira 0..9)
+function lotePlacaChave(p) {
+    let t = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (/^[A-Z]{3}\d[A-J]\d{2}$/.test(t)) t = t.slice(0, 4) + (t.charCodeAt(4) - 65) + t.slice(5);
+    return t;
+}
+function loteLerInfo(texto) {
+    const t = String(texto || '');
+    const pega = (re) => { const m = t.match(re); return m ? m[1].trim() : ''; };
+    return {
+        placa: pega(/PLACA\s*:\s*([A-Za-z]{3}[- ]?\d[A-Za-z0-9]\d{2})/i).toUpperCase().replace(/[- ]/g, ''),
+        km: pega(/\bKM\s*:\s*([\d.]+)/i).replace(/\./g, ''),
+        motorista: pega(/MOTORISTA\s*:\s*([^|]*?)(?=\s+[A-ZÇ]{2,}\s*:|\||$)/i).toUpperCase(),
+        veiculoNota: pega(/VE[IÍ]CULO\s*:\s*([^|]*?)(?=\s+[A-ZÇ]{2,}\s*:|\||$)/i).toUpperCase()
+    };
+}
+// valor final de cada item (desconto, frete e outros já rateados) conferido com o total da nota
+function loteItens(nfe) {
+    const itens = nfe.itens.map((it, i) => {
+        const total = it.vProdItem - it.vDescItem + it.vFreteItem + it.vOutroItem + it.vSegItem + it.vIpiItem + it.vStItem + it.vIiItem;
+        return { i, cProd: it.cProd, nome: it.xProd, un: it.uCom, qtd: it.qCom, total, cEan: it.cEan, ncm: it.fiscal && it.fiscal.ncm, cest: it.fiscal && it.fiscal.cest };
+    });
+    const soma = itens.reduce((a, x) => a + x.total, 0);
+    const fator = (nfe.vNF > 0 && soma > 0 && Math.abs(nfe.vNF - soma) > 0.02) ? nfe.vNF / soma : 1;
+    itens.forEach(x => { x.total = x.total * fator; x.valorUnit = x.qtd ? x.total / x.qtd : 0; });
+    return itens.filter(x => x.qtd > 0);
+}
+const loteChaveProduto = (n, it) => soDigitosCnpj(n.nfe.emitCnpj) + '|' + it.cProd;
+const loteRotuloVeiculo = (v) => v.nome + (v.placa ? ' — ' + v.placa : '');
+function loteAcharVeiculo(texto) {
+    const t = String(texto || '').trim(); if (!t) return null;
+    const lista = catalogosBaixa.veiculos || [];
+    const exato = lista.find(v => loteRotuloVeiculo(v).toUpperCase() === t.toUpperCase()); if (exato) return exato;
+    const chave = lotePlacaChave(t);
+    const porPlaca = lista.find(v => v.placa && lotePlacaChave(v.placa) === chave); if (porPlaca) return porPlaca;
+    const casam = lista.filter(v => casaBusca([v.nome, v.placa, v.identificador].join(' '), t));
+    return casam.length === 1 ? casam[0] : null;
+}
+
+async function loteAbrir() {
+    if (lote.rodando) return;
+    lote = { notas: [], produtos: [], setor: null, plano: null, evento: null, almox: null, rodando: false };
+    loteEl('loteArquivos').value = ''; loteEl('statusLote').textContent = ''; loteEl('statusLote').className = 'status-msg';
+    loteEl('loteCorpo').style.display = 'none'; loteEl('btnLoteImportar').style.display = 'none';
+    loteEl('modalLoteXml').classList.add('aberto');
+}
+async function loteLerArquivos(arquivos) {
+    const st = loteEl('statusLote');
+    st.className = 'status-msg'; st.textContent = `Lendo ${arquivos.length} arquivo(s)...`;
+    loteEl('loteCorpo').style.display = 'none'; loteEl('btnLoteImportar').style.display = 'none';
+    try {
+        catalogosBaixa = await chamarGet('listarCatalogosBaixa');
+        const lidas = [], ignorados = [], vistas = new Set();
+        for (const arq of arquivos) {
+            try {
+                const texto = await arq.text();
+                if (nfseEhXml(texto)) { ignorados.push(`${arq.name}: é nota de serviço (NFS-e) — importe pelo botão normal.`); continue; }
+                const nfe = parsearXmlNFe(texto); nfe.xmlOriginal = texto;
+                if (nfe.finNFe === '4') { ignorados.push(`${arq.name}: é nota de devolução — importe pelo botão normal.`); continue; }
+                const chave = nfe.chaveAcesso || arq.name;
+                if (vistas.has(chave)) { ignorados.push(`${arq.name}: repetido na seleção.`); continue; }
+                vistas.add(chave);
+                const info = loteLerInfo(nfe.infCpl);
+                lidas.push({ arquivo: arq.name, nfe, info, itens: loteItens(nfe), marcada: true, jaImportada: false, veiculo: null,
+                             consolidada: /REFERENTE\s+(A\s+)?NFC-?e/i.test(nfe.infCpl || ''), resultado: '' });
+            } catch (e) { ignorados.push(`${arq.name}: ${e.message}`); }
+        }
+        // já importadas (mesma chave de acesso)
+        const chaves = lidas.map(n => n.nfe.chaveAcesso).filter(Boolean), existentes = new Set();
+        for (let i = 0; i < chaves.length; i += 80) {
+            const { data, error } = await sb.from('estoque_notas').select('chave_acesso').eq('unidade_negocio_id', meuPerfil.unidadeId).in('chave_acesso', chaves.slice(i, i + 80));
+            if (error) throw error;
+            (data || []).forEach(r => existentes.add(r.chave_acesso));
+        }
+        lidas.forEach(n => {
+            if (existentes.has(n.nfe.chaveAcesso)) { n.jaImportada = true; n.marcada = false; }
+            if (n.consolidada) n.marcada = false;
+            n.veiculo = n.info.placa ? ((catalogosBaixa.veiculos || []).find(v => v.placa && lotePlacaChave(v.placa) === lotePlacaChave(n.info.placa)) || null) : null;
+        });
+        lidas.sort((a, b) => String(a.nfe.dhEmi).localeCompare(String(b.nfe.dhEmi)) || Number(a.nfe.nNF) - Number(b.nfe.nNF));
+        lote.notas = lidas;
+        if (!lidas.length) { st.className = 'status-msg erro'; st.textContent = 'Nenhuma NF-e de compra para importar. ' + ignorados.join(' '); return; }
+        await loteMontarTela(ignorados);
+        st.textContent = '';
+    } catch (e) { st.className = 'status-msg erro'; st.textContent = 'Não foi possível ler: ' + e.message; }
+}
+async function loteMontarTela(ignorados) {
+    // produtos distintos (fornecedor + código): casa pelo mapeamento salvo, senão pelo nome
+    const grupos = new Map();
+    lote.notas.forEach(n => n.itens.forEach(it => {
+        const k = loteChaveProduto(n, it);
+        if (!grupos.has(k)) grupos.set(k, { chave: k, cnpj: n.nfe.emitCnpj, fornecedor: n.nfe.emitNome, item: it, produto: null });
+    }));
+    lote.produtos = [...grupos.values()];
+    const mapas = new Map();
+    for (const cnpj of [...new Set(lote.produtos.map(g => g.cnpj))]) {
+        const lista = cnpj ? await chamarGet('listarMapeamentosFornecedor', { cnpjFornecedor: cnpj }) : [];
+        (lista || []).forEach(m => mapas.set(soDigitosCnpj(cnpj) + '|' + m.codigo_fornecedor, m.produto_id));
+    }
+    lote.produtos.forEach(g => {
+        const id = mapas.get(g.chave);
+        g.produto = (id ? produtos.find(p => p.id === id) : null) || encontrarProdutoCorrespondenteNFe({ xProd: g.item.nome }) || null;
+    });
+    const box = loteEl('loteProdutos');
+    box.innerHTML = '<strong style="font-size:.9em;">Produtos das notas</strong>' + lote.produtos.map((g, i) => `<div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-start; margin-top:6px;">
+        <div style="min-width:220px; flex:1; font-size:.9em;">${escapeHtml(g.item.nome)}<br><span class="subtitulo">${escapeHtml(g.fornecedor || '')}</span></div>
+        <div style="flex:2; min-width:260px;"><input type="text" id="loteProd${i}Busca" placeholder="Buscar produto do estoque (parte do nome)... vazio = cadastrar novo" autocomplete="off" style="width:100%;"><div id="loteProd${i}Resultados" class="lote-res"></div><div id="loteProd${i}Selecionado" style="font-size:.85em; margin-top:3px;"></div></div></div>`).join('');
+    lote.produtos.forEach((g, i) => {
+        const b = configurarBuscaListaGenerica(`loteProd${i}Busca`, `loteProd${i}Resultados`, `loteProd${i}Selecionado`, () => produtos, (p) => { g.produto = p; });
+        b.selecionar(g.produto);
+    });
+    // classificação (lembra a última usada, como na importação de uma nota)
+    const ult = obterUltimaClassificacaoEntrada() || {};
+    ['loteAlmox', 'loteSetor', 'lotePlano', 'loteEvento'].forEach(p => { loteEl(p + 'Busca').value = ''; });
+    lote.almox = obterAlmoxarifadoPadraoEntradaNfe(); buscaLoteAlmox.selecionar(lote.almox);
+    lote.setor = (catalogosBaixa.setores || []).find(x => String(x.id) === String(ult.setorId)) || null; buscaLoteSetor.selecionar(lote.setor);
+    lote.plano = preencherPlanoContasSelecionadoUI('lotePlanoSelecionado', ult.planoContasId) || null;
+    lote.evento = ult.evento ? preencherEventoSelecionadoUI('loteEventoSelecionado', ult.evento) : null;
+    if (!lote.evento) loteEl('loteEventoSelecionado').innerHTML = '';
+    loteEl('loteObservacao').value = 'ABASTECIMENTO';
+    loteEl('loteResponsavel').value = ''; loteEl('loteModoData').value = 'emissao'; loteEl('loteData').style.display = 'none'; loteEl('loteData').value = hojeISO();
+    loteEl('loteVencimento').value = ''; loteEl('loteNumero').value = ''; loteEl('loteGerarPagamento').checked = true; loteEl('lotePagamentoCampos').style.display = '';
+    await carregarFormasPagamento();
+    loteEl('loteForma').innerHTML = '<option value="">— não informar —</option>' + formasPagamento.map(f => `<option value="${f.id}">${escapeHtml(f.nome)}</option>`).join('');
+    loteEl('loteVeiculosLista').innerHTML = (catalogosBaixa.veiculos || []).map(v => `<option value="${escapeHtml(loteRotuloVeiculo(v))}"></option>`).join('');
+    const nJa = lote.notas.filter(n => n.jaImportada).length, nCons = lote.notas.filter(n => n.consolidada && !n.jaImportada).length;
+    const nSemVeic = lote.notas.filter(n => n.info.placa && !n.veiculo && !n.jaImportada).length;
+    loteEl('loteAvisos').innerHTML = [
+        `<strong>${lote.notas.length}</strong> nota(s) lida(s).`,
+        nJa ? `<span style="color:#b00020;">${nJa} já importada(s) — ficaram desmarcadas.</span>` : '',
+        nCons ? `<span style="color:#B45309;">⚠️ ${nCons} nota(s) consolidada(s) (referenciam cupons NFC-e) ficaram desmarcadas, para não lançar o mesmo combustível duas vezes. Marque só se não houver as notas individuais.</span>` : '',
+        nSemVeic ? `<span style="color:#B45309;">⚠️ ${nSemVeic} nota(s) com placa não cadastrada: escolha o veículo na tabela ou importe sem veículo.</span>` : '',
+        ...(ignorados || []).map(x => `<span style="color:#b00020;">Ignorado — ${escapeHtml(x)}</span>`)
+    ].filter(Boolean).join('<br>');
+    loteDesenharTabela();
+    loteEl('loteCorpo').style.display = ''; loteEl('btnLoteImportar').style.display = '';
+}
+function loteDesenharTabela() {
+    const corpo = document.querySelector('#tabelaLote tbody');
+    corpo.innerHTML = lote.notas.map((n, i) => {
+        const semVeic = !n.veiculo && !n.jaImportada;
+        const sit = n.resultado || (n.jaImportada ? '<span style="color:#b00020;">já importada</span>' : n.consolidada ? '<span style="color:#B45309;">consolidada (cupons)</span>'
+            : semVeic && n.info.placa ? `<span style="color:#B45309;">placa ${escapeHtml(n.info.placa)} não cadastrada</span>` : semVeic ? 'sem placa' : '✔️');
+        return `<tr><td><input type="checkbox" data-lote-marca="${i}" ${n.marcada ? 'checked' : ''} ${n.jaImportada ? 'disabled' : ''} style="width:auto;"></td>
+            <td style="white-space:nowrap;">${formatarDataBR(String(n.nfe.dhEmi).slice(0, 10))}</td><td>${escapeHtml(n.nfe.nNF)}</td>
+            <td><input type="text" data-lote-veic="${i}" list="loteVeiculosLista" value="${escapeHtml(n.veiculo ? loteRotuloVeiculo(n.veiculo) : '')}" placeholder="${escapeHtml(n.info.placa || n.info.veiculoNota || 'sem veículo')}" style="min-width:190px;"></td>
+            <td>${escapeHtml(n.info.km) || '-'}</td><td>${escapeHtml(n.info.motorista) || '-'}</td>
+            <td style="min-width:190px; font-size:.85em;">${n.itens.map(it => escapeHtml(it.nome)).join('<br>')}</td>
+            <td style="text-align:right;">${n.itens.map(it => Number(it.qtd).toLocaleString('pt-BR', { maximumFractionDigits: 3 })).join('<br>')}</td>
+            <td style="text-align:right;">${formatarMoeda(n.nfe.vNF)}</td><td style="font-size:.85em;">${sit}</td></tr>`;
+    }).join('');
+    corpo.querySelectorAll('[data-lote-marca]').forEach(cb => cb.addEventListener('change', () => { lote.notas[Number(cb.dataset.loteMarca)].marcada = cb.checked; loteResumo(); }));
+    corpo.querySelectorAll('[data-lote-veic]').forEach(inp => inp.addEventListener('change', () => {
+        const n = lote.notas[Number(inp.dataset.loteVeic)], v = loteAcharVeiculo(inp.value);
+        n.veiculo = v; inp.value = v ? loteRotuloVeiculo(v) : '';
+        loteDesenharTabela();
+    }));
+    loteResumo();
+}
+function loteResumo() {
+    const sel = lote.notas.filter(n => n.marcada && !n.jaImportada);
+    const total = sel.reduce((a, n) => a + n.nfe.vNF, 0);
+    const litros = sel.reduce((a, n) => a + n.itens.filter(it => /^L/i.test(it.un)).reduce((x, it) => x + it.qtd, 0), 0);
+    const forn = new Set(sel.map(n => soDigitosCnpj(n.nfe.emitCnpj))).size;
+    loteEl('loteResumo').textContent = `${sel.length} nota(s) marcada(s) · ${formatarMoeda(total)}` + (litros ? ` · ${litros.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} litros` : '') + (forn > 1 ? ` · ${forn} fornecedores (um pagamento para cada)` : '');
+    loteEl('btnLoteImportar').textContent = `📥 Importar ${sel.length} nota(s)`;
+    loteEl('btnLoteImportar').disabled = !sel.length;
+}
+
+async function loteImportar() {
+    if (lote.rodando) return;
+    const st = loteEl('statusLote');
+    const erro = (m, foco) => { st.className = 'status-msg erro'; st.textContent = m; if (foco) loteEl(foco).focus(); };
+    const sel = lote.notas.filter(n => n.marcada && !n.jaImportada);
+    if (!sel.length) return erro('Marque pelo menos uma nota.');
+    const tipo = document.querySelector('input[name="loteTipo"]:checked').value;
+    const observacao = loteEl('loteObservacao').value.trim(), respPadrao = loteEl('loteResponsavel').value.trim().toUpperCase();
+    const dataUnica = loteEl('loteModoData').value === 'unica' ? loteEl('loteData').value : null;
+    if (loteEl('loteModoData').value === 'unica' && !dataUnica) return erro('Informe a data do lançamento.', 'loteData');
+    if (!lote.almox) return erro('Informe o almoxarifado.', 'loteAlmoxBusca');
+    if (!lote.setor) return erro('Informe o setor.', 'loteSetorBusca');
+    if (!lote.plano) return erro('Informe o plano de contas.', 'lotePlanoBusca');
+    if (!lote.evento) return erro('Informe o evento.', 'loteEventoBusca');
+    if (!observacao) return erro('Informe a observação.', 'loteObservacao');
+    const gerar = loteEl('loteGerarPagamento').checked, vencimento = loteEl('loteVencimento').value;
+    if (gerar) {
+        if (!vencimento) return erro('Informe o vencimento do pagamento.', 'loteVencimento');
+        const ultimaEmissao = sel.map(n => String(n.nfe.dhEmi).slice(0, 10)).sort().pop();
+        const e1 = await erroVencimentoDigitado(vencimento, 'vencimento do pagamento'); if (e1) return erro(e1, 'loteVencimento');
+        const e2 = await erroVencimentoAntesDaNota(vencimento, ultimaEmissao, 'vencimento do pagamento'); if (e2) return erro(e2, 'loteVencimento');
+    }
+    const novos = lote.produtos.filter(g => !g.produto && sel.some(n => n.itens.some(it => loteChaveProduto(n, it) === g.chave)));
+    const semVeic = tipo === 'saida' ? sel.filter(n => !n.veiculo).length : 0;
+    const total = sel.reduce((a, n) => a + n.nfe.vNF, 0);
+    if (!confirm(`Importar ${sel.length} nota(s), total ${formatarMoeda(total)}, como ${tipo === 'saida' ? 'BAIXA DIRETA' : 'ENTRADA EM ESTOQUE'}.` +
+        (gerar ? `\nPagamento único com vencimento em ${formatarDataBR(vencimento)}.` : '\nSem gerar pagamento agora.') +
+        (novos.length ? `\n\n⚠️ Serão cadastrados ${novos.length} produto(s) novo(s): ${novos.map(g => g.item.nome).join(', ')}.` : '') +
+        (semVeic ? `\n\n⚠️ ${semVeic} nota(s) sem veículo.` : '') + '\n\nConfirmar?')) return;
+    for (const cnpj of [...new Set(sel.map(n => n.nfe.emitCnpj))]) {
+        const n = sel.find(x => x.nfe.emitCnpj === cnpj);
+        if (!(await confirmarFornecedorNovo(n.nfe.emitNome, cnpj))) return erro(`Importação cancelada: cadastre o fornecedor ${n.nfe.emitNome} e tente de novo.`);
+    }
+
+    lote.rodando = true;
+    ['btnLoteImportar', 'btnLoteFechar', 'loteArquivos'].forEach(id => { loteEl(id).disabled = true; });
+    const criadas = [], falhas = [], avisos = [];
+    try {
+        iniciarLoteRateio();
+        // produtos novos: um por combustível, antes das notas
+        for (const g of novos) {
+            const criado = await chamarPost('salvarProduto', { produto: { id: undefined, nome: String(g.item.nome).toUpperCase(), un: g.item.un || 'L', valor: g.item.valorUnit, grupo: 1, estoqueInicial: 0, estoque: 0, almox: 1, ncm: normalizarNcm(g.item.ncm) || null, cest: String(g.item.cest || '').replace(/\D/g, '') || null } });
+            await carregarProdutos();
+            g.produto = produtos.find(p => p.id === criado.id) || { id: criado.id, nome: g.item.nome };
+        }
+        const mapeados = new Set();
+        for (let k = 0; k < sel.length; k++) {
+            const n = sel[k], nfe = n.nfe;
+            st.className = 'status-msg'; st.textContent = `Gravando nota ${k + 1} de ${sel.length} (NF ${nfe.nNF})... Não feche esta janela.`;
+            const data = dataUnica || String(nfe.dhEmi).slice(0, 10) || hojeISO();
+            const responsavel = n.info.motorista || respPadrao;
+            const obs = [observacao, n.veiculo ? '' : (n.info.placa ? 'PLACA ' + n.info.placa : ''), n.info.veiculoNota, n.info.km ? 'KM ' + n.info.km : '', n.info.motorista ? 'MOTORISTA ' + n.info.motorista : ''].filter(Boolean).join(' · ');
+            let notaId = null;
+            try {
+                const nota = await chamarPost('salvarNotaFiscal', { nota: {
+                    numeroNf: nfe.nNF, serie: nfe.serie, chaveAcesso: nfe.chaveAcesso, naturezaOperacao: nfe.natOp, dataEmissao: nfe.dhEmi || null, dataEntrada: data,
+                    cnpjFornecedor: nfe.emitCnpj, nomeFornecedor: nfe.emitNome, cnpjTomador: nfe.destCnpj, nomeTomador: nfe.destNome, empresaId: await empresaIdPorCnpj(nfe.destCnpj),
+                    valorProdutos: nfe.vProd, valorDesconto: nfe.vDesc, valorFrete: nfe.vFrete, valorSeguro: nfe.vSeg, valorOutrasDespesas: nfe.vOutro,
+                    valorIcms: nfe.vICMS, valorIpi: nfe.vIPI, valorPis: nfe.vPIS, valorCofins: nfe.vCOFINS, valorTotal: nfe.vNF,
+                    informacoesFiscais: nfe.infCpl, xmlOriginal: nfe.xmlOriginal, responsavel, observacoes: obs,
+                    setorId: lote.setor.id, evento: lote.evento.codigo, planoContasId: lote.plano.id } });
+                notaId = nota.id;
+                const porIndice = [];
+                n.itens.forEach(it => { porIndice[it.i] = lote.produtos.find(g => g.chave === loteChaveProduto(n, it)).produto.id; });
+                try { await gravarFiscalNota(notaId, nfe.itens, porIndice); } catch (e) { avisos.push(`NF ${nfe.nNF}: dados fiscais por item não gravados.`); }
+                for (const it of n.itens) {
+                    const g = lote.produtos.find(x => x.chave === loteChaveProduto(n, it)), produtoId = g.produto.id;
+                    const base = { data, produtoId, qtd: it.qtd, valorUnit: it.valorUnit, tag: '', evento: lote.evento.codigo, almoxarifadoId: lote.almox.id,
+                                   responsavel, projetoId: null, itemProjetoId: null, estoqueNotaId: notaId, setorId: lote.setor.id, planoContasId: lote.plano.id };
+                    const entrada = await chamarPost('registrarMovimentacao', { movimentacao: { ...base, tipo: 'entrada', valorUnitOriginal: it.valorUnit, observacao: obs, nfNumero: nfe.nNF, fornecedorCnpj: nfe.emitCnpj, fornecedorNome: nfe.emitNome } });
+                    if (tipo === 'saida') await chamarPost('registrarMovimentacao', { movimentacao: { ...base, tipo: 'saida', observacao: obs, movimentacaoOrigemId: entrada.id, veiculoId: n.veiculo ? n.veiculo.id : null, km: n.info.km ? Number(n.info.km) : null } });
+                    if (it.cProd && nfe.emitCnpj && !mapeados.has(g.chave)) {
+                        mapeados.add(g.chave);
+                        try { await chamarPost('salvarMapeamentoFornecedor', { produtoId, cnpjFornecedor: nfe.emitCnpj, nomeFornecedor: nfe.emitNome, codigoFornecedor: it.cProd, codigoBarras: it.cEan || null }); } catch (e) { console.warn('Mapeamento não salvo:', e); }
+                    }
+                }
+                n.resultado = '<span style="color:#1B4332;">✅ importada</span>'; n.jaImportada = true;
+                criadas.push({ n, id: notaId });
+            } catch (e) {
+                console.error(e);
+                n.resultado = `<span style="color:#b00020;">❌ ${escapeHtml(e.message || e)}${notaId ? ' (nota #' + notaId + ' criada incompleta)' : ''}</span>`;
+                falhas.push(`NF ${nfe.nNF}: ${e.message || e}${notaId ? ' — a nota #' + notaId + ' ficou incompleta, confira na guia Notas' : ''}`);
+            }
+        }
+        await encerrarLoteRateio();
+
+        // pagamento: um por fornecedor (2+ notas = boleto unido; 1 nota = título da própria nota)
+        if (gerar && criadas.length) {
+            const forma = formaEscolhida('loteForma'), numero = loteEl('loteNumero').value.trim() || null;
+            const porForn = new Map();
+            criadas.forEach(c => { const k = soDigitosCnpj(c.n.nfe.emitCnpj); if (!porForn.has(k)) porForn.set(k, []); porForn.get(k).push(c); });
+            for (const grupo of porForn.values()) {
+                const valor = Math.round(grupo.reduce((a, c) => a + c.n.nfe.vNF, 0) * 100) / 100, nome = grupo[0].n.nfe.emitNome;
+                st.textContent = `Gerando o pagamento de ${nome}...`;
+                try {
+                    if (grupo.length === 1) {
+                        await chamarPost('salvarTitulosNota', { estoqueNotaId: grupo[0].id, titulos: [{ numeroTitulo: numero, dataVencimento: vencimento, valor, formaPagamento: forma.nome, formaPagamentoId: forma.id, origem: 'manual' }] });
+                        avisos.push(`${nome}: título de ${formatarMoeda(valor)} na própria nota.`);
+                    } else {
+                        const { data, error } = await sb.rpc('fn_estoque_unir_boleto', { p_unidade: meuPerfil.unidadeId, p_nota_ids: grupo.map(c => c.id), p_nota_beneficiaria: grupo[0].id,
+                            p_boletos: [{ numero, vencimento, valor, forma_pagamento_id: forma.id }], p_observacao: `${observacao} — ${grupo.length} notas importadas em lote`, p_grupo_substituir: null });
+                        if (error) throw error;
+                        await registrarSentinela('boleto_unido', `Importação em lote: uniu ${grupo.length} notas de ${nome} em um pagamento de ${formatarMoeda(valor)} (G${data && data.grupo}, venc. ${formatarDataBR(vencimento)})`);
+                        avisos.push(`${nome}: conjunto G${data && data.grupo} — ${grupo.length} notas, ${formatarMoeda(valor)}, venc. ${formatarDataBR(vencimento)}.`);
+                    }
+                } catch (e) {
+                    falhas.push(`Pagamento de ${nome} NÃO gerado: ${e.message}. As notas foram gravadas; una-as em «Notas → 🔗 Unir boletos».`);
+                }
+            }
+        }
+        salvarUltimaClassificacaoEntrada(lote.setor.id, lote.evento.codigo, lote.plano.id);
+        await Promise.all([carregarProdutos(), carregarMovimentacoes(), carregarSaldosAlmoxarifado()]);
+        atualizarTagContagem();
+        renderizarTabelaEstoque(buscarProdutos(document.getElementById('buscaEstoque').value));
+        carregarListaNotasEntrada();
+    } catch (e) {
+        console.error(e); falhas.push(e.message || String(e));
+    } finally {
+        try { await encerrarLoteRateio(); } catch (_) { /* já avisado */ }
+        lote.rodando = false;
+        ['btnLoteImportar', 'btnLoteFechar', 'loteArquivos'].forEach(id => { loteEl(id).disabled = false; });
+        lote.notas.forEach(n => { if (n.resultado) n.marcada = false; });
+        loteDesenharTabela();
+        st.className = 'status-msg ' + (falhas.length ? 'erro' : 'sucesso');
+        st.innerHTML = [`${falhas.length ? '⚠️' : '✅'} ${criadas.length} de ${sel.length} nota(s) importada(s).`, ...avisos, ...falhas].map(x => escapeHtml(x)).join('<br>');
+    }
+}
+
+const buscaLoteAlmox = configurarBuscaListaGenerica('loteAlmoxBusca', 'loteAlmoxResultados', 'loteAlmoxSelecionado', () => catalogosBaixa.almoxarifados || [], (i) => { lote.almox = i; });
+const buscaLoteSetor = configurarBuscaListaGenerica('loteSetorBusca', 'loteSetorResultados', 'loteSetorSelecionado', () => catalogosBaixa.setores || [], (i) => { lote.setor = i; });
+configurarBuscaPlanoContas('lotePlanoBusca', 'lotePlanoResultados', 'lotePlanoSelecionado', (p) => { lote.plano = p; });
+configurarBuscaEvento('loteEventoBusca', 'loteEventoResultados', 'loteEventoSelecionado', (e) => { lote.evento = e; });
+['btnImportarLote', 'btnImportarLoteNotas'].forEach(id => loteEl(id).addEventListener('click', loteAbrir));
+loteEl('loteArquivos').addEventListener('change', (e) => { const a = [...e.target.files]; if (a.length) loteLerArquivos(a); });
+loteEl('btnLoteFechar').addEventListener('click', () => { if (!lote.rodando) loteEl('modalLoteXml').classList.remove('aberto'); });
+loteEl('btnLoteImportar').addEventListener('click', loteImportar);
+loteEl('loteModoData').addEventListener('change', (e) => { loteEl('loteData').style.display = e.target.value === 'unica' ? '' : 'none'; });
+loteEl('loteGerarPagamento').addEventListener('change', (e) => { loteEl('lotePagamentoCampos').style.display = e.target.checked ? '' : 'none'; });
+loteEl('loteTodos').addEventListener('change', (e) => { lote.notas.forEach(n => { if (!n.jaImportada) n.marcada = e.target.checked; }); loteDesenharTabela(); });
 
 /* =========================================================================
    INVENTÁRIO UNIFICADO (21/12/2026, pedido do usuário): produto × almoxarifado numa tela só (saldo de estoque_saldo_almoxarifado), agrupado por grupo,
