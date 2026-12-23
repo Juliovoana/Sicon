@@ -267,6 +267,14 @@
   .ext-tabela th{ text-align:left; padding:10px 12px; font-weight:600; color:var(--muted); background:var(--bg); border-bottom:1px solid var(--border); position:sticky; top:0; white-space:nowrap; }
   .ext-tabela td{ padding:9px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
   .ext-tabela tfoot td{ background:var(--bg); border-bottom:none; font-weight:600; }
+  @media (max-width:640px){   /* Saldo diário no celular: cada conta vira um cartão */
+    .sd-tabela thead{ display:none; }
+    .sd-tabela, .sd-tabela tbody, .sd-tabela tfoot, .sd-tabela tr, .sd-tabela td{ display:block; }
+    .sd-tabela tr{ padding:8px 0; border-bottom:1px solid var(--border); }
+    .ext-tabela.sd-tabela td{ border-bottom:none; padding:4px 10px; }
+    .ext-tabela.sd-tabela td[data-rotulo]{ display:flex; justify-content:space-between; align-items:center; gap:10px; }
+    .sd-tabela td[data-rotulo]::before{ content:attr(data-rotulo); font-family:inherit; color:var(--muted); font-weight:400; text-align:left; white-space:normal; }
+  }
   .ext-tabela tr.ext-linha:hover{ background:var(--brand-soft); cursor:pointer; }
   .ext-tabela .num, .ext-tabela th.num{ text-align:right; font-family:'JetBrains Mono', monospace; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .ext-neg{ color:var(--danger); }
@@ -442,6 +450,10 @@
         <button class="nav-item tab-app-btn" data-app-tab="extrato">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
           <span class="nav-label">Extrato de contas</span>
+        </button>
+        <button class="nav-item tab-app-btn" data-app-tab="saldodia">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/><circle cx="16" cy="14" r="1"/></svg>
+          <span class="nav-label">Saldo diário</span>
         </button>
         <button class="nav-item tab-app-btn" data-app-tab="conciliacao">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V10l7-5 7 5v11"/><path d="M9 21v-6h6v6"/><path d="M9 11l2 2 4-4"/></svg>
@@ -695,6 +707,19 @@
               <button class="ext-chip" id="extExcel">⬇ Excel</button>
             </div>
             <div id="extConteudo"><div class="vazio">Abra a aba para carregar.</div></div>
+          </div>
+
+          <!-- ================= SALDO DIÁRIO ================= -->
+          <div class="panel-app" id="app-panel-saldodia">
+            <div class="filtros">
+              <label style="font-size:.8rem; color:var(--muted); display:flex; align-items:center; gap:4px;">Dia <input type="date" id="sdData" style="padding:8px;"></label>
+              <button class="ext-chip" data-sd-dia="-1">◀ Dia anterior</button>
+              <button class="ext-chip" data-sd-dia="1">Próximo dia ▶</button>
+              <button class="ext-chip" data-sd-dia="0">Hoje</button>
+              <span style="flex:1;"></span>
+              <button class="ext-chip" id="sdPdf" title="Gera o PDF do dia: Visualizar, Baixar ou Compartilhar">📄 PDF</button>
+            </div>
+            <div id="sdConteudo"><div class="vazio">Abra a aba para carregar.</div></div>
           </div>
 
           <!-- ================= CONCILIAÇÃO BANCÁRIA ================= -->
@@ -1714,7 +1739,7 @@
   // =================================================================
   // TABS DO APP
   // =================================================================
-  const titulosAba = { dashboard: 'Dashboard', titulos: 'Títulos', provisoes: 'Provisões de eventos', movimentacao: 'Movimentação de Contas', diario: 'Lançamentos do dia', extrato: 'Extrato de contas', conciliacao: 'Conciliação bancária', protocolos: 'Protocolos do Estoque', ordens_staff: 'Ordens do Staff', cadastros: 'Cadastros', parametros: 'Parâmetros' };
+  const titulosAba = { dashboard: 'Dashboard', titulos: 'Títulos', provisoes: 'Provisões de eventos', movimentacao: 'Movimentação de Contas', diario: 'Lançamentos do dia', extrato: 'Extrato de contas', saldodia: 'Saldo diário', conciliacao: 'Conciliação bancária', protocolos: 'Protocolos do Estoque', ordens_staff: 'Ordens do Staff', cadastros: 'Cadastros', parametros: 'Parâmetros' };
   document.querySelectorAll('.tab-app-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-app-btn').forEach(b => b.classList.remove('active'));
@@ -1725,6 +1750,7 @@
       if(btn.dataset.appTab === 'titulos') carregarTitulos();   // títulos novos (ex.: gerados direto pelo Estoque) aparecem sem precisar recarregar a página
       if(btn.dataset.appTab === 'provisoes') carregarProvisoes();
       if(btn.dataset.appTab === 'extrato') iniciarExtrato();
+      if(btn.dataset.appTab === 'saldodia') sdIniciar();
       if(btn.dataset.appTab === 'conciliacao') iniciarConciliacao();
       if(btn.dataset.appTab === 'protocolos') iniciarProtocolos();
       if(btn.dataset.appTab === 'movimentacao') abrirAbaMovimentacao();
@@ -1749,7 +1775,7 @@
   const diaLiquido = (t) => Number(t.valor_titulo || 0) - Number(t.descontos || 0) + Number(t.acrescimos || 0);
   const DIA_ACOES = { financeiro_titulo_baixado: 'Título baixado', financeiro_baixa_desfeita: 'Baixa desfeita', financeiro_titulo_criado: 'Título criado',
     financeiro_titulo_editado: 'Título editado', financeiro_titulo_excluido: 'Título excluído',
-    financeiro_extrato_ignorado: 'Extrato ignorado', financeiro_extrato_reativado: 'Extrato ignorado reativado' };
+    financeiro_extrato_ignorado: 'Extrato ignorado', financeiro_extrato_reativado: 'Extrato ignorado reativado', financeiro_saldo_diario_lancado: 'Saldo diário lançado' };
   const diaAcaoTxt = (a) => DIA_ACOES[a] || String(a || '').replace(/^financeiro_/, '').replace(/_/g, ' ');
   const diaAcaoRisco = (a) => /exclu|desfeit|cancel|estorn/i.test(String(a || ''));
 
@@ -2785,6 +2811,161 @@
     await registrarSentinela('financeiro_saldo_conta_excluido', `Excluiu o saldo lançado da conta "${extNomeConta(idConta)}"${s ? ': ' + extNum(s.valor) + ' (valia a partir de ' + formatarData(s.data_inicio) + ')' : ''}`);
     await extRecarregar();
   }
+
+  // =================================================================
+  // SALDO DIÁRIO (23/12/2026): saldo no início do dia e limite de cada conta, com a soma = limite disponível para transações.
+  // É um lançamento informado por quem olha o banco: não altera lançamentos, extrato nem os saldos calculados.
+  // =================================================================
+  const sdEstado = { data: '', unidade: '', salvos: new Map(), sujo: false, seq: 0 };
+  const sdTexto = v => (v === null || v === undefined || v === '') ? '' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // contas do dia: as ativas que acompanham saldo (conta de passagem fica de fora) + as que já têm lançamento nesse dia
+  const sdContas = () => todasContas.filter(c => (c.ativo !== false && c.acompanha_saldo !== false) || sdEstado.salvos.has(c.id));
+  function sdIniciar(){
+    const campo = document.getElementById('sdData');
+    if(!campo.value) campo.value = extDataISO(new Date());
+    if(sdEstado.unidade !== agenciaId) sdEstado.sujo = false;
+    if(!sdEstado.sujo) sdCarregar();    // com digitação sem salvar, a tela fica como está
+  }
+  async function sdCarregar(){
+    const data = document.getElementById('sdData').value, corpo = document.getElementById('sdConteudo');
+    const meu = ++sdEstado.seq;
+    sdEstado.sujo = false;
+    if(!data){ corpo.innerHTML = '<div class="vazio">Escolha o dia.</div>'; return; }
+    corpo.innerHTML = '<div class="vazio">Carregando...</div>';
+    const { data: linhas, error } = await sb.from('financeiro_saldo_diario').select('id_conta, saldo_inicial, limite, criado_por, criado_em, atualizado_por, atualizado_em').eq('unidade_negocio_id', agenciaId).eq('data', data);
+    if(meu !== sdEstado.seq) return;
+    if(error){ corpo.innerHTML = '<div class="vazio">' + (/financeiro_saldo_diario|schema cache|does not exist/i.test(error.message) ? 'Rode o arquivo <strong>financeiro-saldo-diario.sql</strong> no Supabase para usar o saldo diário.' : 'Não consegui carregar: ' + escapeHtml(error.message)) + '</div>'; return; }
+    sdEstado.data = data; sdEstado.unidade = agenciaId;
+    sdEstado.salvos = new Map((linhas || []).map(l => [l.id_conta, l]));
+    sdDesenhar();
+  }
+  function sdDesenhar(){
+    const corpo = document.getElementById('sdConteudo'), contas = sdContas();
+    if(!contas.length){ corpo.innerHTML = '<div class="vazio">Cadastre as contas correntes em Cadastros.</div>'; return; }
+    const ultimo = [...sdEstado.salvos.values()].sort((a, b) => String(b.atualizado_em || b.criado_em || '').localeCompare(String(a.atualizado_em || a.criado_em || '')))[0];
+    const quem = ultimo ? (ultimo.atualizado_por || ultimo.criado_por || '') : '', quando = ultimo ? (ultimo.atualizado_em || ultimo.criado_em) : null;
+    const nota = ultimo ? `Último lançamento deste dia: ${escapeHtml(String(quem).split('@')[0] || 'não registrado')}${quando ? ' em ' + new Date(quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}.` : 'Nada lançado neste dia ainda. O limite já vem do cadastro da conta.';
+    const campo = (tipo, c, v, modo) => `<input type="text" data-sd-${tipo}="${c.id}" value="${escapeHtml(sdTexto(v))}" inputmode="${modo}" autocomplete="off" placeholder="0,00" aria-label="${tipo === 'saldo' ? 'Saldo no início do dia' : 'Limite'} de ${escapeHtml(c.nome)}" style="width:150px; max-width:100%; text-align:right; padding:8px; border:1px solid var(--border); border-radius:8px; font-family:'JetBrains Mono', monospace;">`;
+    corpo.innerHTML = `<p class="ext-nota" style="margin:0 0 10px;">${nota}</p>
+      <div class="ext-tabela-wrap" style="overflow-x:auto;"><table class="ext-tabela sd-tabela">
+        <thead><tr><th>Conta corrente</th><th class="num">Saldo no início do dia</th><th class="num">Limite da conta</th><th class="num">Disponível</th></tr></thead>
+        <tbody>${contas.map(c => { const l = sdEstado.salvos.get(c.id); return `<tr><td><strong>${escapeHtml(c.nome)}</strong></td><td class="num" data-rotulo="Saldo no início do dia">${campo('saldo', c, l ? l.saldo_inicial : null, 'text')}</td><td class="num" data-rotulo="Limite da conta">${campo('limite', c, l ? l.limite : c.limite_extra, 'decimal')}</td><td class="num" data-rotulo="Disponível" data-sd-disp="${c.id}"></td></tr>`; }).join('')}</tbody>
+        <tfoot><tr><td>Soma</td><td class="num" data-rotulo="Saldo" id="sdTotSaldo"></td><td class="num" data-rotulo="Limite" id="sdTotLimite"></td><td class="num" data-rotulo="Disponível" id="sdTotDisp"></td></tr></tfoot>
+      </table></div>
+      <div id="sdRodape" style="margin-top:12px; padding:14px 16px; border-radius:12px; background:var(--brand-soft); border:1px solid var(--border);"></div>
+      <div class="filtros" style="margin-top:12px;"><button class="btn-novo" id="sdSalvar">Salvar saldo do dia</button><span id="sdStatus" class="ext-nota" style="margin:0;"></span></div>`;
+    corpo.querySelectorAll('[data-sd-saldo], [data-sd-limite]').forEach(inp => {
+      inp.addEventListener('input', () => { sdEstado.sujo = true; document.getElementById('sdStatus').textContent = ''; sdSomar(); });
+      inp.addEventListener('blur', () => { const n = extLerValor(inp.value); if(n !== null) inp.value = sdTexto(n); });
+    });
+    document.getElementById('sdSalvar').addEventListener('click', sdSalvar);
+    sdSomar();
+  }
+  // lê a tela: saldo/limite nulos = vazio; «erro» = texto que não é número (ou limite negativo)
+  function sdLinhas(){
+    return sdContas().map(c => {
+      const es = document.querySelector(`[data-sd-saldo="${c.id}"]`), el = document.querySelector(`[data-sd-limite="${c.id}"]`);
+      if(!es || !el) return null;
+      const saldo = extLerValor(es.value), limite = extLerValor(el.value);
+      const erroSaldo = es.value.trim() !== '' && saldo === null, erroLimite = el.value.trim() !== '' && (limite === null || limite < 0);
+      return { conta: c, es, el, saldo, limite, erroSaldo, erroLimite };
+    }).filter(Boolean);
+  }
+  function sdSomar(){
+    const linhas = sdLinhas(); let saldo = 0, limite = 0, n = 0, semSaldo = 0;
+    linhas.forEach(l => {
+      l.es.style.borderColor = l.erroSaldo ? 'var(--danger)' : 'var(--border)'; l.el.style.borderColor = l.erroLimite ? 'var(--danger)' : 'var(--border)';
+      const celula = document.querySelector(`[data-sd-disp="${l.conta.id}"]`);
+      if(l.saldo === null || l.erroLimite){ celula.textContent = '—'; celula.classList.remove('ext-neg'); semSaldo++; return; }   // sem saldo informado a conta não entra na soma
+      const disp = l.saldo + (l.limite || 0);
+      saldo += l.saldo; limite += l.limite || 0; n++;
+      celula.textContent = extNum(disp); celula.classList.toggle('ext-neg', disp < -0.004);
+    });
+    const total = saldo + limite;
+    [['sdTotSaldo', saldo], ['sdTotLimite', limite], ['sdTotDisp', total]].forEach(([id, v]) => { const el = document.getElementById(id); el.textContent = extNum(v); el.classList.toggle('ext-neg', v < -0.004); });
+    document.getElementById('sdRodape').innerHTML = `<div style="font-size:.84rem; color:var(--muted);">Limite disponível para transações em ${formatarData(sdEstado.data)}</div>
+      <div style="font-size:1.6rem; font-weight:700; color:${total < -0.004 ? 'var(--danger)' : 'var(--brand)'};">${extNum(total)}</div>
+      <div class="ext-nota" style="margin:0;">Saldo ${extNum(saldo)} + limite ${extNum(limite)} · ${n} de ${linhas.length} conta(s) com saldo informado${semSaldo ? ' (as sem saldo não entram na soma)' : ''}.</div>`;
+  }
+  async function sdSalvar(){
+    const linhas = sdLinhas(), data = sdEstado.data;
+    const ruim = linhas.find(l => l.erroSaldo || l.erroLimite);
+    if(ruim){ alert(`Confira o ${ruim.erroSaldo ? 'saldo' : 'limite'} da conta "${ruim.conta.nome}". Exemplo: 12.345,67${ruim.erroLimite ? ' (o limite não pode ser negativo)' : ''}.`); (ruim.erroSaldo ? ruim.es : ruim.el).focus(); return; }
+    const gravar = linhas.filter(l => l.saldo !== null), apagar = linhas.filter(l => l.saldo === null && sdEstado.salvos.has(l.conta.id));
+    if(!gravar.length && !apagar.length){ alert('Informe o saldo no início do dia de ao menos uma conta.'); return; }
+    if(apagar.length && !confirm(`O saldo ficou em branco em ${apagar.map(l => '"' + l.conta.nome + '"').join(', ')}. O lançamento dessa(s) conta(s) em ${formatarData(data)} será apagado. Continuar?`)) return;
+    const btn = document.getElementById('sdSalvar'), st = document.getElementById('sdStatus'); btn.disabled = true; st.textContent = 'Salvando...';
+    try{
+      if(gravar.length){
+        const { error } = await sb.from('financeiro_saldo_diario').upsert(gravar.map(l => ({ unidade_negocio_id: agenciaId, data, id_conta: l.conta.id, saldo_inicial: l.saldo, limite: l.limite || 0 })), { onConflict: 'unidade_negocio_id,data,id_conta' });
+        if(error) throw new Error(error.message);
+      }
+      if(apagar.length){
+        const { error } = await sb.from('financeiro_saldo_diario').delete().eq('unidade_negocio_id', agenciaId).eq('data', data).in('id_conta', apagar.map(l => l.conta.id));
+        if(error) throw new Error(error.message);
+      }
+      // Sentinela: o que mudou (antes → depois) e o total do dia
+      const mudou = gravar.filter(l => { const a = sdEstado.salvos.get(l.conta.id); return a && (Number(a.saldo_inicial) !== l.saldo || Number(a.limite) !== (l.limite || 0)); })
+        .map(l => { const a = sdEstado.salvos.get(l.conta.id); return `${l.conta.nome}: ` + [Number(a.saldo_inicial) !== l.saldo ? `saldo ${extNum(a.saldo_inicial)} → ${extNum(l.saldo)}` : '', Number(a.limite) !== (l.limite || 0) ? `limite ${extNum(a.limite)} → ${extNum(l.limite || 0)}` : ''].filter(Boolean).join(', '); });
+      const tSaldo = gravar.reduce((a, l) => a + l.saldo, 0), tLim = gravar.reduce((a, l) => a + (l.limite || 0), 0);
+      await registrarSentinela('financeiro_saldo_diario_lancado', `Saldo diário de ${formatarData(data)}: ${gravar.length} conta(s), saldo ${extNum(tSaldo)}, limite ${extNum(tLim)}, disponível ${extNum(tSaldo + tLim)}${mudou.length ? '; alterado — ' + mudou.join('; ') : ''}${apagar.length ? '; apagado — ' + apagar.map(l => l.conta.nome).join(', ') : ''}`);
+      await sdCarregar();
+      const ok = document.getElementById('sdStatus'); if(ok) ok.textContent = '✅ Salvo.';
+    } catch(e){ st.textContent = '⚠️ Não consegui salvar: ' + e.message; btn.disabled = false; }
+  }
+  // PDF do dia (retrato), com o que está na tela: Visualizar / Baixar / Compartilhar
+  document.getElementById('sdPdf').addEventListener('click', async () => {
+    if(!document.querySelector('[data-sd-saldo]')){ alert('Abra um dia primeiro.'); return; }
+    const linhas = sdLinhas(), data = sdEstado.data;
+    const ruim = linhas.find(l => l.erroSaldo || l.erroLimite);
+    if(ruim){ alert(`Confira o ${ruim.erroSaldo ? 'saldo' : 'limite'} da conta "${ruim.conta.nome}" antes de gerar o PDF.`); (ruim.erroSaldo ? ruim.es : ruim.el).focus(); return; }
+    const comSaldo = linhas.filter(l => l.saldo !== null);
+    if(!comSaldo.length){ alert('Informe o saldo no início do dia de ao menos uma conta.'); return; }
+    if(sdEstado.sujo && !confirm('Há valores que ainda não foram salvos. Gerar o PDF mesmo assim, com o que está na tela?')) return;
+    const naoSalvo = sdEstado.sujo;
+    const btn = document.getElementById('sdPdf'); btn.disabled = true; const rotulo = btn.textContent; btn.textContent = 'Gerando...';
+    try{
+      await carregarJsPdf();
+      const { jsPDF } = window.jspdf; const doc = new jsPDF();
+      const y = await montarCabecalhoPdf(doc, 'Saldo diário — ' + formatarData(data));
+      const tSaldo = comSaldo.reduce((a, l) => a + l.saldo, 0), tLim = comSaldo.reduce((a, l) => a + (l.limite || 0), 0), total = tSaldo + tLim;
+      doc.autoTable({
+        startY: y + 2,
+        head: [['Conta corrente', 'Saldo no início do dia', 'Limite da conta', 'Disponível']],
+        body: linhas.map(l => [l.conta.nome, l.saldo === null ? 'não informado' : extNum(l.saldo), l.limite === null ? '—' : extNum(l.limite), l.saldo === null ? '—' : extNum(l.saldo + (l.limite || 0))]),
+        foot: [['Soma', extNum(tSaldo), extNum(tLim), extNum(total)]],
+        showFoot: 'lastPage',
+        styles: { fontSize: 9, cellPadding: 2.2 }, headStyles: { fillColor: [60, 70, 90] }, footStyles: { fillColor: [235, 238, 242], textColor: 20 }, margin: { left: 14, right: 14 },
+        didParseCell: (d) => {
+          if(d.column.index > 0) d.cell.styles.halign = 'right';
+          if(d.section !== 'head' && /^-/.test(String(d.cell.raw))) d.cell.styles.textColor = [180, 30, 20];
+        },
+      });
+      let fim = doc.lastAutoTable.finalY + 12;
+      if(fim > 260){ doc.addPage(); fim = 20; }
+      doc.setFontSize(10); doc.setTextColor(90); doc.text('Limite disponível para transações', 14, fim);
+      doc.setFontSize(18); doc.setFont(undefined, 'bold'); doc.setTextColor(...(total < -0.004 ? [180, 30, 20] : [20, 20, 20])); doc.text(extNum(total), 14, fim + 9);
+      doc.setFont(undefined, 'normal'); doc.setFontSize(8); doc.setTextColor(110);
+      const notas = [`${comSaldo.length} de ${linhas.length} conta(s) com saldo informado${comSaldo.length < linhas.length ? ' (as sem saldo não entram na soma)' : ''}.`];
+      const salvo = [...sdEstado.salvos.values()].sort((a, b) => String(b.atualizado_em || b.criado_em || '').localeCompare(String(a.atualizado_em || a.criado_em || '')))[0];
+      if(naoSalvo) notas.push('Atenção: há valores neste relatório que ainda não foram salvos.');
+      else if(salvo) notas.push('Lançado por ' + (String(salvo.atualizado_por || salvo.criado_por || '').split('@')[0] || 'não registrado') + '.');
+      doc.text(notas, 14, fim + 16); doc.setTextColor(0);
+      mostrarPopupAcoesPdf('Saldo diário', doc.output('blob'), 'saldo-diario-' + data + '.pdf');
+    } catch(erro){ alert('Erro ao gerar PDF: ' + erro.message); }
+    finally{ btn.disabled = false; btn.textContent = rotulo; }
+  });
+  // troca de dia (com aviso se houver digitação sem salvar)
+  function sdIrPara(iso){
+    const campo = document.getElementById('sdData');
+    if(sdEstado.sujo && !confirm('Há valores digitados que ainda não foram salvos. Descartar?')){ campo.value = sdEstado.data; return; }
+    campo.value = iso; sdCarregar();
+  }
+  aoConfirmarData(document.getElementById('sdData'), () => { const v = document.getElementById('sdData').value; if(v !== sdEstado.data) sdIrPara(v); });
+  document.querySelectorAll('[data-sd-dia]').forEach(b => b.addEventListener('click', () => {
+    const passo = Number(b.dataset.sdDia), atual = document.getElementById('sdData').value || extDataISO(new Date());
+    sdIrPara(passo === 0 ? extDataISO(new Date()) : diaSomar(atual, passo));
+  }));
 
   async function extAlternarPassagem(id){
     const c = extConta(id); if(!c) return;
@@ -4727,7 +4908,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '22/12/2026',   // linhas ignoradas do extrato com Reativar + rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '23/12/2026',   // aba Saldo diário e limite extra das contas (23/12/2026); linhas ignoradas do extrato com Reativar + rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -4896,6 +5077,16 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           <strong>500 lançamentos mais recentes</strong> do filtro, com o total dito no aviso; a barra de saldo vem do banco e o PDF do livro caixa traz todos os lançamentos do filtro. Para o histórico inteiro use este extrato.</li>
         </ul>
       ` },
+      { id: 'saldodia', titulo: 'Saldo diário', corpo: `
+        <p>Lançamento diário de quanto há em cada conta corrente no começo do dia, para saber <strong>quanto está disponível para transações</strong>.</p>
+        <ul>
+          <li>Escolha o <strong>dia</strong> (vem em hoje) e informe, para cada conta, o <strong>saldo no início do dia</strong> (pode ser negativo) e o <strong>limite da conta</strong>. Clique em <strong>Salvar saldo do dia</strong>.</li>
+          <li>O <strong>limite</strong> já vem do campo «Limite extra da conta» do cadastro (Cadastros → Contas Correntes) e pode ser ajustado no dia.</li>
+          <li><strong>Disponível</strong> = saldo + limite. No rodapé, a soma de todas as contas é o <strong>limite disponível para transações</strong>. Conta sem saldo informado não entra na soma.</li>
+          <li><strong>📄 PDF</strong>: gera o saldo do dia com a soma e o limite disponível, para <strong>Visualizar, Baixar ou Compartilhar</strong>.</li>
+          <li>Para corrigir, abra o dia, altere e salve de novo; apagar o saldo de uma conta remove o lançamento dela. Tudo fica registrado na <strong>Sentinela</strong>.</li>
+          <li>Contas que não acompanham saldo (de passagem) não aparecem. Este lançamento <strong>não altera</strong> lançamentos, extrato nem os saldos calculados pelo sistema.</li>
+        </ul>` },
       { id: 'conciliacao', titulo: 'Conciliação bancária', corpo: `
         <p>Confere o <strong>extrato do banco</strong> com o que foi pago/recebido na Movimentação de Contas, por um <strong>código de conciliação</strong> sequencial.
         Escolha a conta do banco no topo — digite parte do <strong>nome</strong> ou o <strong>código</strong> da conta (Enter pega o primeiro resultado; o ✕ limpa para trocar) — e siga as etapas:</p>
@@ -5167,6 +5358,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       else if(ativa === 'protocolos') await iniciarProtocolos();
       else if(ativa === 'ordens_staff') await ordsIniciar();
       else if(ativa === 'diario') await diaCarregar();
+      else if(ativa === 'saldodia' && !sdEstado.sujo) await sdCarregar();
       const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       info.textContent = '✓ atualizado às ' + hora + (completo ? ' (completo)' : '');
     }catch(e){
@@ -8429,7 +8621,7 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
     unidade_plano_de_contas: {
       campos: [{ campo: 'codigo', label: 'Código', tipo: 'text', obrigatorio: true }, { campo: 'descricao', label: 'Descrição', tipo: 'text', obrigatorio: true }]
     },
-    financeiro_contas_correntes: { campos: [{ campo: 'nome', label: 'Nome', tipo: 'text', obrigatorio: true }, { campo: 'dados_pagamento', label: 'Dados para pagamento na fatura (banco, agência, conta, PIX)', tipo: 'text', exigeColuna: true }, { campo: 'acompanha_saldo', label: 'Acompanha saldo (aparece no Extrato de contas)', tipo: 'booleano', exigeColuna: true }, { campo: 'empresa_id', label: 'Empresa titular da conta (padrão nos lançamentos gerados pela Conciliação bancária)', tipo: 'empresa', exigeColuna: true }, { campo: 'agencia', label: 'Agência (ex.: 1234 — usada para conferir o OFX na Conciliação)', tipo: 'text', exigeColuna: true }, { campo: 'numero_conta', label: 'Nº da conta (ex.: 12345-6 — usado para conferir o OFX na Conciliação)', tipo: 'text', exigeColuna: true }] },
+    financeiro_contas_correntes: { campos: [{ campo: 'nome', label: 'Nome', tipo: 'text', obrigatorio: true }, { campo: 'dados_pagamento', label: 'Dados para pagamento na fatura (banco, agência, conta, PIX)', tipo: 'text', exigeColuna: true }, { campo: 'acompanha_saldo', label: 'Acompanha saldo (aparece no Extrato de contas)', tipo: 'booleano', exigeColuna: true }, { campo: 'empresa_id', label: 'Empresa titular da conta (padrão nos lançamentos gerados pela Conciliação bancária)', tipo: 'empresa', exigeColuna: true }, { campo: 'agencia', label: 'Agência (ex.: 1234 — usada para conferir o OFX na Conciliação)', tipo: 'text', exigeColuna: true }, { campo: 'numero_conta', label: 'Nº da conta (ex.: 12345-6 — usado para conferir o OFX na Conciliação)', tipo: 'text', exigeColuna: true }, { campo: 'limite_extra', label: 'Limite extra da conta (R$) — cheque especial ou limite pré-aprovado; sugerido no Saldo diário', tipo: 'moeda', exigeColuna: true }] },
     financeiro_forma_pagamento: { campos: [{ campo: 'nome', label: 'Nome', tipo: 'text', obrigatorio: true },
         { campo: 'id_conta', label: 'Conta corrente prevista (os títulos desta forma entram na PREVISÃO desta conta)', tipo: 'conta', exigeColuna: true }] },
     financeiro_sub_contas: {
@@ -8730,6 +8922,9 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
             <button type="button" class="btn-danger-outline" data-imagem-remover="${c.campo}" style="${valor ? '' : 'display:none;'}">Remover</button>
           </div></div>`;
       }
+      if(c.tipo === 'moeda'){
+        return `<div class="field-group"><label>${c.label}</label><input type="text" inputmode="decimal" data-campo-cadastro="${c.campo}" value="${escapeHtml(sdTexto(item[c.campo]))}" placeholder="0,00"></div>`;
+      }
       if(c.tipo === 'documento'){
         return `<div class="field-group"><label>${c.label}</label><input type="text" data-campo-cadastro="${c.campo}" data-tipo-documento="1" value="${escapeHtml(valor)}" placeholder="CPF ou CNPJ (opcional)"></div>`;
       }
@@ -8763,6 +8958,11 @@ const MSG_SEM_PERMISSAO_SETOR = 'Somente administradores ou o usuário principal
       const el = document.querySelector(`[data-campo-cadastro="${c.campo}"]`);
       if(c.tipo === 'booleano'){ payload[c.campo] = el.value === 'true'; continue; }
       const valor = el.value.trim();
+      if(c.tipo === 'moeda'){
+        const n = extLerValor(valor);
+        if(valor && (n === null || n < 0)){ alert(`Confira o campo "${c.label}". Exemplo: 5.000,00`); return; }
+        payload[c.campo] = valor ? n : null; continue;
+      }
       if(c.obrigatorio && !valor){ alert(`Preencha o campo "${c.label}".`); return; }
       if(c.tipo === 'documento' && valor && !validarCpfCnpj(valor)){ alert('CPF ou CNPJ inválido -- confira os caracteres e os dígitos verificadores (o CNPJ pode ter letras nas 12 primeiras posições).'); return; }
       payload[c.campo] = valor || null;
