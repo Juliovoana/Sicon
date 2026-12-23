@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Venda Sites — Servir</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' rx='46' fill='%23E9F4EE'/%3E%3Cpath d='M38 66h124v24a14 14 0 0 0 0 28v24H38v-24a14 14 0 0 0 0-28z' fill='%231B4332'/%3E%3Cpath d='M100 80v48' stroke='%23F2A93B' stroke-width='9' stroke-dasharray='10 8' fill='none'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+  :root{ --ink:#171E1A; --bg:#F6F7F9; --surface:#FFFFFF; --border:#E8EAED; --muted:#6B7280; --brand:#1B4332; --brand-2:#2D6A4F; --brand-soft:#EAF2EE; --brand-escuro:#122E23; --accent:#F2A93B; --accent-ink:#8A5E12; --danger:#C0392B; --danger-soft:#FBEAE8; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--ink); font-family:'Inter',sans-serif; }
+  .hidden{ display:none !important; }
+  #tela-login, #tela-sem-acesso{ min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  #tela-login{ background:linear-gradient(160deg,var(--brand),#0f2a1d); }
+  .caixa-login{ background:var(--surface); border-radius:16px; padding:32px 28px; width:100%; max-width:360px; box-shadow:0 12px 40px rgba(0,0,0,.2); }
+  .caixa-login h1{ font-family:'Fraunces',serif; font-size:1.4rem; color:var(--brand); margin:0 0 4px; }
+  .caixa-login .subtitulo{ color:var(--muted); font-size:.85rem; margin:0 0 20px; }
+  .campo{ display:flex; flex-direction:column; gap:5px; margin-bottom:12px; min-width:0; }
+  .campo label{ font-size:.76rem; font-weight:600; color:var(--muted); }
+  .campo input, .campo select{ font-family:'Inter',sans-serif; font-size:.9rem; padding:9px 11px; border:1.5px solid var(--border); border-radius:9px; width:100%; background:var(--surface); color:var(--ink); }
+  .campo input:focus, .campo select:focus{ outline:none; border-color:var(--brand-2); }
+  .btn{ font-family:'Inter',sans-serif; font-weight:600; font-size:.88rem; border:none; border-radius:9px; padding:10px 16px; cursor:pointer; }
+  .btn:disabled{ opacity:.55; cursor:default; }
+  .btn-principal{ background:var(--brand); color:#fff; }
+  .btn-cinza{ background:#EEF0F1; color:var(--ink); }
+  .btn-perigo{ background:var(--danger-soft); color:var(--danger); }
+  .btn-sm{ padding:6px 10px; font-size:.78rem; }
+  .status-msg{ font-size:.85rem; margin-top:10px; }
+  .status-msg.erro{ color:var(--danger); }
+  .status-msg.sucesso{ color:var(--brand-2); }
+
+  #app{ display:none; }
+  .app-shell{ display:flex; min-height:100vh; }
+  .sidebar{ width:232px; flex-shrink:0; background:var(--brand); color:#fff; display:flex; flex-direction:column; padding:24px 16px; position:sticky; top:0; height:100vh; overflow-y:auto; }
+  .sidebar-brand{ padding:8px 10px 28px; font-weight:700; font-size:1.1rem; }
+  .sidebar-brand small{ display:block; font-weight:400; font-size:.74rem; color:rgba(255,255,255,.55); margin-top:3px; }
+  .nav-item, .btn-sidebar{ display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; color:rgba(255,255,255,.75); font-family:'Inter',sans-serif; font-size:.88rem; font-weight:500; padding:10px 12px; border-radius:9px; cursor:pointer; margin-bottom:2px; }
+  .nav-item:hover, .btn-sidebar:hover{ background:rgba(255,255,255,.06); color:#fff; }
+  .nav-item.active{ background:rgba(255,255,255,.12); color:#fff; }
+  .btn-sidebar{ border:1px solid rgba(255,255,255,.18); margin-bottom:6px; }
+  .sidebar-spacer{ flex:1; }
+  .content-area{ flex:1; min-width:0; }
+  .content-header{ background:var(--surface); border-bottom:1px solid var(--border); padding:20px 30px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+  .content-header h1{ font-size:1.25rem; margin:0; }
+  .unidade-pill{ font-size:.78rem; color:var(--brand-2); background:var(--brand-soft); padding:6px 12px; border-radius:20px; font-weight:600; }
+  main.app-main{ max-width:1240px; margin:0 auto; padding:24px 30px 60px; }
+  .panel-app{ display:none; } .panel-app.active{ display:block; }
+  @media (max-width:760px){
+    .sidebar{ width:60px; padding:16px 6px; align-items:center; }
+    .sidebar-brand, .nav-label{ display:none; }
+    .nav-item, .btn-sidebar{ justify-content:center; padding:12px 0; gap:0; }
+    .content-header{ padding:14px 16px; }
+    main.app-main{ padding:16px 12px 48px; }
+  }
+
+  .cartao{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:16px; }
+  .cartao h2{ font-size:1rem; margin:0 0 12px; }
+  .desc{ color:var(--muted); font-size:.82rem; margin:0 0 12px; line-height:1.45; }
+  .grade{ display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); column-gap:12px; }
+  .linha{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .linha.entre{ justify-content:space-between; }
+  .stat-cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; margin-bottom:16px; }
+  .stat-card{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+  .stat-card .label{ font-size:.78rem; color:var(--muted); }
+  .stat-card .value{ font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .alerta{ color:var(--danger); }
+  .marcas{ display:flex; flex-wrap:wrap; gap:8px 16px; margin-bottom:12px; font-size:.86rem; }
+  .marcas label{ display:flex; align-items:center; gap:6px; }
+  .sub-abas{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .sub-aba{ background:var(--surface); color:var(--brand); border:1.5px solid var(--brand); }
+  .sub-aba.ativa{ background:var(--brand); color:#fff; }
+  .tabela-scroll{ overflow:auto; max-height:65vh; }
+  table.tabela{ width:100%; border-collapse:collapse; font-size:.84rem; }
+  table.tabela th{ position:sticky; top:0; background:var(--surface); text-align:left; font-size:.7rem; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); padding:8px 9px; border-bottom:2px solid var(--border); white-space:nowrap; }
+  table.tabela td{ padding:8px 9px; border-bottom:1px solid var(--border); vertical-align:top; }
+  table.tabela th.num, table.tabela td.num{ text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  table.tabela tbody tr:hover{ background:var(--brand-soft); }
+  table.tabela tbody tr.clicavel{ cursor:pointer; }
+  table.tabela tfoot td{ font-weight:700; background:var(--brand-soft); position:sticky; bottom:0; }
+  .vazio{ text-align:center; padding:22px; color:var(--muted); font-size:.86rem; }
+  .linha-busca{ position:relative; }
+  .resultados-busca{ position:absolute; top:100%; left:0; right:0; z-index:20; background:var(--surface); border:1px solid var(--border); border-radius:9px; max-height:240px; overflow-y:auto; display:none; margin-top:4px; box-shadow:0 6px 18px rgba(0,0,0,.12); min-width:240px; }
+  .resultados-busca.show{ display:block; }
+  .resultado-item{ padding:9px 11px; cursor:pointer; font-size:.85rem; border-bottom:1px solid var(--border); }
+  .resultado-item:hover{ background:var(--brand-soft); }
+  .resultado-vazio{ padding:9px 11px; font-size:.82rem; color:var(--muted); }
+
+  .modal-overlay{ display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:100; align-items:center; justify-content:center; padding:16px; }
+  .modal-overlay.aberto{ display:flex; }
+  .modal-caixa{ background:var(--surface); border-radius:14px; padding:22px; width:100%; max-width:440px; max-height:88vh; overflow-y:auto; }
+  #modal-ajuda .modal-caixa{ max-width:720px; padding:0; display:flex; flex-direction:column; }
+  table.tabela td input, table.tabela td select{ font-family:'Inter',sans-serif; font-size:.82rem; padding:6px 8px; border:1.5px solid var(--border); border-radius:7px; background:var(--surface); color:var(--ink); min-width:60px; }
+  table.tabela td input.c-apelido{ min-width:200px; }
+  .rateio-item{ display:flex; gap:5px; margin-bottom:5px; align-items:center; }
+  table.tabela tr.total-produto td{ font-weight:700; background:#EEF0F1; }
+  table.tabela tr.total-geral td{ font-weight:700; background:var(--brand-soft); }
+  .selo-novo{ font-size:.66rem; font-weight:700; color:var(--accent-ink); background:#FEF3E2; padding:2px 7px; border-radius:10px; white-space:nowrap; }
+  textarea{ border:1.5px solid var(--border); border-radius:9px; padding:8px; }
+  .modal-ajuda-head{ display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid var(--border); }
+  .modal-ajuda-head h3{ margin:0; color:var(--brand); font-size:1.02rem; font-family:'Fraunces',serif; }
+  .modal-ajuda-body{ display:flex; flex:1; min-height:0; overflow:hidden; }
+  .modal-ajuda-nav{ width:200px; flex-shrink:0; border-right:1px solid var(--border); overflow-y:auto; padding:10px; }
+  .modal-ajuda-nav-item{ display:block; width:100%; text-align:left; background:none; border:none; color:var(--muted); font-size:.82rem; font-weight:600; padding:9px 10px; border-radius:8px; cursor:pointer; font-family:'Inter',sans-serif; }
+  .modal-ajuda-nav-item.ativo{ background:var(--brand); color:#fff; }
+  .modal-ajuda-conteudo{ flex:1; overflow-y:auto; padding:20px 24px; font-size:.87rem; line-height:1.55; }
+  .modal-ajuda-conteudo h4{ margin:0 0 10px; font-size:1rem; }
+  .modal-ajuda-conteudo li{ margin-bottom:6px; }
+  @media (max-width:680px){ .modal-ajuda-body{ flex-direction:column; } .modal-ajuda-nav{ width:100%; border-right:none; border-bottom:1px solid var(--border); max-height:130px; } }
+</style>
+<script>
+/* Aviso padrão quando o banco recusa a ação por falta de permissão (RLS) */
+(function(){
+  var original = window.alert.bind(window);
+  window.alert = function(m){ if (/row-level security|permission denied/i.test(String(m))) m = '🔒 Usuário sem permissão para esta ação. Fale com o administrador da unidade.'; original(m); };
+})();
+</script>
+</head>
+<body>
+
+<div id="tela-login">
+  <div class="caixa-login">
+    <h1>🎟️ Venda Sites</h1>
+    <p class="subtitulo">Servir — vendas do site e comissões</p>
+    <div class="campo"><label for="login-email">E-mail</label><input type="email" id="login-email" autocomplete="username"></div>
+    <div class="campo"><label for="login-senha">Senha</label><input type="password" id="login-senha" autocomplete="current-password"></div>
+    <div class="linha"><input type="checkbox" id="login-ver"><label for="login-ver" style="font-size:.8rem; color:var(--muted);">Mostrar senha</label></div>
+    <button class="btn btn-principal" id="btn-login" style="width:100%; margin-top:12px;">Entrar</button>
+    <div style="text-align:center; margin-top:12px;"><a href="#" id="link-esqueci-senha" style="font-size:.82rem; color:var(--muted);">Esqueci minha senha</a></div>
+    <div class="status-msg" id="status-login"></div>
+  </div>
+</div>
+
+<div id="tela-sem-acesso" class="hidden">
+  <div class="caixa-login" style="text-align:center;">
+    <h1 id="semAcessoTitulo">Sem acesso</h1>
+    <p class="subtitulo" id="semAcessoTexto"></p>
+    <button class="btn btn-cinza hidden" id="btn-trocar-sem-acesso" style="width:100%; margin-bottom:8px;">Escolher outra unidade</button>
+    <button class="btn btn-cinza" id="btn-sair-sem-acesso" style="width:100%;">Sair</button>
+  </div>
+</div>
+
+<div id="app">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">🎟️ Venda Sites<small id="unidade-logada"></small></div>
+      <button class="nav-item tab-app-btn" data-app-tab="baixar" id="navBaixar">⬇️ <span class="nav-label">Baixar vendas</span></button>
+      <button class="nav-item tab-app-btn active" data-app-tab="comissoes">💰 <span class="nav-label">Comissões Parceiros</span></button>
+      <button class="nav-item tab-app-btn" data-app-tab="padrao">📐 <span class="nav-label">Padrão de comissionamento</span></button>
+      <button class="nav-item tab-app-btn" data-app-tab="parceiros">🤝 <span class="nav-label">Parceiros de eventos</span></button>
+      <button class="nav-item tab-app-btn" data-app-tab="permissoes" id="navPermissoes" style="display:none;">🔑 <span class="nav-label">Permissões</span></button>
+      <div class="sidebar-spacer"></div>
+      <button class="btn-sidebar" id="btnAjudaModulo">❓ <span class="nav-label">Ajuda</span></button>
+      <button class="btn-sidebar" id="btn-trocar-unidade" style="display:none;">🔄 <span class="nav-label">Trocar unidade</span></button>
+      <button class="btn-sidebar" id="btn-sair">🚪 <span class="nav-label">Sair</span></button>
+    </aside>
+
+    <div class="content-area">
+      <div class="content-header">
+        <h1 id="tituloConteudo">Comissões Parceiros</h1>
+        <span class="unidade-pill" id="unidadePillHeader">—</span>
+      </div>
+      <main class="app-main">
+
+        <!-- ---------- BAIXAR VENDAS ---------- -->
+        <div class="panel-app" id="app-panel-baixar">
+          <div class="cartao">
+            <h2>Baixar as vendas do site</h2>
+            <p class="desc">Traz os pedidos do site e grava no Servir. Pode baixar quantas vezes quiser: o que já existe é atualizado, nada duplica.</p>
+            <button class="btn btn-principal" id="btnBaixar">⬇️ Baixar vendas agora</button>
+            <div class="status-msg" id="statusBaixar"></div>
+          </div>
+          <div class="cartao">
+            <h2>Acesso ao site</h2>
+            <div class="campo"><label for="cfgUrl">Endereço da lista de pedidos</label><input type="url" id="cfgUrl" placeholder="https://www.seusite.com.br/list-pedidos/1,2,3"></div>
+            <div class="campo"><label for="cfgToken">Token</label><input type="password" id="cfgToken" autocomplete="new-password"></div>
+            <button class="btn btn-cinza" id="btnSalvarAcesso">Salvar acesso</button>
+            <div class="status-msg" id="statusAcesso"></div>
+          </div>
+          <div class="cartao">
+            <h2>Últimas baixas</h2>
+            <div class="tabela-scroll"><table class="tabela" id="tabImportacoes"></table></div>
+          </div>
+        </div>
+
+        <!-- ---------- COMISSÕES PARCEIROS ---------- -->
+        <div class="panel-app active" id="app-panel-comissoes">
+          <div class="cartao">
+            <div class="grade">
+              <div class="campo"><label>Evento</label><select id="fEvento"></select></div>
+              <div class="campo"><label>Parceiro do evento</label>
+                <div class="linha-busca"><input type="text" id="fParceiro" placeholder="parte do nome" autocomplete="off"><div class="resultados-busca" id="fParceiroLista"></div></div>
+              </div>
+              <div class="campo"><label>Compra de</label><input type="date" id="fDe"></div>
+              <div class="campo"><label>até</label><input type="date" id="fAte"></div>
+              <div class="campo"><label>Pedido, cliente ou comissário</label><input type="search" id="fBusca" autocomplete="off"></div>
+            </div>
+            <div class="linha entre">
+              <button class="btn btn-cinza btn-sm" id="btnLimpar">Limpar filtros</button>
+              <span class="desc" id="infoDados" style="margin:0;"></span>
+            </div>
+          </div>
+
+          <div class="stat-cards">
+            <div class="stat-card"><div class="label">Ingressos aprovados</div><div class="value" id="stQtd">—</div></div>
+            <div class="stat-card"><div class="label">Valor vendido</div><div class="value" id="stValor">—</div></div>
+            <div class="stat-card"><div class="label">Comissão dos comissários</div><div class="value" id="stComissao">—</div></div>
+            <div class="stat-card"><div class="label" id="stParceiroRotulo">Do parceiro</div><div class="value" id="stParceiro">—</div></div>
+          </div>
+          <p class="status-msg erro" id="avisoSemPadrao" style="margin:0 0 12px;"></p>
+
+          <div class="sub-abas">
+            <button class="btn sub-aba ativa" data-sub="extrato">Extrato do parceiro</button>
+            <button class="btn sub-aba" data-sub="lotes">Produtos por lote</button>
+            <button class="btn sub-aba" data-sub="comissarios">Por comissário</button>
+            <button class="btn sub-aba" data-sub="vendas">Vendas detalhadas</button>
+          </div>
+
+          <div class="cartao" id="sub-extrato">
+            <div class="linha entre"><p class="desc" style="margin:0;" id="extratoTitulo"></p>
+              <div class="linha"><button class="btn btn-principal btn-sm" id="btnPdf">📄 Gerar PDF</button><button class="btn btn-cinza btn-sm" id="csvExtrato">Exportar para Excel</button></div></div>
+            <div id="corpoExtrato"></div>
+          </div>
+          <div class="cartao hidden" id="sub-lotes">
+            <div class="linha entre"><p class="desc" style="margin:0;">Todos os produtos aprovados, com ou sem parceria.</p><button class="btn btn-cinza btn-sm" id="csvLotes">Exportar para Excel</button></div>
+            <div class="tabela-scroll" style="margin-top:8px;"><table class="tabela" id="tabLotes"></table></div>
+          </div>
+          <div class="cartao hidden" id="sub-comissarios">
+            <div class="linha entre"><p class="desc" style="margin:0;">Vendas com código de comissário (só números).</p><button class="btn btn-cinza btn-sm" id="csvComissarios">Exportar para Excel</button></div>
+            <div class="tabela-scroll" style="margin-top:8px;"><table class="tabela" id="tabComissarios"></table></div>
+          </div>
+          <div class="cartao hidden" id="sub-vendas">
+            <div class="linha entre">
+              <div class="linha"><button class="btn btn-cinza btn-sm" id="pagAnt">◀ Anterior</button><span class="desc" id="pagInfo" style="margin:0;"></span><button class="btn btn-cinza btn-sm" id="pagProx">Próxima ▶</button></div>
+              <button class="btn btn-cinza btn-sm" id="csvVendas">Exportar para Excel</button>
+            </div>
+            <div class="tabela-scroll" style="margin-top:8px;"><table class="tabela" id="tabVendas"></table></div>
+          </div>
+        </div>
+
+        <!-- ---------- PADRÃO DE COMISSIONAMENTO ---------- -->
+        <div class="panel-app" id="app-panel-padrao">
+          <div class="cartao">
+            <p class="desc">Para cada produto e lote do evento: o apelido que sai nos relatórios, os parceiros e a parte de cada um (1 dia = 100%, 2 dias = 50%, 3 dias = 1/3) e a comissão do indicador, descontada antes do rateio.</p>
+            <div class="grade">
+              <div class="campo"><label>Evento</label><select id="pdEvento"></select></div>
+            </div>
+            <div class="so-grava">
+              <div class="grade">
+                <div class="campo"><label>Aplicar em</label><select id="loteProduto"></select></div>
+                <div class="campo"><label>Parceiro (banda)</label><select id="loteParceiro"></select></div>
+                <div class="campo"><label>Dias do evento (parte = 1/dias)</label><input type="number" id="loteDias" min="1" step="1" placeholder="1"></div>
+                <div class="campo"><label>% do comissário</label><input type="text" id="loteCom" inputmode="decimal" placeholder="não mudar"></div>
+                <div class="campo"><label>&nbsp;</label><button class="btn btn-cinza" id="btnAplicarTodos">Aplicar nas linhas</button></div>
+              </div>
+              <div class="linha">
+                <button class="btn btn-principal" id="btnSalvarPadrao">Salvar padrão</button>
+                <button class="btn btn-cinza" id="btnColar">📋 Colar da planilha</button>
+              </div>
+            </div>
+            <div class="status-msg" id="statusPadrao"></div>
+            <div class="tabela-scroll" style="margin-top:12px;"><table class="tabela" id="tabPadrao"></table></div>
+          </div>
+          <div class="cartao">
+            <h2>O que conta como aprovado</h2>
+            <div class="marcas" id="marcasSituacoes"></div>
+            <div class="campo" style="max-width:260px; margin:0;"><label>Comissão do comissário em produto sem padrão (%)</label><input type="text" id="paramComissao" inputmode="decimal"></div>
+          </div>
+        </div>
+
+        <!-- ---------- PARCEIROS DE EVENTOS ---------- -->
+        <div class="panel-app" id="app-panel-parceiros">
+          <div class="cartao so-grava">
+            <h2 id="tituloFormParceiro">Novo parceiro</h2>
+            <div class="grade">
+              <div class="campo"><label>Nome</label><input type="text" id="paNome"></div>
+              <div class="campo"><label>Contato</label><input type="text" id="paContato"></div>
+              <div class="campo"><label>Observação</label><input type="text" id="paObs"></div>
+              <div class="campo"><label>Situação</label><select id="paAtivo"><option value="1">Ativo</option><option value="0">Inativo</option></select></div>
+            </div>
+            <div class="linha"><button class="btn btn-principal" id="btnSalvarParceiro">Salvar parceiro</button><button class="btn btn-cinza hidden" id="btnNovoParceiro">Novo parceiro</button></div>
+            <div class="status-msg" id="statusParceiro"></div>
+          </div>
+          <div class="cartao"><div class="tabela-scroll"><table class="tabela" id="tabParceiros"></table></div></div>
+        </div>
+
+        <!-- ---------- PERMISSÕES ---------- -->
+        <div class="panel-app" id="app-panel-permissoes">
+          <div class="cartao">
+            <h2>Quem usa o Venda Sites</h2>
+            <p class="desc">As vendas têm CPF e telefone de clientes: quem não tem permissão não entra. O principal sempre tem acesso completo.</p>
+            <div id="listaPermissoes"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-unidade">
+  <div class="modal-caixa"><h3 style="margin-top:0;">Escolha a unidade</h3><div id="lista-unidades-escolha" style="display:flex; flex-direction:column; gap:8px;"></div></div>
+</div>
+
+<div class="modal-overlay" id="modal-colar">
+  <div class="modal-caixa" style="max-width:760px;">
+    <h3 style="margin-top:0;">Colar da planilha</h3>
+    <p class="desc">Copie o cabeçalho e as linhas direto do Excel: Evento_base, nomeproduto, Parceria (S/N), Nome_abreviado, percentual, lote, Escritório.</p>
+    <textarea id="textoPlanilha" rows="12" style="width:100%; font-family:Consolas,monospace; font-size:.76rem; white-space:pre;" wrap="off"></textarea>
+    <div class="status-msg" id="statusColar"></div>
+    <div class="linha" style="margin-top:10px;"><button class="btn btn-principal" id="btnImportarColado">Gravar</button><button class="btn btn-cinza" id="btnFecharColar">Fechar</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-pdf">
+  <div class="modal-caixa">
+    <h3 style="margin-top:0;">PDF pronto</h3>
+    <p class="desc" id="pdfNome"></p>
+    <div class="linha"><button class="btn btn-principal" id="btnPdfVer">👁️ Visualizar</button><button class="btn btn-cinza" id="btnPdfBaixar">⬇️ Baixar</button><button class="btn btn-cinza" id="btnPdfEnviar">📤 Compartilhar</button><button class="btn btn-cinza" id="btnFecharPdf">Fechar</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-ajuda">
+  <div class="modal-caixa">
+    <div class="modal-ajuda-head"><h3>❓ Ajuda — Venda Sites</h3><button class="btn btn-cinza btn-sm" id="btnFecharAjuda">✕ Fechar</button></div>
+    <div class="modal-ajuda-body"><div class="modal-ajuda-nav" id="ajudaNav"></div><div class="modal-ajuda-conteudo" id="ajudaConteudo"></div></div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://frzvcrcshkpvjdbbqkhz.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_h-JuDyjYgb5YKGYFRKtLEg_8gnJor9w';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const MODULO = 'venda_sites', POR_PAGINA = 200, LIMITE_BUSCA = 10, LOTE_GRAVACAO = 500;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const formatarMoeda = v => (Number(v) || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
+const inteiro = v => (Number(v) || 0).toLocaleString('pt-BR');
+const dataBR = iso => iso ? String(iso).slice(8,10) + '/' + String(iso).slice(5,7) + '/' + String(iso).slice(0,4) : '';
+const dataHoraBR = iso => iso ? new Date(iso).toLocaleString('pt-BR') : '';
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const limpo = v => { const t = String(v ?? '').trim(); return t === 'None' || t === 'null' ? '' : t; };
+const numero = v => Number(v) || 0;
+const centavos = x => Math.round(x * 100) / 100;
+
+let meuPerfil = { unidadeId:null, unidadeNome:'', ehPrincipal:false, userId:null, email:'', podeGravar:false };
+let vinculos = [];
+const SITUACOES_PADRAO = ['Liberado', 'Documentação pendente', 'Documentação pendente + Outros'];
+let vendas = [], comissarios = new Map(), parceiros = [], padrao = new Map(), parametros = { situacoes: SITUACOES_PADRAO, comissao_padrao: 10 };
+let resultado = [], pagina = 0, subAba = 'extrato', parceiroId = '', ocupado = false, padraoAlterado = false;
+
+function mensagem(id, texto, tipo) { const e = $(id); e.textContent = texto || ''; e.className = 'status-msg' + (tipo ? ' ' + tipo : ''); }
+
+async function registrarSentinela(tipoAcao, descricao) {
+  try { await sb.from('servir_sentinela').insert({ unidade_negocio_id: meuPerfil.unidadeId, modulo: MODULO, tipo_acao: tipoAcao, descricao, operador: meuPerfil.email, operador_user_id: meuPerfil.userId }); }
+  catch (erro) { console.warn('Não consegui registrar na sentinela:', erro.message); }
+}
+
+// ---------------- login e unidade ----------------
+$('login-ver').onchange = e => $('login-senha').type = e.target.checked ? 'text' : 'password';
+$('btn-login').onclick = async () => {
+  const email = $('login-email').value.trim(), senha = $('login-senha').value;
+  if (!email || !senha) { mensagem('status-login', 'Preencha e-mail e senha.', 'erro'); return; }
+  $('btn-login').disabled = true; mensagem('status-login', 'Entrando…');
+  const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+  $('btn-login').disabled = false;
+  if (error) { mensagem('status-login', /invalid/i.test(error.message) ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar: ' + error.message, 'erro'); return; }
+  mensagem('status-login', ''); await aoEntrar();
+};
+$('login-senha').onkeydown = e => { if (e.key === 'Enter') $('btn-login').click(); };
+$('link-esqueci-senha').onclick = async e => {
+  e.preventDefault();
+  const email = $('login-email').value.trim();
+  if (!email) { mensagem('status-login', 'Digite seu e-mail no campo acima e clique de novo em "Esqueci minha senha".', 'erro'); return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email);
+  mensagem('status-login', error ? 'Não foi possível enviar: ' + error.message : 'Se o e-mail estiver cadastrado, você vai receber um link para redefinir a senha.', error ? 'erro' : 'sucesso');
+};
+async function sair() { await sb.auth.signOut(); location.reload(); }
+$('btn-sair').onclick = sair;
+$('btn-sair-sem-acesso').onclick = sair;
+
+async function aoEntrar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return;
+  $('tela-login').classList.add('hidden');
+  meuPerfil.userId = session.user.id; meuPerfil.email = session.user.email || '';
+  const { data, error } = await sb.from('servir_unidade_usuarios').select('unidade_negocio_id, eh_principal, servir_unidades_negocio(nome)').eq('user_id', meuPerfil.userId);
+  if (error || !data || !data.length) { semAcesso('Nenhuma unidade vinculada ao seu usuário. Fale com o administrador.'); return; }
+  vinculos = data.map(v => ({ id: v.unidade_negocio_id, principal: !!v.eh_principal, nome: v.servir_unidades_negocio?.nome || '' }));
+  if (vinculos.length === 1) await abrirUnidade(vinculos[0]); else escolherUnidade();
+}
+function escolherUnidade() {
+  const caixa = $('lista-unidades-escolha'); caixa.innerHTML = '';
+  [...vinculos].sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity:'base', numeric:true })).forEach(v => {
+    const b = document.createElement('button'); b.className = 'btn btn-cinza'; b.textContent = v.nome;
+    b.onclick = async () => { $('modal-unidade').classList.remove('aberto'); await abrirUnidade(v); };
+    caixa.appendChild(b);
+  });
+  $('modal-unidade').classList.add('aberto');
+}
+$('btn-trocar-unidade').onclick = () => { if (!ocupado && podeDescartar()) escolherUnidade(); };
+$('btn-trocar-sem-acesso').onclick = escolherUnidade;
+
+function semAcesso(texto, titulo) {
+  $('app').style.display = 'none';
+  $('semAcessoTitulo').textContent = titulo || 'Sem acesso';
+  $('semAcessoTexto').textContent = texto;
+  $('btn-trocar-sem-acesso').classList.toggle('hidden', vinculos.length < 2);
+  $('tela-sem-acesso').classList.remove('hidden');
+}
+
+async function abrirUnidade(v) {
+  Object.assign(meuPerfil, { unidadeId: v.id, unidadeNome: v.nome, ehPrincipal: v.principal });
+  $('unidade-logada').textContent = v.nome; $('unidadePillHeader').textContent = v.nome;
+  $('btn-trocar-unidade').style.display = vinculos.length > 1 ? '' : 'none';
+  $('tela-sem-acesso').classList.add('hidden');
+
+  // limpa o que era da unidade anterior antes de qualquer consulta
+  vendas = []; resultado = []; comissarios = new Map(); parceiros = []; padrao = new Map(); parametros = { situacoes: SITUACOES_PADRAO, comissao_padrao: 10 };
+  parceiroId = ''; pagina = 0; padraoAlterado = false;
+  ['fParceiro','fBusca','fDe','fAte','fEvento','pdEvento','cfgUrl','cfgToken'].forEach(id => $(id).value = '');
+  ['statusBaixar','statusAcesso','statusPadrao','statusParceiro'].forEach(id => mensagem(id, ''));
+  limparFormParceiro();
+
+  let papel = v.principal ? 'principal' : null;
+  if (!papel) {
+    const { data } = await sb.rpc('fn_papel_usuario', { p_unidade_negocio_id: v.id, p_modulo: MODULO });
+    papel = data === 'administrador' || data === 'consulta' ? data : null;
+  }
+  if (!papel) { semAcesso('Seu usuário não tem permissão para o Venda Sites nesta unidade. Peça ao principal da unidade para liberar.'); return; }
+  meuPerfil.podeGravar = papel !== 'consulta';
+
+  $('app').style.display = 'block';
+  await carregarPersonalizacao(); // antes da licença: a tela de bloqueio usa as cores da unidade
+  if (await verificarPendenciaLicenca(v.id)) return;
+
+  $('navBaixar').style.display = meuPerfil.podeGravar ? '' : 'none';
+  $('navPermissoes').style.display = v.principal ? '' : 'none';
+  document.querySelectorAll('.so-grava').forEach(e => e.classList.toggle('hidden', !meuPerfil.podeGravar));
+  irParaAba('comissoes');
+  await carregarDados();
+  if (meuPerfil.podeGravar) { await carregarAcesso(); await carregarImportacoes(); }
+}
+
+// ---------------- personalização e licença (mesmo padrão dos outros módulos) ----------------
+function ajustarCor(hex, pct, alvo) {
+  hex = (hex || '').replace('#', ''); if (hex.length !== 6) return hex;
+  return '#' + [0,2,4].map(i => { const c = parseInt(hex.substr(i,2), 16); return Math.round(c + (alvo - c) * pct).toString(16).padStart(2,'0'); }).join('');
+}
+async function carregarPersonalizacao() {
+  const raiz = document.documentElement.style, menu = document.querySelector('.sidebar');
+  ['--brand','--brand-2','--brand-soft','--brand-escuro'].forEach(p => raiz.removeProperty(p)); menu.style.backgroundImage = '';
+  const { data } = await sb.from('servir_unidades_negocio').select('cor_principal, imagem_fundo_url').eq('id', meuPerfil.unidadeId).single();
+  if (!data) return;
+  if (data.cor_principal) {
+    raiz.setProperty('--brand', data.cor_principal);
+    raiz.setProperty('--brand-2', ajustarCor(data.cor_principal, .2, 255));
+    raiz.setProperty('--brand-soft', ajustarCor(data.cor_principal, .92, 255));
+    raiz.setProperty('--brand-escuro', ajustarCor(data.cor_principal, .35, 0));
+  }
+  if (data.imagem_fundo_url) Object.assign(menu.style, { backgroundImage: `linear-gradient(180deg, rgba(15,43,34,.82), rgba(15,43,34,.7)), url("${encodeURI(data.imagem_fundo_url)}")`, backgroundSize:'cover', backgroundPosition:'center' });
+}
+async function verificarPendenciaLicenca(unidadeId) {
+  $('avisoPendenciaLicenca')?.remove();
+  try {
+    const { data, error } = await sb.rpc('fn_verificar_pendencia_licenca', { p_unidade_negocio_id: unidadeId, p_modulo_chave: MODULO });
+    if (error || !data) return false;
+    if (data.bloqueia) { semAcesso(data.mensagem, '🔒 Acesso bloqueado'); return true; }
+    if (data.mensagem) {
+      const faixa = document.createElement('div'); faixa.id = 'avisoPendenciaLicenca'; faixa.textContent = '⚠️ ' + data.mensagem;
+      faixa.style.cssText = 'position:sticky; top:0; z-index:90; background:#FEF3D8; color:#8A5E12; padding:10px 16px; font-size:.85rem; text-align:center; border-bottom:2px solid #F2A93B;';
+      document.body.prepend(faixa);
+    }
+  } catch (erro) { console.warn('Não consegui checar a licença:', erro.message); }
+  return false;
+}
+
+// ---------------- navegação ----------------
+const TITULOS = { baixar:'Baixar vendas', comissoes:'Comissões Parceiros', padrao:'Padrão de comissionamento', parceiros:'Parceiros de eventos', permissoes:'Permissões' };
+const podeDescartar = () => !padraoAlterado || confirm('Há alterações no padrão que não foram salvas. Descartar?');
+function irParaAba(aba) {
+  document.querySelectorAll('.tab-app-btn').forEach(b => b.classList.toggle('active', b.dataset.appTab === aba));
+  document.querySelectorAll('.panel-app').forEach(p => p.classList.toggle('active', p.id === 'app-panel-' + aba));
+  $('tituloConteudo').textContent = TITULOS[aba];
+  if (aba === 'permissoes') carregarPermissoes();
+  if (aba === 'comissoes') atualizar();
+}
+document.querySelectorAll('.tab-app-btn').forEach(b => b.onclick = () => irParaAba(b.dataset.appTab));
+document.querySelectorAll('.sub-aba').forEach(b => b.onclick = () => irParaSub(b.dataset.sub));
+function irParaSub(nome) {
+  subAba = nome;
+  document.querySelectorAll('.sub-aba').forEach(b => b.classList.toggle('ativa', b.dataset.sub === nome));
+  ['extrato','lotes','comissarios','vendas'].forEach(n => $('sub-' + n).classList.toggle('hidden', n !== nome));
+  atualizar();
+}
+window.addEventListener('beforeunload', e => { if (padraoAlterado) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------------- carga ----------------
+const COLUNAS = 'pedido, produto_id, data_compra, evento, produto_nome, produto_lote, quantidade, valor, status, status_detalhe, pagamento_tipo, comissario, comissario_nome, cliente_nome, cliente_telefone, baixado_em';
+function situacaoDe(l) {
+  const det = (l.status_detalhe || []).filter(Boolean);
+  if (det.includes('Cancelado')) return 'Cancelado';
+  if (String(l.status).toUpperCase() === 'LIBERADO') return 'Liberado';
+  return det.length ? det.slice().sort().join(' + ') : 'Bloqueado sem detalhe';
+}
+const chaveTexto = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim();
+const chaveProduto = (evento, produto, lote) => [evento, produto, lote].map(chaveTexto).join('|');
+async function carregarDados() {
+  const unidade = meuPerfil.unidadeId;
+  $('infoDados').textContent = 'Carregando…';
+  const falhou = error => { $('infoDados').textContent = /venda_sites|schema cache|does not exist/i.test(error.message) ? 'Falta rodar o venda-sites.sql no Supabase.' : 'Erro ao carregar: ' + error.message; };
+  const linhas = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from('venda_sites_pedidos').select(COLUNAS).eq('unidade_negocio_id', unidade).eq('no_site', true).order('pedido').order('produto_id').range(de, de + 999);
+    if (unidade !== meuPerfil.unidadeId) return;
+    if (error) return falhou(error);
+    linhas.push(...data);
+    if (data.length < 1000) break;
+  }
+  const [pa, pd, pm] = await Promise.all([
+    sb.from('venda_sites_parceiros_eventos').select('*').eq('unidade_negocio_id', unidade).order('nome'),
+    sb.from('venda_sites_padrao_comissionamento').select('*').eq('unidade_negocio_id', unidade).order('evento').range(0, 4999),
+    sb.from('venda_sites_parametros').select('*').eq('unidade_negocio_id', unidade).maybeSingle()
+  ]);
+  if (unidade !== meuPerfil.unidadeId) return;
+  if (pa.error || pd.error || pm.error) return falhou(pa.error || pd.error || pm.error);
+  parceiros = pa.data || [];
+  padrao = new Map((pd.data || []).map(r => [chaveProduto(r.evento, r.produto_nome, r.produto_lote), r]));
+  parametros = pm.data ? { situacoes: pm.data.situacoes || [], comissao_padrao: numero(pm.data.comissao_padrao) } : { situacoes: SITUACOES_PADRAO, comissao_padrao: 10 };
+
+  vendas = linhas.map(l => ({ ...l, data: String(l.data_compra || '').slice(0,10), situacao: situacaoDe(l), cod: String(l.comissario || '').trim(), qtd: numero(l.quantidade), valor: numero(l.valor) }));
+  comissarios = new Map();
+  vendas.forEach(v => { if (comissionado(v) && (!comissarios.has(v.cod) || v.comissario_nome)) comissarios.set(v.cod, v.comissario_nome || comissarios.get(v.cod) || 'Código ' + v.cod); });
+
+  const ultima = vendas.reduce((a,v) => v.baixado_em > a ? v.baixado_em : a, '');
+  $('infoDados').textContent = vendas.length ? `${inteiro(vendas.length)} linhas · baixado em ${dataHoraBR(ultima)}` : 'Nenhuma venda baixada ainda. Use «Baixar vendas».';
+  montarListas();
+  renderParceiros();
+  renderPadrao();
+  atualizar();
+}
+const unicos = campo => [...new Set(vendas.map(v => v[campo]).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+const opcoes = (lista, vazio) => `<option value="">${vazio}</option>` + lista.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+const nomeParceiro = id => parceiros.find(p => p.id === id)?.nome || '';
+function montarListas() {
+  const eventos = eventosConhecidos(), atual = $('fEvento').value, atualPd = $('pdEvento').value;
+  $('fEvento').innerHTML = opcoes(eventos, 'Todos'); $('fEvento').value = atual;
+  $('pdEvento').innerHTML = opcoes(eventos, 'Escolha o evento'); $('pdEvento').value = atualPd;
+  const situacoes = [...new Set([...unicos('situacao'), ...parametros.situacoes])].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+  $('marcasSituacoes').innerHTML = situacoes.map(s => `<label><input type="checkbox" value="${esc(s)}" ${parametros.situacoes.includes(s) ? 'checked' : ''} ${meuPerfil.podeGravar ? '' : 'disabled'}> ${esc(s)} (${inteiro(vendas.filter(v => v.situacao === s).length)})</label>`).join('');
+  $('paramComissao').value = String(parametros.comissao_padrao).replace('.', ',');
+  $('paramComissao').disabled = !meuPerfil.podeGravar;
+}
+
+// ---------------- cálculo ----------------
+// comissário de verdade = código só com números (texto digitado pelo cliente conta como venda direta)
+const comissionado = v => /^\d+$/.test(v.cod);
+function loteCurtoSugerido(lote) {
+  const t = norm(lote);
+  if (t.includes('lancamento')) return 'LANÇ';
+  if (t.startsWith('primeiro')) return '1º';
+  if (t.startsWith('segundo')) return '2º';
+  if (t.startsWith('terceiro') || t.startsWith('ultimo')) return '3º';
+  if (t.startsWith('quarto')) return '4º';
+  return lote;
+}
+const ordemLote = l => /lan/i.test(l) ? 0 : (parseInt(l, 10) || 99);
+const porProdutoLote = (a, b) => a.apelido.localeCompare(b.apelido, 'pt-BR', { numeric:true }) || ordemLote(a.lote) - ordemLote(b.lote) || a.lote.localeCompare(b.lote, 'pt-BR');
+function calcularVenda(v) {
+  const r = padrao.get(chaveProduto(v.evento, v.produto_nome, v.produto_lote));
+  const com = r ? numero(r.comissao_comissario) : parametros.comissao_padrao;
+  const temComissario = comissionado(v);
+  const comissao = temComissario ? centavos(v.valor * com / 100) : 0;
+  const liquido = centavos(v.valor - comissao);   // valor a ratear: a comissão do indicador não entra na parceria
+  return { v, apelido: r?.apelido || v.produto_nome, lote: r ? r.lote_curto : loteCurtoSugerido(v.produto_lote), temPadrao: !!r,
+    rateio: (r?.rateio || []).map(p => ({ parceiro: p.parceiro, pct: numero(p.pct) })), temComissario, comissao, liquido,
+    tarifa: v.qtd ? centavos(liquido / v.qtd) : 0 };
+}
+function calcular() {
+  const de = $('fDe').value, ate = $('fAte').value, fe = $('fEvento').value;
+  return vendas.filter(v => parametros.situacoes.includes(v.situacao) && (!fe || v.evento === fe) && (!de || v.data >= de) && (!ate || v.data <= ate)).map(calcularVenda);
+}
+function casaBusca(x) {
+  const termo = norm($('fBusca').value.trim());
+  return !termo || norm([x.v.pedido, x.v.cliente_nome, x.v.cod, comissarios.get(x.v.cod)].join(' ')).includes(termo);
+}
+function agrupar(lista, chave, inicial, somar) {
+  const m = new Map();
+  lista.forEach(x => { const k = chave(x); let g = m.get(k); if (!g) m.set(k, g = inicial(x)); somar(g, x); });
+  return [...m.values()];
+}
+
+// ---------------- extrato do parceiro ----------------
+// por evento: com comissário (tarifa net), direta e resumo por produto e lote — como o relatório entregue ao parceiro
+const parteDo = x => x.rateio.find(p => p.parceiro === parceiroId);
+const somaDe = (l, campo) => l.reduce((a, g) => a + g[campo], 0);
+const pctTexto = n => Math.abs(n - 100 / 3) < 0.01 ? '1/3' : Math.abs(n - 200 / 3) < 0.01 ? '2/3' : numero(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
+function gruposDo(linhas) {
+  const grupos = agrupar(linhas, x => [x.apelido, x.lote, x.tarifa, parteDo(x).pct].join('|'),
+    x => ({ apelido:x.apelido, lote:x.lote, tarifa:x.tarifa, pct:parteDo(x).pct, qtd:0, ratear:0, total:0 }),
+    (g, x) => { g.qtd += x.v.qtd; g.ratear += x.liquido; });
+  // a parte é calculada sobre a soma do grupo (1/3 venda a venda acumularia diferença de centavos)
+  grupos.forEach(g => { g.ratear = centavos(g.ratear); g.total = centavos(g.ratear * g.pct / 100); });
+  return grupos.sort(porProdutoLote);
+}
+function montarExtrato() {
+  const linhas = resultado.filter(parteDo);
+  return [...new Set(linhas.map(x => x.v.evento))].sort((a,b) => a.localeCompare(b, 'pt-BR')).map(evento => {
+    const doEvento = linhas.filter(x => x.v.evento === evento);
+    const comissionado = gruposDo(doEvento.filter(x => x.temComissario)), direto = gruposDo(doEvento.filter(x => !x.temComissario));
+    // o resumo soma as linhas das duas partes, para os totais fecharem ao centavo
+    const resumo = agrupar([...comissionado, ...direto], g => g.apelido + '|' + g.lote, g => ({ apelido:g.apelido, lote:g.lote, qtd:0, ratear:0, total:0 }),
+      (r, g) => { r.qtd += g.qtd; r.ratear += g.ratear; r.total += g.total; }).sort(porProdutoLote);
+    return { evento, parcial: [...comissionado, ...direto].some(g => Math.abs(g.pct - 100) > 0.001), comissionado, direto, resumo };
+  });
+}
+// com parte menor que 100% aparecem o valor a ratear, a parte e o que cabe ao parceiro
+function tabelaDoBloco(grupos, rotuloTarifa, parcial) {
+  const cabecalho = ['Produto','Lote', ...(rotuloTarifa ? [rotuloTarifa] : []), 'Qtd', ...(parcial ? ['Valor a ratear', ...(rotuloTarifa ? ['Parte'] : []), 'Do parceiro'] : ['Subtotal'])];
+  const valores = (lista, parte) => [inteiro(somaDe(lista, 'qtd')), ...(parcial ? [formatarMoeda(somaDe(lista, 'ratear')), ...(rotuloTarifa ? [parte] : [])] : []), formatarMoeda(somaDe(lista, 'total'))];
+  const linhas = [];
+  [...new Set(grupos.map(g => g.apelido))].forEach(apelido => {
+    const doProduto = grupos.filter(g => g.apelido === apelido);
+    doProduto.forEach(g => linhas.push({ tipo:'item', celulas: [g.apelido, g.lote, ...(rotuloTarifa ? [formatarMoeda(g.tarifa)] : []), ...valores([g], rotuloTarifa ? pctTexto(g.pct) : '')] }));
+    linhas.push({ tipo:'produto', rotulo:'Total: ' + apelido, celulas: valores(doProduto, '') });
+  });
+  linhas.push({ tipo:'geral', rotulo:'Total aprovado', celulas: valores(grupos, '') });
+  return { cabecalho, span: rotuloTarifa ? 3 : 2, linhas };
+}
+function partesDoExtrato(extrato) {
+  return extrato.flatMap(e => [['E-commerce comissionado', e.comissionado, 'Tarifa net'], ['E-commerce não comissionado', e.direto, 'Venda direta'], ['Resumo geral das vendas', e.resumo, null]]
+    .filter(p => p[1].length).map(([titulo, grupos, tarifa]) => ({ evento: e.evento, titulo, ...tabelaDoBloco(grupos, tarifa, e.parcial) })));
+}
+function renderExtrato() {
+  const extrato = parceiroId ? montarExtrato() : [];
+  const tem = extrato.length > 0;
+  $('btnPdf').disabled = $('csvExtrato').disabled = !tem;
+  $('extratoTitulo').textContent = tem ? nomeParceiro(parceiroId) : '';
+  if (!tem) { $('corpoExtrato').innerHTML = `<div class="vazio">${parceiroId ? 'Nenhuma venda aprovada desse parceiro com esses filtros.' : 'Escolha o parceiro do evento no filtro acima.'}</div>`; return; }
+  let eventoAnterior = '';
+  $('corpoExtrato').innerHTML = partesDoExtrato(extrato).map(p => {
+    const titulo = p.evento !== eventoAnterior ? `<h2 style="margin:20px 0 0; color:var(--brand);">${esc(p.evento)}</h2>` : ''; eventoAnterior = p.evento;
+    const celulas = (lista, desde) => lista.map((c,i) => `<td class="${i >= desde ? 'num' : ''}">${esc(c)}</td>`).join('');
+    return titulo + `<h2 style="margin-top:14px;">${p.titulo}</h2><div style="overflow-x:auto;"><table class="tabela"><thead><tr>${p.cabecalho.map((c,i) => `<th class="${i > 1 ? 'num' : ''}">${c}</th>`).join('')}</tr></thead><tbody>`
+      + p.linhas.map(l => l.tipo === 'item' ? `<tr>${celulas(l.celulas, 2)}</tr>` : `<tr class="total-${l.tipo}"><td colspan="${p.span}">${esc(l.rotulo)}</td>${celulas(l.celulas, 0)}</tr>`).join('') + '</tbody></table></div>';
+  }).join('');
+}
+
+// ---------------- telas de comissão ----------------
+function produtosPorLote() {
+  return agrupar(resultado, x => [x.v.evento, x.apelido, x.lote].join('|'), x => ({ evento:x.v.evento, apelido:x.apelido, lote:x.lote, com:0, sem:0, valor:0 }),
+    (g, x) => { if (x.temComissario) g.com += x.v.qtd; else g.sem += x.v.qtd; g.valor += x.v.valor; })
+    .sort((a,b) => a.evento.localeCompare(b.evento, 'pt-BR') || porProdutoLote(a, b));
+}
+function porComissario() {
+  return agrupar(resultado.filter(x => x.temComissario && casaBusca(x)), x => x.v.cod, x => ({ cod:x.v.cod, nome: comissarios.get(x.v.cod), pedidos:new Set(), qtd:0, valor:0, comissao:0 }),
+    (g, x) => { g.pedidos.add(x.v.pedido); g.qtd += x.v.qtd; g.valor += x.v.valor; g.comissao += x.comissao; }).sort((a,b) => b.valor - a.valor);
+}
+function atualizar() {
+  resultado = calcular();
+  const soma = f => resultado.reduce((a,x) => a + f(x), 0);
+  $('stQtd').textContent = inteiro(soma(x => x.v.qtd));
+  $('stValor').textContent = formatarMoeda(soma(x => x.v.valor));
+  $('stComissao').textContent = formatarMoeda(soma(x => x.comissao));
+  $('stParceiroRotulo').textContent = parceiroId ? 'Do parceiro ' + nomeParceiro(parceiroId) : 'Do parceiro';
+  $('stParceiro').textContent = parceiroId ? formatarMoeda(somaDe(montarExtrato().flatMap(e => e.resumo), 'total')) : '—';
+  const eventosDoParceiro = parceiroId ? new Set(resultado.filter(parteDo).map(x => x.v.evento)) : null;   // com parceiro escolhido, avisa só dos eventos dele
+  const semPadrao = soma(x => !x.temPadrao && (!eventosDoParceiro || eventosDoParceiro.has(x.v.evento)) ? x.v.qtd : 0);
+  $('avisoSemPadrao').textContent = semPadrao ? `⚠️ ${inteiro(semPadrao)} ingresso(s) sem padrão de comissionamento neste filtro: não entram em nenhum parceiro.` : '';
+
+  if (subAba === 'extrato') renderExtrato();
+  else if (subAba === 'lotes') {
+    const l = produtosPorLote();
+    $('tabLotes').innerHTML = !l.length ? '<tbody><tr><td class="vazio">Nada para mostrar com esses filtros.</td></tr></tbody>'
+      : '<thead><tr><th>Evento</th><th>Produto</th><th>Lote</th><th class="num">Com comissário</th><th class="num">Direta</th><th class="num">Qtd</th><th class="num">Valor vendido</th></tr></thead><tbody>'
+        + l.map(g => `<tr><td>${esc(g.evento)}</td><td>${esc(g.apelido)}</td><td>${esc(g.lote)}</td><td class="num">${inteiro(g.com)}</td><td class="num">${inteiro(g.sem)}</td><td class="num"><strong>${inteiro(g.com + g.sem)}</strong></td><td class="num">${formatarMoeda(g.valor)}</td></tr>`).join('')
+        + `</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${inteiro(somaDe(l,'com'))}</td><td class="num">${inteiro(somaDe(l,'sem'))}</td><td class="num">${inteiro(somaDe(l,'com') + somaDe(l,'sem'))}</td><td class="num">${formatarMoeda(somaDe(l,'valor'))}</td></tr></tfoot>`;
+  } else if (subAba === 'comissarios') {
+    const l = porComissario();
+    $('tabComissarios').innerHTML = !l.length ? '<tbody><tr><td class="vazio">Nada para mostrar com esses filtros.</td></tr></tbody>'
+      : '<thead><tr><th>Comissário</th><th>Código</th><th class="num">Pedidos</th><th class="num">Ingressos</th><th class="num">Valor vendido</th><th class="num">Comissão</th></tr></thead><tbody>'
+        + l.map(c => `<tr><td>${esc(c.nome)}</td><td>${esc(c.cod)}</td><td class="num">${inteiro(c.pedidos.size)}</td><td class="num">${inteiro(c.qtd)}</td><td class="num">${formatarMoeda(c.valor)}</td><td class="num"><strong>${formatarMoeda(c.comissao)}</strong></td></tr>`).join('')
+        + `</tbody><tfoot><tr><td colspan="3">${inteiro(l.length)} comissário(s)</td><td class="num">${inteiro(somaDe(l,'qtd'))}</td><td class="num">${formatarMoeda(somaDe(l,'valor'))}</td><td class="num">${formatarMoeda(somaDe(l,'comissao'))}</td></tr></tfoot>`;
+  } else {
+    const l = resultado.filter(x => casaBusca(x) && (!parceiroId || parteDo(x)));
+    const paginas = Math.max(1, Math.ceil(l.length / POR_PAGINA)); pagina = Math.min(pagina, paginas - 1);
+    $('pagInfo').textContent = `Página ${pagina + 1} de ${paginas} · ${inteiro(l.length)} linha(s)`;
+    $('tabVendas').innerHTML = '<thead><tr><th>Pedido</th><th>Compra</th><th>Cliente</th><th>Telefone</th><th>Evento</th><th>Produto</th><th>Lote</th><th class="num">Qtd</th><th class="num">Valor</th><th>Situação</th><th>Comissário</th><th class="num">Comissão</th></tr></thead><tbody>'
+      + l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(x => `<tr><td>${esc(x.v.pedido)}</td><td>${dataBR(x.v.data)}</td><td>${esc(x.v.cliente_nome)}</td><td>${esc(x.v.cliente_telefone)}</td><td>${esc(x.v.evento)}</td><td>${esc(x.apelido)}</td><td>${esc(x.lote)}</td><td class="num">${inteiro(x.v.qtd)}</td><td class="num">${formatarMoeda(x.v.valor)}</td><td>${esc(x.v.situacao)}</td><td>${esc(x.temComissario ? comissarios.get(x.v.cod) : 'Venda direta')}</td><td class="num">${formatarMoeda(x.comissao)}</td></tr>`).join('') + '</tbody>';
+  }
+}
+const aoFiltrar = () => { pagina = 0; atualizar(); };
+['fEvento','fDe','fAte'].forEach(id => $(id).onchange = aoFiltrar);
+$('fBusca').oninput = aoFiltrar;
+$('btnLimpar').onclick = () => { ['fEvento','fDe','fAte','fParceiro','fBusca'].forEach(id => $(id).value = ''); parceiroId = ''; aoFiltrar(); };
+$('pagAnt').onclick = () => { if (pagina > 0) { pagina--; atualizar(); } };
+$('pagProx').onclick = () => { pagina++; atualizar(); };
+
+// busca do parceiro por parte do nome (10 primeiros com o campo vazio)
+function renderBuscaParceiro() {
+  const campo = $('fParceiro'), lista = $('fParceiroLista'), termo = parceiroId ? '' : norm(campo.value);
+  const achados = parceiros.filter(p => norm(p.nome).includes(termo));
+  lista.innerHTML = achados.length
+    ? achados.slice(0, LIMITE_BUSCA).map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${esc(p.nome)}${p.ativo ? '' : ' (inativo)'}</div>`).join('') + (achados.length > LIMITE_BUSCA ? `<div class="resultado-vazio">Mostrando ${LIMITE_BUSCA} de ${inteiro(achados.length)} — digite mais letras.</div>` : '')
+    : '<div class="resultado-vazio">Nenhum parceiro encontrado.</div>';
+  lista.classList.add('show');
+}
+$('fParceiro').oninput = () => { const tinha = parceiroId; parceiroId = ''; renderBuscaParceiro(); if (tinha) aoFiltrar(); };
+$('fParceiro').onfocus = $('fParceiro').onclick = () => { if (!$('fParceiro').value) renderBuscaParceiro(); };
+$('fParceiro').onblur = () => setTimeout(() => $('fParceiroLista').classList.remove('show'), 200);
+$('fParceiroLista').onmousedown = e => {
+  const item = e.target.closest('[data-id]'); if (!item) return;
+  e.preventDefault();
+  parceiroId = item.dataset.id; $('fParceiro').value = nomeParceiro(parceiroId); $('fParceiroLista').classList.remove('show'); aoFiltrar();
+};
+
+// ---------------- parceiros de eventos ----------------
+let parceiroEmEdicao = null;
+function limparFormParceiro() {
+  parceiroEmEdicao = null;
+  ['paNome','paContato','paObs'].forEach(id => $(id).value = ''); $('paAtivo').value = '1';
+  $('tituloFormParceiro').textContent = 'Novo parceiro'; $('btnNovoParceiro').classList.add('hidden');
+}
+function renderParceiros() {
+  $('tabParceiros').innerHTML = !parceiros.length ? '<tbody><tr><td class="vazio">Nenhum parceiro cadastrado ainda.</td></tr></tbody>'
+    : '<thead><tr><th>Nome</th><th>Contato</th><th>Observação</th><th>Situação</th><th></th></tr></thead><tbody>'
+      + parceiros.map(p => `<tr><td>${esc(p.nome)}</td><td>${esc(p.contato)}</td><td>${esc(p.observacao)}</td><td>${p.ativo ? 'Ativo' : 'Inativo'}</td><td>${meuPerfil.podeGravar ? `<button class="btn btn-cinza btn-sm" data-editar="${esc(p.id)}">Editar</button>` : ''}</td></tr>`).join('') + '</tbody>';
+  $('loteParceiro').innerHTML = '<option value="">(nenhum)</option>' + parceiros.filter(p => p.ativo).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('');
+}
+$('tabParceiros').onclick = e => {
+  const b = e.target.closest('[data-editar]'); if (!b) return;
+  const p = parceiros.find(x => x.id === b.dataset.editar); if (!p) return;
+  parceiroEmEdicao = p.id;
+  $('paNome').value = p.nome; $('paContato').value = p.contato || ''; $('paObs').value = p.observacao || ''; $('paAtivo').value = p.ativo ? '1' : '0';
+  $('tituloFormParceiro').textContent = 'Editando parceiro'; $('btnNovoParceiro').classList.remove('hidden'); $('paNome').focus();
+};
+$('btnNovoParceiro').onclick = limparFormParceiro;
+async function gravarParceiro(dados, id) {
+  const tabela = () => sb.from('venda_sites_parceiros_eventos');
+  const { data, error } = id ? await tabela().update(dados).eq('id', id).select() : await tabela().insert({ unidade_negocio_id: meuPerfil.unidadeId, ...dados }).select();
+  if (error) throw new Error(/duplicate|unique/i.test(error.message) ? 'já existe um parceiro com esse nome.' : error.message);
+  if (!data || !data.length) throw new Error('não foi gravado (sem permissão).');
+  parceiros = [...parceiros.filter(p => p.id !== data[0].id), data[0]].sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  registrarSentinela(id ? 'alteracao_parceiro_evento' : 'inclusao_parceiro_evento', `${id ? 'Alterou' : 'Cadastrou'} o parceiro de eventos ${data[0].nome}${data[0].ativo ? '' : ' (inativo)'}`);
+  return data[0];
+}
+$('btnSalvarParceiro').onclick = async () => {
+  const nome = $('paNome').value.trim();
+  if (!nome) { mensagem('statusParceiro', 'Informe o nome.', 'erro'); $('paNome').focus(); return; }
+  try {
+    await gravarParceiro({ nome, contato: $('paContato').value.trim() || null, observacao: $('paObs').value.trim() || null, ativo: $('paAtivo').value === '1' }, parceiroEmEdicao);
+    limparFormParceiro(); renderParceiros();
+    if (!padraoAlterado) renderPadrao();
+    mensagem('statusParceiro', 'Salvo.', 'sucesso');
+  } catch (erro) { mensagem('statusParceiro', 'Não consegui salvar: ' + erro.message, 'erro'); }
+};
+
+// ---------------- padrão de comissionamento ----------------
+const lerPct = (texto, seVazio) => { const t = String(texto).trim().replace('%', '').replace(',', '.').trim(); if (!t) return seVazio; const n = Number(t); return isFinite(n) && n >= 0 && n <= 100 ? n : NaN; };
+const pctTela = n => String(numero(n)).replace('.', ',');
+// produtos + lotes do evento: os que têm venda e os que já têm padrão salvo
+function produtosDoEvento(evento) {
+  const m = new Map();
+  vendas.filter(v => v.evento === evento).forEach(v => {
+    const k = chaveProduto(evento, v.produto_nome, v.produto_lote), r = padrao.get(k);
+    // com padrão salvo valem os nomes gravados nele, para salvar de novo sem duplicar
+    let p = m.get(k); if (!p) m.set(k, p = { chave:k, produto_id:v.produto_id, produto_nome:r?.produto_nome || v.produto_nome, produto_lote:r?.produto_lote || v.produto_lote, qtd:0 });
+    if (parametros.situacoes.includes(v.situacao)) p.qtd += v.qtd;
+  });
+  padrao.forEach((r, k) => { if (r.evento === evento && !m.has(k)) m.set(k, { chave:k, produto_id:r.produto_id, produto_nome:r.produto_nome, produto_lote:r.produto_lote, qtd:0 }); });
+  const ordem = p => ordemLote(padrao.get(p.chave)?.lote_curto || loteCurtoSugerido(p.produto_lote));
+  return [...m.values()].sort((a,b) => chaveTexto(a.produto_nome).localeCompare(chaveTexto(b.produto_nome)) || ordem(a) - ordem(b));
+}
+// aceita 100, 50%, 1/3, 33,33
+function lerParte(texto, seVazio) {
+  const t = String(texto).replace('%', '').replace(',', '.').replace(/\s/g, '');
+  if (!t) return seVazio;
+  const fracao = t.match(/^(\d+)\/(\d+)$/);
+  let n = fracao ? Number(fracao[1]) * 100 / Number(fracao[2]) : Number(t);
+  if (Math.abs(n - 100 / 3) < 0.05) n = 100 / 3; else if (Math.abs(n - 200 / 3) < 0.05) n = 200 / 3;
+  return isFinite(n) && n > 0 && n <= 100 ? n : NaN;
+}
+function htmlParte(parceiro, pct) {
+  const trava = meuPerfil.podeGravar ? '' : 'disabled';
+  return `<div class="rateio-item"><select class="r-parceiro" ${trava}><option value="">escolha…</option>${parceiros.filter(x => x.ativo || x.id === parceiro).map(x => `<option value="${esc(x.id)}" ${x.id === parceiro ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+    <input class="r-parte" style="width:70px;" value="${esc(pctTexto(pct))}" ${trava}>${meuPerfil.podeGravar ? '<button type="button" class="btn btn-cinza btn-sm r-tirar" title="Tirar parceiro">✕</button>' : ''}</div>`;
+}
+function renderPadrao() {
+  padraoAlterado = false;
+  const evento = $('pdEvento').value, trava = meuPerfil.podeGravar ? '' : 'disabled';
+  const produtos = evento ? produtosDoEvento(evento) : [];
+  $('loteProduto').innerHTML = opcoes([...new Set(produtos.map(p => p.produto_nome))], 'Todas as linhas');
+  if (!evento) { $('tabPadrao').innerHTML = '<tbody><tr><td class="vazio">Escolha o evento.</td></tr></tbody>'; return; }
+  $('tabPadrao').innerHTML = '<thead><tr><th>Produto no site</th><th>Lote no site</th><th class="num">Aprovados</th><th>Apelido</th><th>Lote curto</th><th>Parceiros e parte de cada um</th><th>% comissário</th></tr></thead><tbody>'
+    + produtos.map(p => {
+      const r = padrao.get(p.chave);
+      return `<tr data-chave="${esc(p.chave)}" data-produto="${p.produto_id ?? ''}" data-nome="${esc(p.produto_nome)}" data-lote="${esc(p.produto_lote)}" ${r ? '' : 'data-novo="1"'}>
+        <td>${esc(p.produto_nome)}${r ? '' : ' <span class="selo-novo">sem padrão</span>'}</td><td>${esc(p.produto_lote)}</td><td class="num">${inteiro(p.qtd)}</td>
+        <td><input class="c-apelido" value="${esc(r ? r.apelido : p.produto_nome)}" ${trava}></td>
+        <td><input class="c-lote" style="width:70px;" value="${esc(r ? r.lote_curto : loteCurtoSugerido(p.produto_lote))}" ${trava}></td>
+        <td><div class="partes">${(r?.rateio || []).map(x => htmlParte(x.parceiro, numero(x.pct))).join('')}</div>${meuPerfil.podeGravar ? '<button type="button" class="btn btn-cinza btn-sm r-mais">+ parceiro</button>' : ''}</td>
+        <td><input class="c-com" style="width:70px;" inputmode="decimal" value="${pctTela(r ? r.comissao_comissario : parametros.comissao_padrao)}" ${trava}></td></tr>`;
+    }).join('') + '</tbody>';
+}
+let eventoNaTela = '';
+$('pdEvento').onchange = () => { if (!podeDescartar()) { $('pdEvento').value = eventoNaTela; return; } eventoNaTela = $('pdEvento').value; mensagem('statusPadrao', ''); renderPadrao(); };
+const linhasPadrao = () => [...$('tabPadrao').querySelectorAll('tr[data-chave]')];
+const marcarAlterada = tr => { tr.dataset.alterada = '1'; padraoAlterado = true; };
+const acrescentarParte = (tr, parceiro, pct) => tr.querySelector('.partes').insertAdjacentHTML('beforeend', htmlParte(parceiro, pct));
+$('tabPadrao').oninput = $('tabPadrao').onchange = e => {
+  const tr = e.target.closest('tr[data-chave]'); if (!tr) return;
+  marcarAlterada(tr);
+  // o apelido digitado vale para os outros lotes do mesmo produto que ainda não têm padrão
+  if (e.target.classList.contains('c-apelido')) linhasPadrao().filter(o => o !== tr && o.dataset.nome === tr.dataset.nome && o.dataset.novo).forEach(o => { o.querySelector('.c-apelido').value = e.target.value; marcarAlterada(o); });
+};
+$('tabPadrao').onclick = e => {
+  const tr = e.target.closest('tr[data-chave]'); if (!tr) return;
+  if (e.target.classList.contains('r-tirar')) { e.target.closest('.rateio-item').remove(); marcarAlterada(tr); }
+  if (e.target.classList.contains('r-mais')) {
+    acrescentarParte(tr, '', 100);
+    const campos = tr.querySelectorAll('.r-parte');
+    campos.forEach(c => c.value = pctTexto(100 / campos.length));   // parceiros do mesmo produto dividem em partes iguais
+    marcarAlterada(tr);
+  }
+};
+$('btnAplicarTodos').onclick = () => {
+  const parceiro = $('loteParceiro').value, produto = $('loteProduto').value, com = $('loteCom').value.trim();
+  const dias = $('loteDias').value.trim() ? parseInt($('loteDias').value, 10) : 1;
+  const alvo = linhasPadrao().filter(tr => !produto || tr.dataset.nome === produto);
+  if (!alvo.length) { mensagem('statusPadrao', 'Escolha o evento.', 'erro'); return; }
+  if (!parceiro && !com) { mensagem('statusPadrao', 'Escolha o parceiro ou digite o % do comissário.', 'erro'); return; }
+  if (!(dias >= 1)) { mensagem('statusPadrao', 'Dias do evento: informe 1, 2, 3…', 'erro'); return; }
+  alvo.forEach(tr => {
+    if (parceiro) {
+      const item = [...tr.querySelectorAll('.rateio-item')].find(i => i.querySelector('.r-parceiro').value === parceiro);
+      if (item) item.querySelector('.r-parte').value = pctTexto(100 / dias); else acrescentarParte(tr, parceiro, 100 / dias);
+    }
+    if (com) tr.querySelector('.c-com').value = com;
+    marcarAlterada(tr);
+  });
+  mensagem('statusPadrao', `${alvo.length} linha(s) preenchida(s) — confira e clique em «Salvar padrão».`);
+};
+async function gravarPadrao(registros) {
+  const { data, error } = await sb.from('venda_sites_padrao_comissionamento').upsert(registros, { onConflict: 'unidade_negocio_id,evento,produto_nome,produto_lote' }).select();
+  if (error) throw new Error(error.message);
+  if (!data || data.length !== registros.length) throw new Error('nem todas as linhas foram gravadas (sem permissão).');
+  data.forEach(r => padrao.set(chaveProduto(r.evento, r.produto_nome, r.produto_lote), r));
+}
+$('btnSalvarPadrao').onclick = async () => {
+  const evento = $('pdEvento').value;
+  // linha nova também é salva, mesmo sem mexer: é o que dá apelido e lote curto ao produto
+  const alvo = linhasPadrao().filter(tr => tr.dataset.alterada || tr.dataset.novo);
+  if (!evento || !alvo.length) { mensagem('statusPadrao', evento ? 'Nada para salvar.' : 'Escolha o evento.', 'erro'); return; }
+  const registros = [];
+  for (const tr of alvo) {
+    const c = s => tr.querySelector(s).value.trim();
+    const falha = motivo => { mensagem('statusPadrao', `Linha «${tr.dataset.nome} — ${tr.dataset.lote}»: ${motivo}`, 'erro'); tr.querySelector('.c-apelido').focus(); };
+    const com = lerPct(c('.c-com'), parametros.comissao_padrao);
+    if (!c('.c-apelido') || isNaN(com)) return falha('apelido obrigatório e % do comissário de 0 a 100.');
+    const rateio = [...tr.querySelectorAll('.rateio-item')].map(i => ({ parceiro: i.querySelector('.r-parceiro').value, pct: lerParte(i.querySelector('.r-parte').value, 100) })).filter(x => x.parceiro);
+    if (rateio.some(x => isNaN(x.pct))) return falha('a parte de cada parceiro deve ser como 100, 50 ou 1/3.');
+    if (new Set(rateio.map(x => x.parceiro)).size !== rateio.length) return falha('o mesmo parceiro está repetido.');
+    if (somaDe(rateio, 'pct') > 100.01) return falha('as partes somam mais de 100%.');
+    registros.push({ unidade_negocio_id: meuPerfil.unidadeId, evento, produto_id: Number(tr.dataset.produto) || null, produto_nome: tr.dataset.nome, produto_lote: tr.dataset.lote,
+      apelido: c('.c-apelido'), lote_curto: c('.c-lote'), rateio, comissao_comissario: com, atualizado_em: new Date().toISOString() });
+  }
+  $('btnSalvarPadrao').disabled = true;
+  try {
+    await gravarPadrao(registros);
+    registrarSentinela('alteracao_padrao_comissionamento', `Salvou o padrão de comissionamento de ${registros.length} produto(s)/lote(s) do evento ${evento}`);
+    renderPadrao(); atualizar();
+    mensagem('statusPadrao', `Padrão salvo (${registros.length} linha(s)).`, 'sucesso');
+  } catch (erro) { mensagem('statusPadrao', 'Não consegui salvar: ' + erro.message, 'erro'); }
+  finally { $('btnSalvarPadrao').disabled = false; }
+};
+
+// colar da planilha: Evento_base, nomeproduto, Parceria, Nome_abreviado, percentual, lote, Escritório
+// «Evento (Loja Arena)» da planilha = evento do site; evento que ainda não vendeu entra como está
+const eventosConhecidos = () => [...new Set([...unicos('evento'), ...[...padrao.values()].map(r => r.evento)])].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+const eventoDoTexto = base => { const nome = String(base || '').replace(/\([^)]*\)\s*$/, '').trim(); return eventosConhecidos().find(e => chaveTexto(e) === chaveTexto(nome)) || nome; };
+function lerPlanilha(texto) {
+  const linhas = texto.split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t').map(c => c.trim()));
+  if (linhas.length < 2) throw new Error('Cole o cabeçalho e pelo menos uma linha, copiados direto da planilha.');
+  const cab = linhas[0].map(chaveTexto);
+  const col = inicio => cab.findIndex(c => c.startsWith(inicio));
+  const i = { evento: col('evento'), produto: col('nomeproduto'), parceria: col('parc'), apelido: col('nome abrev'), pct: col('percentual'), lote: col('lote'), parceiro: col('escrit') };
+  if (i.parceiro < 0) i.parceiro = col('parceiro');
+  const faltam = [['evento','Evento_base'], ['produto','nomeproduto'], ['apelido','Nome_abreviado']].filter(([k]) => i[k] < 0).map(x => x[1]);
+  if (faltam.length) throw new Error('Não achei a(s) coluna(s): ' + faltam.join(', ') + '.');
+  const registros = new Map(), problemas = [];
+  linhas.slice(1).forEach((c, n) => {
+    const problema = motivo => problemas.push(`Linha ${n + 2}: ${motivo}`);
+    const evento = eventoDoTexto(c[i.evento]); if (!evento) return problema('sem evento.');
+    const completo = c[i.produto] || '', corte = completo.lastIndexOf(' - ');
+    if (corte < 0) return problema(`produto «${completo}» deve vir como «Produto - Lote».`);
+    const nome = completo.slice(0, corte).trim(), lote = completo.slice(corte + 3).trim(), doEvento = produtosDoEvento(evento);
+    // produto que já vendeu usa o nome do site; o que ainda não vendeu entra como está na planilha
+    const irmao = doEvento.find(x => chaveTexto(x.produto_nome) === chaveTexto(nome));
+    const p = doEvento.find(x => chaveTexto(x.produto_nome) === chaveTexto(nome) && chaveTexto(x.produto_lote) === chaveTexto(lote))
+      || { produto_id: irmao?.produto_id ?? null, produto_nome: irmao?.produto_nome || nome, produto_lote: lote };
+    const parceria = i.parceria < 0 || norm(c[i.parceria]) === 's';
+    const escritorio = i.parceiro < 0 ? '' : (c[i.parceiro] || '');
+    if (parceria && !escritorio) return problema('parceria «S» sem escritório/parceiro.');
+    const pct = lerParte(i.pct < 0 ? '' : c[i.pct] || '', 100); if (parceria && isNaN(pct)) return problema(`percentual «${c[i.pct]}» inválido.`);
+    const k = chaveProduto(evento, p.produto_nome, p.produto_lote), salvo = padrao.get(k);
+    const antes = registros.get(k)?.rateio || (salvo?.rateio || []).map(x => ({ nome: nomeParceiro(x.parceiro), pct: numero(x.pct) }));
+    // a planilha traz um parceiro por linha: mexe só nele e mantém os outros que já estavam
+    const rateio = antes.filter(x => chaveTexto(x.nome) !== chaveTexto(escritorio));
+    if (parceria) rateio.push({ nome: escritorio, pct });
+    registros.set(k, { unidade_negocio_id: meuPerfil.unidadeId, evento, produto_id: p.produto_id, produto_nome: p.produto_nome, produto_lote: p.produto_lote,
+      apelido: c[i.apelido] || p.produto_nome, lote_curto: (i.lote >= 0 && c[i.lote]) || loteCurtoSugerido(p.produto_lote), rateio,
+      comissao_comissario: salvo ? numero(salvo.comissao_comissario) : parametros.comissao_padrao, atualizado_em: new Date().toISOString() });
+  });
+  const validos = [...registros.values()].filter(r => {
+    if (somaDe(r.rateio, 'pct') <= 100.01) return true;
+    problemas.push(`${r.produto_nome} — ${r.produto_lote}: as partes passam de 100% (${r.rateio.map(x => x.nome + ' ' + pctTexto(x.pct)).join(', ')}).`);
+    return false;
+  });
+  return { registros: validos, problemas };
+}
+$('btnColar').onclick = () => { if (!podeDescartar()) return; $('textoPlanilha').value = ''; mensagem('statusColar', ''); $('modal-colar').classList.add('aberto'); $('textoPlanilha').focus(); };
+$('btnFecharColar').onclick = () => $('modal-colar').classList.remove('aberto');
+$('btnImportarColado').onclick = async () => {
+  let lido;
+  try { lido = lerPlanilha($('textoPlanilha').value); } catch (erro) { mensagem('statusColar', erro.message, 'erro'); return; }
+  const { registros, problemas } = lido;
+  if (!registros.length) { mensagem('statusColar', 'Nenhuma linha reconhecida. ' + problemas.slice(0, 5).join(' '), 'erro'); return; }
+  const novos = [...new Map(registros.flatMap(r => r.rateio).filter(x => !parceiros.some(p => chaveTexto(p.nome) === chaveTexto(x.nome))).map(x => [chaveTexto(x.nome), x.nome])).values()];
+  if (!confirm(`Gravar o padrão de ${registros.length} produto(s)/lote(s)?${novos.length ? '\n\nParceiro(s) que serão cadastrados: ' + novos.join(', ') : ''}${problemas.length ? '\n\n' + problemas.length + ' linha(s) não reconhecida(s) ficam de fora.' : ''}`)) return;
+  $('btnImportarColado').disabled = true;
+  try {
+    for (const nome of novos) await gravarParceiro({ nome, ativo: true });
+    await gravarPadrao(registros.map(r => ({ ...r, rateio: r.rateio.map(x => ({ parceiro: parceiros.find(p => chaveTexto(p.nome) === chaveTexto(x.nome)).id, pct: x.pct })) })));
+    registrarSentinela('importacao_padrao_comissionamento', `Gravou pela planilha o padrão de ${registros.length} produto(s)/lote(s)`);
+    montarListas(); $('pdEvento').value = eventoNaTela = registros[0].evento;
+    renderParceiros(); renderPadrao(); atualizar();
+    if (problemas.length) mensagem('statusColar', `Gravadas ${registros.length} linha(s). Ficaram de fora: ${problemas.join(' ')}`, 'erro');
+    else { $('modal-colar').classList.remove('aberto'); mensagem('statusPadrao', `Padrão salvo (${registros.length} linha(s)).`, 'sucesso'); }
+  } catch (erro) { mensagem('statusColar', 'Não consegui gravar: ' + erro.message, 'erro'); }
+  finally { $('btnImportarColado').disabled = false; }
+};
+
+async function salvarParametros(novos) {
+  const { error } = await sb.from('venda_sites_parametros').upsert({ unidade_negocio_id: meuPerfil.unidadeId, ...novos }, { onConflict: 'unidade_negocio_id' });
+  if (error) { alert('Não consegui salvar: ' + error.message); montarListas(); return; }
+  parametros = novos;
+  registrarSentinela('alteracao_parametro_comissao', `Venda Sites: conta como aprovado [${novos.situacoes.join('; ')}]; comissão padrão ${novos.comissao_padrao}%`);
+  atualizar();
+}
+$('marcasSituacoes').onchange = () => salvarParametros({ comissao_padrao: parametros.comissao_padrao, situacoes: [...$('marcasSituacoes').querySelectorAll('input:checked')].map(i => i.value) });
+$('paramComissao').onchange = () => {
+  const n = lerPct($('paramComissao').value, 10);
+  if (isNaN(n)) { alert('Informe um percentual de 0 a 100.'); montarListas(); return; }
+  salvarParametros({ situacoes: parametros.situacoes, comissao_padrao: n });
+};
+
+// ---------------- exportação e PDF ----------------
+function baixarArquivo(nome, linhas) {
+  // texto que começa com = + - @ ganha apóstrofo para o Excel não executar como fórmula
+  const celula = v => typeof v === 'number' ? String(v).replace('.', ',') : '"' + String(v ?? '').replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + linhas.map(l => l.map(celula).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const nomeDeArquivo = () => 'parceria-' + chaveTexto(nomeParceiro(parceiroId)).replace(/ /g, '-') + '-' + new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+$('csvExtrato').onclick = () => {
+  const linhas = [['Evento','Parte do relatório','Produto','Lote','Tarifa','Qtd','Valor a ratear','% do parceiro','Do parceiro']];
+  montarExtrato().forEach(e => [['Comissionado', e.comissionado], ['Não comissionado', e.direto], ['Resumo geral', e.resumo]].forEach(([parte, grupos]) =>
+    grupos.forEach(g => linhas.push([e.evento, parte, g.apelido, g.lote, g.tarifa ?? '', g.qtd, centavos(g.ratear), g.pct === undefined ? '' : Number(g.pct.toFixed(4)), centavos(g.total)]))));
+  baixarArquivo(nomeDeArquivo() + '.csv', linhas);
+};
+$('csvLotes').onclick = () => baixarArquivo('produtos-por-lote.csv', [['Evento','Produto','Lote','Com comissário','Direta','Qtd','Valor vendido'], ...produtosPorLote().map(g => [g.evento, g.apelido, g.lote, g.com, g.sem, g.com + g.sem, centavos(g.valor)])]);
+$('csvComissarios').onclick = () => baixarArquivo('comissarios.csv', [['Comissário','Código','Pedidos','Ingressos','Valor vendido','Comissão'], ...porComissario().map(c => [c.nome, c.cod, c.pedidos.size, c.qtd, centavos(c.valor), centavos(c.comissao)])]);
+$('csvVendas').onclick = () => baixarArquivo('vendas.csv', [['Pedido','Compra','Cliente','Telefone','Evento','Produto','Lote','Qtd','Valor','Situação','Pagamento','Comissário','Código','Comissão'],
+  ...resultado.filter(x => casaBusca(x) && (!parceiroId || parteDo(x))).map(x => [x.v.pedido, dataBR(x.v.data), x.v.cliente_nome, x.v.cliente_telefone, x.v.evento, x.apelido, x.lote, x.v.qtd, x.v.valor, x.v.situacao, x.v.pagamento_tipo, x.temComissario ? comissarios.get(x.v.cod) : 'Venda direta', x.v.cod, x.comissao])]);
+
+const carregarScript = src => new Promise((ok, erro) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); erro(new Error('não consegui carregar o gerador de PDF (internet?).')); }; document.head.appendChild(s); });
+let pdfAtual = null; // { blob, nome }
+async function construirPdf() {
+  if (!window.jspdf) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+  const extrato = montarExtrato(), doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
+  const periodo = $('fDe').value || $('fAte').value ? `Compras de ${dataBR($('fDe').value) || 'o início'} até ${dataBR($('fAte').value) || 'hoje'}` : 'Todo o período';
+  const semFonte = s => String(s).replace(/\u00a0/g, ' ');
+  doc.setFontSize(14); doc.setFont(undefined, 'bold'); doc.text(nomeParceiro(parceiroId), 14, 14);
+  doc.setFontSize(8); doc.setFont(undefined, 'normal'); doc.text(`Somente pedidos aprovados · ${periodo} · ${meuPerfil.unidadeNome} · gerado em ${new Date().toLocaleString('pt-BR')}`, 14, 19);
+  let y = 27, eventoAnterior = '';
+  partesDoExtrato(extrato).forEach(p => {
+    const direita = {};
+    for (let i = 2; i < p.cabecalho.length; i++) direita[i] = { halign:'right' };
+    if (y > 245) { doc.addPage(); y = 14; }
+    if (p.evento !== eventoAnterior) { doc.setFontSize(12); doc.setFont(undefined, 'bold'); doc.text(p.evento, 14, y); y += 6; eventoAnterior = p.evento; }
+    doc.setFontSize(10); doc.setFont(undefined, 'bold'); doc.text(p.titulo, 14, y); doc.setFont(undefined, 'normal');
+    doc.autoTable({ startY: y + 2, head: [p.cabecalho], styles: { fontSize:8, cellPadding:1.4 }, headStyles: { fillColor:[27,67,50] }, columnStyles: direita, margin: { left:14, right:14 },
+      body: p.linhas.map(l => {
+        if (l.tipo === 'item') return l.celulas.map(semFonte);
+        const estilo = { fontStyle:'bold', fillColor: l.tipo === 'geral' ? [200,218,208] : [232,236,234] };
+        return [{ content: l.rotulo, colSpan: p.span, styles: estilo }, ...l.celulas.map(c => ({ content: semFonte(c), styles: { ...estilo, halign:'right' } }))];
+      }),
+      didParseCell: d => { if (d.section === 'head' && d.column.index > 1) d.cell.styles.halign = 'right'; } });
+    y = doc.lastAutoTable.finalY + 9;
+  });
+  const paginas = doc.getNumberOfPages();
+  for (let i = 1; i <= paginas; i++) { doc.setPage(i); doc.setFontSize(8); doc.text(`Página ${i} de ${paginas}`, 196, 290, { align:'right' }); }
+  return { blob: doc.output('blob'), nome: nomeDeArquivo() + '.pdf' };
+}
+$('btnPdf').onclick = async () => {
+  $('btnPdf').disabled = true;
+  try { pdfAtual = await construirPdf(); $('pdfNome').textContent = pdfAtual.nome; $('modal-pdf').classList.add('aberto'); }
+  catch (erro) { alert('Não consegui gerar o PDF: ' + erro.message); }
+  finally { $('btnPdf').disabled = false; }
+};
+const abrirBlob = baixar => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(pdfAtual.blob);
+  if (baixar) a.download = pdfAtual.nome; else { a.target = '_blank'; a.rel = 'noopener'; }
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+$('btnPdfVer').onclick = () => abrirBlob(false);
+$('btnPdfBaixar').onclick = () => abrirBlob(true);
+$('btnPdfEnviar').onclick = async () => {
+  const arquivo = new File([pdfAtual.blob], pdfAtual.nome, { type:'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files:[arquivo] })) { try { await navigator.share({ files:[arquivo], title: pdfAtual.nome }); } catch (e) { /* cancelado */ } }
+  else { abrirBlob(true); alert('Este navegador não compartilha arquivos: o PDF foi baixado para você anexar.'); }
+};
+$('btnFecharPdf').onclick = () => $('modal-pdf').classList.remove('aberto');
+
+// ---------------- baixar vendas ----------------
+let acessoSite = null; // { url, token }
+async function carregarAcesso() {
+  const unidade = meuPerfil.unidadeId;
+  const { data } = await sb.from('venda_sites_credenciais').select('url, token').eq('unidade_negocio_id', unidade).maybeSingle();
+  if (unidade !== meuPerfil.unidadeId) return;
+  acessoSite = data || null;
+  $('cfgUrl').value = acessoSite?.url || '';
+  $('cfgToken').value = '';
+  $('cfgToken').placeholder = acessoSite ? 'token guardado — preencha só para trocar' : 'cole o token';
+}
+$('btnSalvarAcesso').onclick = async () => {
+  const url = $('cfgUrl').value.trim(), digitado = $('cfgToken').value.trim();
+  if (!/^https:\/\//.test(url)) { mensagem('statusAcesso', 'O endereço precisa começar com https://', 'erro'); return; }
+  // endereço de outro site exige o token de novo: o token guardado não é enviado para um lugar diferente
+  const mesmoSite = acessoSite && new URL(url).origin === new URL(acessoSite.url).origin;
+  const token = digitado || (mesmoSite ? acessoSite.token : '');
+  if (!token) { mensagem('statusAcesso', 'Informe o token.', 'erro'); return; }
+  const { error } = await sb.from('venda_sites_credenciais').upsert({ unidade_negocio_id: meuPerfil.unidadeId, url, token, atualizado_em: new Date().toISOString() }, { onConflict: 'unidade_negocio_id' });
+  if (error) { mensagem('statusAcesso', 'Não consegui salvar: ' + error.message, 'erro'); return; }
+  registrarSentinela('alteracao_acesso_site', 'Alterou o acesso ao site de vendas: ' + url);
+  await carregarAcesso();
+  mensagem('statusAcesso', 'Acesso salvo.', 'sucesso');
+};
+
+function linhaDoSite(i, unidade, momento) {
+  const data = String(i.data_compra || '');
+  const detalhe = (Array.isArray(i.status_detalhe) ? i.status_detalhe : [i.status_detalhe]).map(limpo).filter(Boolean);
+  return {
+    unidade_negocio_id: unidade, pedido: limpo(i.pedido), produto_id: Math.trunc(numero(i.produto_id)),
+    data_compra: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]) \d{2}:\d{2}:\d{2}$/.test(data) ? data : null,
+    evento: limpo(i.evento), produto_nome: limpo(i.produto_nome), produto_tipo: limpo(i.produto_tipo), produto_lote: limpo(i.produto_lote),
+    quantidade: Math.trunc(numero(i.produto_quantidade)), valor: numero(i.produto_valor), valor_pedido: numero(i.valor),
+    valor_pendente: numero(i.valor_pendente), valor_credito: numero(i.valor_credito),
+    status: limpo(i.status), status_detalhe: detalhe, pagamento_tipo: limpo(i.pagamento_tipo) || null,
+    comissario: limpo(i.comissario), comissario_nome: limpo(i.comissario_nome) || null,
+    cliente_cpf: limpo(i.cliente_cpf) || null, cliente_nome: limpo(i.cliente_nome) || null, cliente_email: limpo(i.cliente_email) || null,
+    cliente_telefone: limpo(i.cliente_telefone) || null, cliente_cidade: limpo(i.cliente_cidade) || null, cliente_estado: limpo(i.cliente_estado) || null,
+    cliente_nascimento: limpo(i.cliente_nascimento) || null,
+    boletos: Array.isArray(i.pagamento_boletos) && i.pagamento_boletos.length ? i.pagamento_boletos : null,
+    no_site: true, baixado_em: momento
+  };
+}
+window.addEventListener('beforeunload', e => { if (ocupado) { e.preventDefault(); e.returnValue = ''; } });
+$('btnBaixar').onclick = async () => {
+  if (ocupado) return;
+  if (!acessoSite) { mensagem('statusBaixar', 'Primeiro salve o endereço e o token em «Acesso ao site».', 'erro'); return; }
+  const unidade = meuPerfil.unidadeId, momento = new Date().toISOString();
+  ocupado = true; $('btnBaixar').disabled = true;
+  let gravadas = 0;
+  try {
+    mensagem('statusBaixar', 'Buscando no site… pode levar um minuto.');
+    // quem busca é a função do Supabase: o site não deixa o navegador enviar o token
+    const { data: dados, error: falhaBusca } = await sb.functions.invoke('venda-sites-baixar', { body: { unidadeId: unidade } });
+    if (falhaBusca) {
+      const r = falhaBusca.context;
+      const motivo = r && typeof r.json === 'function' ? await r.json().catch(() => ({})) : {};
+      throw new Error(motivo.erro || (r && r.status && r.status !== 404 ? 'a função de baixa respondeu ' + r.status + '.'
+        : 'não consegui chamar a função «venda-sites-baixar» (ela foi publicada no Supabase? há internet?).'));
+    }
+    if (!Array.isArray(dados) || !dados.length) throw new Error('o site não devolveu pedidos.');
+    if (!('pedido' in dados[0]) || !('produto_id' in dados[0]) || !('produto_valor' in dados[0])) throw new Error('o site mudou o formato dos dados.');
+    // uma linha por pedido + produto (se o site repetir, soma)
+    const mapa = new Map();
+    dados.forEach(i => {
+      const l = linhaDoSite(i, unidade, momento); if (!l.pedido) return;
+      const k = l.pedido + '|' + l.produto_id, antes = mapa.get(k);
+      if (antes) { antes.quantidade += l.quantidade; antes.valor = centavos(antes.valor + l.valor); } else mapa.set(k, l);
+    });
+    const linhas = [...mapa.values()];
+    if (!linhas.length) throw new Error('o site não devolveu pedidos.');
+    for (let de = 0; de < linhas.length; de += LOTE_GRAVACAO) {
+      const lote = linhas.slice(de, de + LOTE_GRAVACAO);
+      const { error } = await sb.from('venda_sites_pedidos').upsert(lote, { onConflict: 'unidade_negocio_id,pedido,produto_id' });
+      if (error) throw new Error(error.message);
+      gravadas += lote.length;
+      mensagem('statusBaixar', `Gravando… ${inteiro(gravadas)} de ${inteiro(linhas.length)} linhas.`);
+    }
+    // o que é dos mesmos eventos e não veio agora deixa de contar (não é apagado; volta se o site devolver)
+    const eventos = [...new Set(linhas.map(l => l.evento))];
+    const fora = await sb.from('venda_sites_pedidos').update({ no_site: false }).eq('unidade_negocio_id', unidade).eq('no_site', true).in('evento', eventos).lt('baixado_em', momento).select('pedido');
+    if (fora.error) throw new Error(fora.error.message);
+    const pedidos = new Set(linhas.map(l => l.pedido)).size, saiu = (fora.data || []).length;
+    await sb.from('venda_sites_importacoes').insert({ unidade_negocio_id: unidade, baixado_em: momento, operador: meuPerfil.email, linhas: linhas.length, pedidos, fora_do_site: saiu });
+    registrarSentinela('baixa_vendas_site', `Baixou ${linhas.length} linhas (${pedidos} pedidos) do site de vendas${saiu ? '; ' + saiu + ' linha(s) saíram do site' : ''}`);
+    mensagem('statusBaixar', `Pronto: ${inteiro(pedidos)} pedidos (${inteiro(linhas.length)} linhas)${saiu ? '. ' + inteiro(saiu) + ' linha(s) que não vieram mais do site deixaram de contar' : ''}.`, 'sucesso');
+    await carregarImportacoes(); await carregarDados();
+  } catch (erro) {
+    const texto = /failed to fetch/i.test(erro.message) ? 'a conexão caiu.' : erro.message;
+    mensagem('statusBaixar', 'Não consegui baixar: ' + texto + (gravadas ? ' A baixa ficou incompleta — rode de novo.' : ''), 'erro');
+  } finally { ocupado = false; $('btnBaixar').disabled = false; }
+};
+async function carregarImportacoes() {
+  const unidade = meuPerfil.unidadeId;
+  const { data } = await sb.from('venda_sites_importacoes').select('*').eq('unidade_negocio_id', unidade).order('baixado_em', { ascending:false }).limit(10);
+  if (unidade !== meuPerfil.unidadeId) return;
+  $('tabImportacoes').innerHTML = !data || !data.length ? '<tbody><tr><td class="vazio">Nenhuma baixa ainda.</td></tr></tbody>'
+    : '<thead><tr><th>Quando</th><th>Quem</th><th class="num">Pedidos</th><th class="num">Linhas</th><th class="num">Saíram do site</th></tr></thead><tbody>'
+      + data.map(i => `<tr><td>${dataHoraBR(i.baixado_em)}</td><td>${esc(i.operador)}</td><td class="num">${inteiro(i.pedidos)}</td><td class="num">${inteiro(i.linhas)}</td><td class="num">${inteiro(i.fora_do_site)}</td></tr>`).join('') + '</tbody>';
+}
+
+// ---------------- permissões (só o principal) ----------------
+async function carregarPermissoes() {
+  const unidade = meuPerfil.unidadeId, caixa = $('listaPermissoes');
+  caixa.innerHTML = '<div class="vazio">Carregando…</div>';
+  const [v, p] = await Promise.all([
+    sb.from('servir_unidade_usuarios').select('user_id, eh_principal').eq('unidade_negocio_id', unidade),
+    sb.from('servir_papeis_usuario').select('user_id, papel').eq('unidade_negocio_id', unidade).eq('modulo', MODULO)
+  ]);
+  if (v.error || p.error) { caixa.innerHTML = `<div class="vazio">Erro ao carregar: ${esc((v.error || p.error).message)}</div>`; return; }
+  const papeis = new Map((p.data || []).map(x => [x.user_id, x.papel]));
+  const usuarios = await Promise.all((v.data || []).map(async u => {
+    const r = await sb.rpc('fn_obter_email_usuario', { p_user_id: u.user_id });
+    return { id: u.user_id, principal: !!u.eh_principal, email: r.data || 'E-mail indisponível', papel: papeis.get(u.user_id) || '' };
+  }));
+  if (unidade !== meuPerfil.unidadeId) return;
+  usuarios.sort((a,b) => (b.principal - a.principal) || a.email.localeCompare(b.email));
+  caixa.innerHTML = '<div class="tabela-scroll"><table class="tabela"><thead><tr><th>Usuário</th><th>Acesso</th></tr></thead><tbody>'
+    + usuarios.map(u => `<tr><td>${esc(u.email)}</td><td>${u.principal ? 'Principal — acesso completo' : `<select data-user="${esc(u.id)}" data-email="${esc(u.email)}" data-antes="${esc(u.papel)}">
+        <option value="" ${u.papel ? '' : 'selected'}>Sem acesso</option>
+        <option value="consulta" ${u.papel === 'consulta' ? 'selected' : ''}>Consulta (só vê)</option>
+        <option value="administrador" ${u.papel === 'administrador' ? 'selected' : ''}>Administrador (baixa vendas e altera o padrão)</option></select>`}</td></tr>`).join('')
+    + '</tbody></table></div>';
+}
+$('listaPermissoes').onchange = async e => {
+  const s = e.target.closest('select[data-user]'); if (!s) return;
+  const chave = { unidade_negocio_id: meuPerfil.unidadeId, user_id: s.dataset.user, modulo: MODULO };
+  const { error } = s.value
+    ? await sb.from('servir_papeis_usuario').upsert({ ...chave, papel: s.value }, { onConflict: 'unidade_negocio_id,user_id,modulo' })
+    : await sb.from('servir_papeis_usuario').delete().match(chave);
+  if (error) { alert('Não consegui salvar a permissão: ' + error.message); s.value = s.dataset.antes; return; }
+  s.dataset.antes = s.value;
+  registrarSentinela('alteracao_permissao', `Venda Sites: acesso de ${s.dataset.email} passou a ser "${s.value || 'sem acesso'}"`);
+};
+
+// ---------------- ajuda ----------------
+const AJUDA_VENDA_SITES = {
+  ultimaRevisao: '23/12/2026',
+  secoes: [
+    { id:'geral', titulo:'Visão geral', corpo:`<p>O <strong>Venda Sites</strong> traz para o Servir as vendas de ingressos e passaportes feitas no site.</p>
+      <ul><li><strong>Baixar vendas</strong>: busca os pedidos no site e grava aqui.</li><li><strong>Parceiros de eventos</strong>: quem tem parceria nas vendas.</li><li><strong>Padrão de comissionamento</strong>: apelido, parceiro e percentuais de cada produto e lote.</li><li><strong>Comissões Parceiros</strong>: extrato de cada parceiro e outras leituras das vendas.</li></ul>
+      <p>As vendas têm dados pessoais de clientes: não envie planilhas a quem não precisa.</p>` },
+    { id:'baixar', titulo:'Baixar vendas', corpo:`<ul><li>Salve uma vez o <strong>endereço</strong> e o <strong>token</strong> fornecidos pelo site. Para trocar o site, informe o token de novo.</li>
+      <li><strong>Baixar vendas agora</strong> atualiza o que já existe e inclui o que é novo — não duplica.</li>
+      <li>Uma linha que não vem mais do site (nos mesmos eventos) deixa de contar, mas não é apagada.</li>
+      <li>Não feche a página durante a baixa. Se ficar incompleta, rode de novo.</li>
+      <li>Os relatórios usam o que foi baixado por último: baixe antes de fechar com o parceiro.</li></ul>` },
+    { id:'parceiros', titulo:'Parceiros de eventos', corpo:`<p>Cadastre o escritório, artista ou empresa que tem parceria. Quem não atua mais fica <strong>Inativo</strong> (o histórico continua).</p>` },
+    { id:'padrao', titulo:'Padrão de comissionamento', corpo:`<ul><li>Escolha o evento: aparecem os produtos e lotes que têm venda.</li>
+      <li><strong>Apelido</strong> e <strong>lote curto</strong> são os nomes que saem nos relatórios. Lotes com o mesmo apelido e lote curto são somados.</li>
+      <li><strong>Parceiros e parte de cada um</strong>: 1 dia de evento = 100%; 2 dias com bandas parceiras = 50% cada; 3 dias = 1/3. Ingresso de um dia só: 100% da banda daquele dia. Sem parceiro = produto fora da parceria.</li>
+      <li><strong>Aplicar nas linhas</strong> preenche o evento todo (ou um produto) com o parceiro e a parte pelos dias.</li>
+      <li><strong>% comissário</strong>: a comissão do indicador sai antes do rateio (tarifa net); não faz parte do valor do evento.</li>
+      <li>Lote novo aparece como <strong>sem padrão</strong>: salve o padrão para ele entrar no extrato.</li>
+      <li><strong>Colar da planilha</strong>: copie da sua planilha com o cabeçalho (Evento_base, nomeproduto, Parceria, Nome_abreviado, percentual, lote, Escritório). Produto ou lote que ainda não vendeu também entra: o «nomeproduto» deve ser igual ao do site.</li>
+      <li><strong>O que conta como aprovado</strong>: de início, «Liberado» e «Documentação pendente» (a meia-entrada fica assim até entregar o documento).</li></ul>` },
+    { id:'comissoes', titulo:'Comissões Parceiros', corpo:`<ul><li><strong>Extrato do parceiro</strong>: só pedidos aprovados. Vendas com comissário pela tarifa net, diretas pelo valor cheio e resumo por produto e lote, separado por evento. Com parte menor que 100%, mostra o valor a ratear e o que cabe ao parceiro.</li>
+      <li><strong>Comissário</strong> é o código só com números. Texto digitado no lugar do código conta como venda direta.</li>
+      <li><strong>Produtos por lote</strong>: tudo o que foi aprovado, com ou sem parceria.</li>
+      <li><strong>Por comissário</strong>: quanto cada um vendeu e a comissão.</li>
+      <li>As datas filtram pela compra. Para fechar um período, preencha «Compra de» e «até».</li></ul>` },
+    { id:'permissoes', titulo:'Permissões', corpo:`<ul><li><strong>Sem acesso</strong> é o padrão.</li><li><strong>Consulta</strong>: vê os relatórios e exporta.</li><li><strong>Administrador</strong>: também baixa as vendas e altera parceiros e padrão.</li></ul>` }
+  ]
+};
+function mostrarAjuda(id) {
+  const s = AJUDA_VENDA_SITES.secoes.find(x => x.id === id) || AJUDA_VENDA_SITES.secoes[0];
+  document.querySelectorAll('.modal-ajuda-nav-item').forEach(b => b.classList.toggle('ativo', b.dataset.secao === s.id));
+  $('ajudaConteudo').innerHTML = `<h4>${esc(s.titulo)}</h4>${s.corpo}<p style="color:var(--muted); font-size:.76rem;">Última revisão: ${AJUDA_VENDA_SITES.ultimaRevisao}</p>`;
+}
+$('btnAjudaModulo').onclick = () => {
+  $('ajudaNav').innerHTML = AJUDA_VENDA_SITES.secoes.map(s => `<button class="modal-ajuda-nav-item" data-secao="${s.id}">${esc(s.titulo)}</button>`).join('');
+  document.querySelectorAll('.modal-ajuda-nav-item').forEach(b => b.onclick = () => mostrarAjuda(b.dataset.secao));
+  mostrarAjuda(document.querySelector('.tab-app-btn.active')?.dataset.appTab);
+  $('modal-ajuda').classList.add('aberto');
+};
+$('btnFecharAjuda').onclick = () => $('modal-ajuda').classList.remove('aberto');
+
+aoEntrar();
+</script>
+</body>
+</html>
