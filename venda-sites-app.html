@@ -97,6 +97,13 @@
   .rateio-item{ display:flex; gap:5px; margin-bottom:5px; align-items:center; }
   table.tabela tr.total-produto td{ font-weight:700; background:#EEF0F1; }
   table.tabela tr.total-geral td{ font-weight:700; background:var(--brand-soft); }
+  table.tabela.lado{ font-size:.74rem; }
+  table.tabela.lado th, table.tabela.lado td{ padding:5px 6px; }
+  table.tabela.lado td.num, table.tabela.lado th.num{ white-space:nowrap; }
+  table.tabela.lado th.faixa{ text-align:center; background:#D6DEE8; color:var(--ink); }
+  table.tabela.lado th.faixa.amarela{ background:#FFE599; text-align:left; }
+  table.tabela.lado .vao{ width:12px; padding:0; border:none; background:transparent; }
+  table.tabela.lado.resumo{ width:auto; min-width:48%; }
   .selo-novo{ font-size:.66rem; font-weight:700; color:var(--accent-ink); background:#FEF3E2; padding:2px 7px; border-radius:10px; white-space:nowrap; }
   textarea{ border:1.5px solid var(--border); border-radius:9px; padding:8px; }
   .modal-ajuda-head{ display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid var(--border); }
@@ -616,36 +623,64 @@ function montarExtrato() {
     return { evento, parcial: [...comissionado, ...direto].some(g => Math.abs(g.pct - 100) > 0.001), comissionado, direto, resumo };
   });
 }
-// com parte menor que 100% aparecem o valor a ratear, a parte e o que cabe ao parceiro
-function tabelaDoBloco(grupos, rotuloTarifa, parcial) {
-  const cabecalho = ['Produto','Lote', ...(rotuloTarifa ? [rotuloTarifa] : []), 'Qtd', ...(parcial ? ['Valor a ratear', ...(rotuloTarifa ? ['Parte'] : []), 'Do parceiro'] : ['Subtotal'])];
-  const valores = (lista, parte) => [inteiro(somaDe(lista, 'qtd')), ...(parcial ? [formatarMoeda(somaDe(lista, 'ratear')), ...(rotuloTarifa ? [parte] : [])] : []), formatarMoeda(somaDe(lista, 'total'))];
-  const linhas = [];
-  [...new Set(grupos.map(g => g.apelido))].forEach(apelido => {
-    const doProduto = grupos.filter(g => g.apelido === apelido);
-    doProduto.forEach(g => linhas.push({ tipo:'item', celulas: [g.apelido, g.lote, ...(rotuloTarifa ? [formatarMoeda(g.tarifa)] : []), ...valores([g], rotuloTarifa ? pctTexto(g.pct) : '')] }));
-    linhas.push({ tipo:'produto', rotulo:'Total: ' + apelido, celulas: valores(doProduto, '') });
+// Desenho do relatório entregue ao parceiro: venda direta à ESQUERDA, comissionada à DIREITA, com o
+// mesmo produto e lote na mesma linha, totais dos dois lados e o resumo geral embaixo.
+// Com parte menor que 100% entram as colunas «A ratear», «Parte» e «Do parceiro».
+const FORMATO_TELA = { valor: formatarMoeda, tarifa: n => numero(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), qtd: inteiro, parte: pctTexto };
+const FORMATO_EXCEL = { valor: centavos, tarifa: n => n, qtd: n => n, parte: pctTexto };
+function ladoALado(e, f) {
+  const colunas = tarifa => ['Produto', 'Lote', tarifa, 'Qtd', ...(e.parcial ? ['A ratear', 'Parte', 'Do parceiro'] : ['Subtotal'])];
+  const n = colunas('').length;
+  const item = (g, apelido, lote) => [apelido, lote, g ? f.tarifa(g.tarifa) : '—', f.qtd(g ? g.qtd : 0),
+    ...(e.parcial ? [f.valor(g ? g.ratear : 0), g ? f.parte(g.pct) : '', f.valor(g ? g.total : 0)] : [f.valor(g ? g.total : 0)])];
+  const total = lista => [f.qtd(somaDe(lista, 'qtd')), ...(e.parcial ? [f.valor(somaDe(lista, 'ratear')), '', f.valor(somaDe(lista, 'total'))] : [f.valor(somaDe(lista, 'total'))])];
+  const todos = [...e.direto, ...e.comissionado].sort(porProdutoLote), linhas = [];
+  [...new Set(todos.map(g => g.apelido))].forEach(apelido => {
+    const doProduto = l => l.filter(g => g.apelido === apelido);
+    [...new Set(doProduto(todos).map(g => g.lote))].forEach(lote => {
+      const esq = e.direto.filter(g => g.apelido === apelido && g.lote === lote), dir = e.comissionado.filter(g => g.apelido === apelido && g.lote === lote);
+      for (let i = 0; i < Math.max(esq.length, dir.length); i++) linhas.push({ tipo:'item', esq: item(esq[i], apelido, lote), dir: item(dir[i], apelido, lote) });
+    });
+    linhas.push({ tipo:'produto', rotulo:'Total: ' + apelido, esq: total(doProduto(e.direto)), dir: total(doProduto(e.comissionado)) });
   });
-  linhas.push({ tipo:'geral', rotulo:'Total aprovado', celulas: valores(grupos, '') });
-  return { cabecalho, span: rotuloTarifa ? 3 : 2, linhas };
+  linhas.push({ tipo:'geral', rotulo:'Total aprovado', esq: total(e.direto), dir: total(e.comissionado) });
+  return { n, titulos: ['E-commerce não comissionado', 'E-commerce comissionado'], colunas: [colunas('Venda direta'), colunas('Tarifa net')], linhas };
 }
-function partesDoExtrato(extrato) {
-  return extrato.flatMap(e => [['E-commerce comissionado', e.comissionado, 'Tarifa net'], ['E-commerce não comissionado', e.direto, 'Venda direta'], ['Resumo geral das vendas', e.resumo, null]]
-    .filter(p => p[1].length).map(([titulo, grupos, tarifa]) => ({ evento: e.evento, titulo, ...tabelaDoBloco(grupos, tarifa, e.parcial) })));
+function resumoGeral(e, f) {
+  const colunas = ['Produto', 'Lote', 'Qtd', ...(e.parcial ? ['A ratear', 'Do parceiro'] : ['Valor'])];
+  const valores = lista => [f.qtd(somaDe(lista, 'qtd')), ...(e.parcial ? [f.valor(somaDe(lista, 'ratear'))] : []), f.valor(somaDe(lista, 'total'))];
+  const linhas = [];
+  [...new Set(e.resumo.map(g => g.apelido))].forEach(apelido => {
+    const doProduto = e.resumo.filter(g => g.apelido === apelido);
+    doProduto.forEach(g => linhas.push({ tipo:'item', celulas: [apelido, g.lote, ...valores([g])] }));
+    linhas.push({ tipo:'produto', rotulo:'Total produto: ' + apelido, celulas: valores(doProduto) });
+  });
+  linhas.push({ tipo:'geral', rotulo:'Total aprovado', celulas: valores(e.resumo) });
+  return { colunas, linhas };
+}
+function htmlExtrato(e) {
+  const l = ladoALado(e, FORMATO_TELA), r = resumoGeral(e, FORMATO_TELA), vao = '<td class="vao"></td>';
+  const td = (lista, desde) => lista.map((c,i) => `<td class="${i >= desde ? 'num' : 'txt'}">${esc(c)}</td>`).join('');
+  const th = lista => lista.map((c,i) => `<th class="${i > 1 ? 'num' : ''}">${c}</th>`).join('');
+  const lado = (linha, x) => linha.tipo === 'item' ? td(x, 2) : `<td colspan="3" class="txt">${esc(linha.rotulo)}</td>${td(x, 0)}`;
+  return `<h2 style="margin:20px 0 8px; color:var(--brand);">${esc(e.evento)}</h2>
+    <div style="overflow-x:auto;"><table class="tabela lado"><thead>
+      <tr><th class="faixa" colspan="${l.n}">${l.titulos[0]}</th><th class="vao"></th><th class="faixa" colspan="${l.n}">${l.titulos[1]}</th></tr>
+      <tr>${th(l.colunas[0])}<th class="vao"></th>${th(l.colunas[1])}</tr></thead><tbody>
+      ${l.linhas.map(x => `<tr class="${x.tipo === 'item' ? '' : 'total-' + x.tipo}">${lado(x, x.esq)}${vao}${lado(x, x.dir)}</tr>`).join('')}
+    </tbody></table></div>
+    <div style="overflow-x:auto; margin-top:16px;"><table class="tabela lado resumo"><thead>
+      <tr><th class="faixa amarela" colspan="${r.colunas.length}">${esc(nomeParceiro(parceiroId))} — Resumo geral das vendas</th></tr><tr>${th(r.colunas)}</tr></thead><tbody>
+      ${r.linhas.map(x => x.tipo === 'item' ? `<tr>${td(x.celulas, 2)}</tr>` : `<tr class="total-${x.tipo}"><td colspan="2" class="txt">${esc(x.rotulo)}</td>${td(x.celulas, 0)}</tr>`).join('')}
+    </tbody></table></div>`;
 }
 function renderExtrato() {
   const extrato = parceiroId ? montarExtrato() : [];
   const tem = extrato.length > 0;
   $('btnPdf').disabled = $('csvExtrato').disabled = !tem;
   $('extratoTitulo').textContent = tem ? nomeParceiro(parceiroId) : '';
-  if (!tem) { $('corpoExtrato').innerHTML = `<div class="vazio">${parceiroId ? 'Nenhuma venda aprovada desse parceiro com esses filtros.' : 'Escolha o parceiro do evento no filtro acima.'}</div>`; return; }
-  let eventoAnterior = '';
-  $('corpoExtrato').innerHTML = partesDoExtrato(extrato).map(p => {
-    const titulo = p.evento !== eventoAnterior ? `<h2 style="margin:20px 0 0; color:var(--brand);">${esc(p.evento)}</h2>` : ''; eventoAnterior = p.evento;
-    const celulas = (lista, desde) => lista.map((c,i) => `<td class="${i >= desde ? 'num' : ''}">${esc(c)}</td>`).join('');
-    return titulo + `<h2 style="margin-top:14px;">${p.titulo}</h2><div style="overflow-x:auto;"><table class="tabela"><thead><tr>${p.cabecalho.map((c,i) => `<th class="${i > 1 ? 'num' : ''}">${c}</th>`).join('')}</tr></thead><tbody>`
-      + p.linhas.map(l => l.tipo === 'item' ? `<tr>${celulas(l.celulas, 2)}</tr>` : `<tr class="total-${l.tipo}"><td colspan="${p.span}">${esc(l.rotulo)}</td>${celulas(l.celulas, 0)}</tr>`).join('') + '</tbody></table></div>';
-  }).join('');
+  $('corpoExtrato').innerHTML = tem ? extrato.map(htmlExtrato).join('')
+    : `<div class="vazio">${parceiroId ? 'Nenhuma venda aprovada desse parceiro com esses filtros.' : 'Escolha o parceiro do evento no filtro acima.'}</div>`;
 }
 
 // ---------------- telas de comissão ----------------
@@ -966,9 +1001,16 @@ function baixarArquivo(nome, linhas) {
 }
 const nomeDeArquivo = () => 'parceria-' + chaveTexto(nomeParceiro(parceiroId)).replace(/ /g, '-') + '-' + new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
 $('csvExtrato').onclick = () => {
-  const linhas = [['Evento','Parte do relatório','Produto','Lote','Tarifa','Qtd','Valor a ratear','% do parceiro','Do parceiro']];
-  montarExtrato().forEach(e => [['Comissionado', e.comissionado], ['Não comissionado', e.direto], ['Resumo geral', e.resumo]].forEach(([parte, grupos]) =>
-    grupos.forEach(g => linhas.push([e.evento, parte, g.apelido, g.lote, g.tarifa ?? '', g.qtd, centavos(g.ratear), g.pct === undefined ? '' : Number(g.pct.toFixed(4)), centavos(g.total)]))));
+  const linhas = [];
+  montarExtrato().forEach(e => {
+    const l = ladoALado(e, FORMATO_EXCEL), r = resumoGeral(e, FORMATO_EXCEL), vazias = n => Array(n).fill('');
+    const lado = (linha, x) => linha.tipo === 'item' ? x : [linha.rotulo, '', '', ...x];
+    linhas.push([nomeParceiro(parceiroId), e.evento], [l.titulos[0], ...vazias(l.n - 1), '', l.titulos[1]], [...l.colunas[0], '', ...l.colunas[1]]);
+    l.linhas.forEach(x => linhas.push([...lado(x, x.esq), '', ...lado(x, x.dir)]));
+    linhas.push([], ['Resumo geral das vendas'], r.colunas);
+    r.linhas.forEach(x => linhas.push(x.tipo === 'item' ? x.celulas : [x.rotulo, '', ...x.celulas]));
+    linhas.push([]);
+  });
   baixarArquivo(nomeDeArquivo() + '.csv', linhas);
 };
 $('csvLotes').onclick = () => baixarArquivo('produtos-por-lote.csv', [['Evento','Produto','Lote','Com comissário','Direta','Qtd','Valor vendido'], ...produtosPorLote().map(g => [g.evento, g.apelido, g.lote, g.com, g.sem, g.com + g.sem, centavos(g.valor)])]);
@@ -981,29 +1023,58 @@ let pdfAtual = null; // { blob, nome }
 async function construirPdf() {
   if (!window.jspdf) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   if (!window.jspdf.jsPDF.API.autoTable) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
-  const extrato = montarExtrato(), doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' });
-  const periodo = $('fDe').value || $('fAte').value ? `Compras de ${dataBR($('fDe').value) || 'o início'} até ${dataBR($('fAte').value) || 'hoje'}` : 'Todo o período';
+  const extrato = montarExtrato(), parcial = extrato.some(e => e.parcial);
+  // um dia (100%) cabe em pé, como o modelo; com rateio há mais colunas e a folha vai deitada
+  const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4', orientation: parcial ? 'landscape' : 'portrait' });
+  const largura = doc.internal.pageSize.getWidth(), altura = doc.internal.pageSize.getHeight(), margem = 8, vao = 2;
   const semFonte = s => String(s).replace(/\u00a0/g, ' ');
-  doc.setFontSize(14); doc.setFont(undefined, 'bold'); doc.text(nomeParceiro(parceiroId), 14, 14);
-  doc.setFontSize(8); doc.setFont(undefined, 'normal'); doc.text(`Somente pedidos aprovados · ${periodo} · ${meuPerfil.unidadeNome} · gerado em ${new Date().toLocaleString('pt-BR')}`, 14, 19);
-  let y = 27, eventoAnterior = '';
-  partesDoExtrato(extrato).forEach(p => {
-    const direita = {};
-    for (let i = 2; i < p.cabecalho.length; i++) direita[i] = { halign:'right' };
-    if (y > 245) { doc.addPage(); y = 14; }
-    if (p.evento !== eventoAnterior) { doc.setFontSize(12); doc.setFont(undefined, 'bold'); doc.text(p.evento, 14, y); y += 6; eventoAnterior = p.evento; }
-    doc.setFontSize(10); doc.setFont(undefined, 'bold'); doc.text(p.titulo, 14, y); doc.setFont(undefined, 'normal');
-    doc.autoTable({ startY: y + 2, head: [p.cabecalho], styles: { fontSize:8, cellPadding:1.4 }, headStyles: { fillColor:[27,67,50] }, columnStyles: direita, margin: { left:14, right:14 },
-      body: p.linhas.map(l => {
-        if (l.tipo === 'item') return l.celulas.map(semFonte);
-        const estilo = { fontStyle:'bold', fillColor: l.tipo === 'geral' ? [200,218,208] : [232,236,234] };
-        return [{ content: l.rotulo, colSpan: p.span, styles: estilo }, ...l.celulas.map(c => ({ content: semFonte(c), styles: { ...estilo, halign:'right' } }))];
-      }),
-      didParseCell: d => { if (d.section === 'head' && d.column.index > 1) d.cell.styles.halign = 'right'; } });
-    y = doc.lastAutoTable.finalY + 9;
+  const periodo = $('fDe').value || $('fAte').value ? `Compras de ${dataBR($('fDe').value) || 'o início'} até ${dataBR($('fAte').value) || 'hoje'}` : 'Todo o período';
+  const CINZA_TITULO = [214,222,232], AMARELO = [255,229,153], ESTILO_TOTAL = { produto: [208,208,208], geral: [255,255,255] };
+  const cel = (c, extra) => ({ content: semFonte(c), styles: extra });
+  doc.setFontSize(13); doc.setFont(undefined, 'bold'); doc.text(nomeParceiro(parceiroId), margem, 11);
+  doc.setFontSize(7.5); doc.setFont(undefined, 'normal'); doc.text(`Somente pedidos aprovados · ${periodo} · ${meuPerfil.unidadeNome} · gerado em ${new Date().toLocaleString('pt-BR')}`, margem, 15.5);
+  let y = 19;
+  extrato.forEach((e, indice) => {
+    if (indice && y > altura - 80) { doc.addPage(); y = 12; }
+    const l = ladoALado(e, FORMATO_TELA), r = resumoGeral(e, FORMATO_TELA);
+    const meia = (largura - 2 * margem - vao) / 2;
+    const medidas = e.parcial ? [null, 9, 14, 11, 24, 11, 25] : [null, 9, 14, 10, 25];
+    medidas[0] = meia - medidas.slice(1).reduce((a, b) => a + b, 0);
+    const colunas = {};
+    [...medidas, vao, ...medidas].forEach((w, i) => colunas[i] = { cellWidth: w, halign: (i % (l.n + 1)) > 1 && i !== l.n ? 'right' : 'left' });
+    const branco = { content:'', styles:{ fillColor:[255,255,255], lineWidth:0 } };
+    const titulo = t => ({ content: `${t}  ·  ${e.evento}`, colSpan: l.n, styles: { halign:'center', fillColor: CINZA_TITULO } });
+    const nomes = lista => lista.map((c, i) => cel(c, { halign: i > 1 ? 'right' : 'left' }));
+    const lado = (linha, x) => {
+      if (linha.tipo === 'item') return x.map(semFonte);
+      const estilo = { fontStyle:'bold', fillColor: ESTILO_TOTAL[linha.tipo] };
+      return [{ content: linha.rotulo, colSpan: 3, styles: estilo }, ...x.map(c => cel(c, { ...estilo, halign:'right' }))];
+    };
+    doc.autoTable({ startY: y, theme:'plain', margin: { left: margem, right: margem, top: 10, bottom: 10 }, columnStyles: colunas,
+      styles: { fontSize:7, cellPadding: e.parcial ? 0.75 : 1, textColor:[25,25,25], lineColor:[140,140,140], lineWidth: { bottom:0.15 }, overflow:'linebreak', valign:'middle' },
+      headStyles: { fontStyle:'bold', textColor:[70,70,70] },
+      head: [[titulo(l.titulos[0]), branco, titulo(l.titulos[1])], [...nomes(l.colunas[0]), branco, ...nomes(l.colunas[1])]],
+      body: l.linhas.map(x => [...lado(x, x.esq), branco, ...lado(x, x.dir)]) });
+    y = doc.lastAutoTable.finalY + 6;
+
+    const larguras = e.parcial ? [null, 12, 14, 28, 28] : [null, 12, 16, 30];
+    larguras[0] = meia - larguras.slice(1).reduce((a, b) => a + b, 0);
+    const colunasResumo = {};
+    larguras.forEach((w, i) => colunasResumo[i] = { cellWidth: w, halign: i > 1 ? 'right' : 'left' });
+    if (y > altura - 40) { doc.addPage(); y = 12; }
+    doc.autoTable({ startY: y, theme:'plain', margin: { left: margem, top: 10, bottom: 10 }, tableWidth: meia, columnStyles: colunasResumo, pageBreak: 'avoid',
+      styles: { fontSize:7, cellPadding: e.parcial ? 0.75 : 1, textColor:[25,25,25], lineColor:[150,150,150], lineWidth:0.15 },
+      headStyles: { fontStyle:'bold' },
+      head: [[{ content: `${nomeParceiro(parceiroId)}   RESUMO GERAL VENDAS`, colSpan: r.colunas.length, styles:{ fillColor: AMARELO } }], r.colunas.map((c, i) => cel(c, { halign: i > 1 ? 'right' : 'left' }))],
+      body: r.linhas.map(x => {
+        if (x.tipo === 'item') return x.celulas.map(semFonte);
+        const estilo = { fontStyle:'bold', fillColor: ESTILO_TOTAL[x.tipo === 'geral' ? 'geral' : 'produto'] };
+        return [{ content: x.rotulo, colSpan: 2, styles: estilo }, ...x.celulas.map(c => cel(c, { ...estilo, halign:'right' }))];
+      }) });
+    y = doc.lastAutoTable.finalY + 8;
   });
   const paginas = doc.getNumberOfPages();
-  for (let i = 1; i <= paginas; i++) { doc.setPage(i); doc.setFontSize(8); doc.text(`Página ${i} de ${paginas}`, 196, 290, { align:'right' }); }
+  for (let i = 1; i <= paginas; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.text(`Página ${i} de ${paginas}`, largura - margem, altura - 5, { align:'right' }); }
   return { blob: doc.output('blob'), nome: nomeDeArquivo() + '.pdf' };
 }
 $('btnPdf').onclick = async () => {
@@ -1182,7 +1253,7 @@ const AJUDA_VENDA_SITES = {
       <li>Lote novo aparece como <strong>sem padrão</strong>: salve o padrão para ele entrar no extrato.</li>
       <li><strong>Colar da planilha</strong>: copie da sua planilha com o cabeçalho (Evento_base, nomeproduto, Parceria, Nome_abreviado, percentual, lote, Escritório). Produto ou lote que ainda não vendeu também entra: o «nomeproduto» deve ser igual ao do site.</li>
       <li><strong>O que conta como aprovado</strong>: de início, «Liberado» e «Documentação pendente» (a meia-entrada fica assim até entregar o documento).</li></ul>` },
-    { id:'comissoes', titulo:'Comissões Parceiros', corpo:`<ul><li><strong>Extrato do parceiro</strong>: só pedidos aprovados. Vendas com comissário pela tarifa net, diretas pelo valor cheio e resumo por produto e lote, separado por evento. Com parte menor que 100%, mostra o valor a ratear e o que cabe ao parceiro.</li>
+    { id:'comissoes', titulo:'Comissões Parceiros', corpo:`<ul><li><strong>Extrato do parceiro</strong>: só pedidos aprovados, separado por evento. Venda direta (valor cheio) à esquerda e comissionada (tarifa net) à direita, com o mesmo produto e lote na mesma linha; embaixo, o resumo geral. Com parte menor que 100%, mostra o valor a ratear e o que cabe ao parceiro, e o PDF sai deitado.</li>
       <li><strong>Comissário</strong> é o código só com números. Texto digitado no lugar do código conta como venda direta.</li>
       <li><strong>Produtos por lote</strong>: tudo o que foi aprovado, com ou sem parceria.</li>
       <li><strong>Por comissário</strong>: quanto cada um vendeu e a comissão.</li>
