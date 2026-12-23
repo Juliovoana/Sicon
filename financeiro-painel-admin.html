@@ -267,8 +267,15 @@
   .ext-tabela th{ text-align:left; padding:10px 12px; font-weight:600; color:var(--muted); background:var(--bg); border-bottom:1px solid var(--border); position:sticky; top:0; white-space:nowrap; }
   .ext-tabela td{ padding:9px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
   .ext-tabela tfoot td{ background:var(--bg); border-bottom:none; font-weight:600; }
+  #app-panel-saldodia .ext-nota{ line-height:1.3; }
+  .ext-tabela.sd-tabela th{ padding:4px 10px; }
+  .ext-tabela.sd-tabela td{ padding:1px 10px; vertical-align:middle; font-size:1rem; line-height:1.3; }
+  .ext-tabela.sd-tabela tfoot td{ padding:4px 10px; }
+  .ext-tabela.sd-tabela tfoot tr.sd-positivos td{ color:#1565C0; font-weight:700; }
+  .sd-campo{ width:150px; max-width:100%; text-align:right; padding:1px 8px; font-size:1rem; line-height:1.3; border:1px solid var(--border); border-radius:6px; font-family:'JetBrains Mono', monospace; }
   @media (max-width:640px){   /* Saldo diário no celular: cada conta vira um cartão */
-    .sd-tabela thead{ display:none; }
+    .sd-tabela thead, .sd-tabela td:empty{ display:none; }
+    .sd-campo{ padding:6px 8px; }
     .sd-tabela, .sd-tabela tbody, .sd-tabela tfoot, .sd-tabela tr, .sd-tabela td{ display:block; }
     .sd-tabela tr{ padding:8px 0; border-bottom:1px solid var(--border); }
     .ext-tabela.sd-tabela td{ border-bottom:none; padding:4px 10px; }
@@ -711,7 +718,7 @@
 
           <!-- ================= SALDO DIÁRIO ================= -->
           <div class="panel-app" id="app-panel-saldodia">
-            <div class="filtros">
+            <div class="filtros" style="margin-bottom:8px;">
               <label style="font-size:.8rem; color:var(--muted); display:flex; align-items:center; gap:4px;">Dia <input type="date" id="sdData" style="padding:8px;"></label>
               <button class="ext-chip" data-sd-dia="-1">◀ Dia anterior</button>
               <button class="ext-chip" data-sd-dia="1">Próximo dia ▶</button>
@@ -1353,6 +1360,26 @@
         <button class="btn-novo" id="btnVisualizarPdfGerado">👁 Visualizar</button>
         <button class="btn-novo" id="btnBaixarPdfGerado" style="background:var(--brand-2);">📄 Baixar</button>
         <button class="btn-novo" id="btnCompartilharPdfGerado" style="background:none; border:1.5px solid var(--brand-2); color:var(--brand-2);">📤 Compartilhar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: PRINT DO SALDO DIÁRIO ================= -->
+  <div class="modal-lista-overlay" id="modalPrintSaldo">
+    <div class="modal-lista" style="max-width:720px;">
+      <div class="modal-lista-head">
+        <h3>Print do saldo diário</h3>
+        <button class="drawer-close" id="btnFecharPrintSaldo" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-lista-body" style="display:flex; flex-direction:column; gap:10px;">
+        <div id="sdPrintStatus" role="status" style="font-weight:600;"></div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button class="btn-novo" id="btnCopiarPrintSaldo">📋 Copiar imagem</button>
+          <button class="btn-novo" id="btnCompartilharPrintSaldo" style="background:var(--brand-2);">📤 Compartilhar</button>
+          <button class="btn-novo" id="btnBaixarPrintSaldo" style="background:none; border:1.5px solid var(--brand-2); color:var(--brand-2);">⬇️ Baixar</button>
+          <button class="btn-novo" id="btnSairPrintSaldo" style="background:none; border:1.5px solid var(--border); color:var(--muted);">Fechar</button>
+        </div>
+        <img id="sdPrintImg" alt="Imagem do saldo diário" style="width:100%; height:auto; border:1px solid var(--border); border-radius:10px;">
       </div>
     </div>
   </div>
@@ -2845,15 +2872,18 @@
     const ultimo = [...sdEstado.salvos.values()].sort((a, b) => String(b.atualizado_em || b.criado_em || '').localeCompare(String(a.atualizado_em || a.criado_em || '')))[0];
     const quem = ultimo ? (ultimo.atualizado_por || ultimo.criado_por || '') : '', quando = ultimo ? (ultimo.atualizado_em || ultimo.criado_em) : null;
     const nota = ultimo ? `Último lançamento deste dia: ${escapeHtml(String(quem).split('@')[0] || 'não registrado')}${quando ? ' em ' + new Date(quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}.` : 'Nada lançado neste dia ainda. O limite já vem do cadastro da conta.';
-    const campo = (tipo, c, v, modo) => `<input type="text" data-sd-${tipo}="${c.id}" value="${escapeHtml(sdTexto(v))}" inputmode="${modo}" autocomplete="off" placeholder="0,00" aria-label="${tipo === 'saldo' ? 'Saldo no início do dia' : 'Limite'} de ${escapeHtml(c.nome)}" style="width:150px; max-width:100%; text-align:right; padding:8px; border:1px solid var(--border); border-radius:8px; font-family:'JetBrains Mono', monospace;">`;
-    corpo.innerHTML = `<p class="ext-nota" style="margin:0 0 10px;">${nota}</p>
+    const campo = (tipo, c, v, modo) => `<input type="text" data-sd-${tipo}="${c.id}" value="${escapeHtml(sdTexto(v))}" inputmode="${modo}" autocomplete="off" placeholder="0,00" aria-label="${tipo === 'saldo' ? 'Saldo no início do dia' : 'Limite'} de ${escapeHtml(c.nome)}" class="sd-campo">`;
+    corpo.innerHTML = `<p class="ext-nota" style="margin:0 0 6px;">${nota}</p>
       <div class="ext-tabela-wrap" style="overflow-x:auto;"><table class="ext-tabela sd-tabela">
         <thead><tr><th>Conta corrente</th><th class="num">Saldo no início do dia</th><th class="num">Limite da conta</th><th class="num">Disponível</th></tr></thead>
         <tbody>${contas.map(c => { const l = sdEstado.salvos.get(c.id); return `<tr><td><strong>${escapeHtml(c.nome)}</strong></td><td class="num" data-rotulo="Saldo no início do dia">${campo('saldo', c, l ? l.saldo_inicial : null, 'text')}</td><td class="num" data-rotulo="Limite da conta">${campo('limite', c, l ? l.limite : c.limite_extra, 'decimal')}</td><td class="num" data-rotulo="Disponível" data-sd-disp="${c.id}"></td></tr>`; }).join('')}</tbody>
-        <tfoot><tr><td>Soma</td><td class="num" data-rotulo="Saldo" id="sdTotSaldo"></td><td class="num" data-rotulo="Limite" id="sdTotLimite"></td><td class="num" data-rotulo="Disponível" id="sdTotDisp"></td></tr></tfoot>
+        <tfoot><tr><td>Soma</td><td class="num" data-rotulo="Saldo" id="sdTotSaldo"></td><td class="num" data-rotulo="Limite" id="sdTotLimite"></td><td class="num" data-rotulo="Disponível" id="sdTotDisp"></td></tr><tr class="sd-positivos" title="Soma somente das contas com saldo acima de zero, sem contar limite"><td>Só saldos positivos</td><td class="num" data-rotulo="Saldo" id="sdTotPositivo"></td><td></td><td></td></tr></tfoot>
       </table></div>
-      <div id="sdRodape" style="margin-top:12px; padding:14px 16px; border-radius:12px; background:var(--brand-soft); border:1px solid var(--border);"></div>
-      <div class="filtros" style="margin-top:12px;"><button class="btn-novo" id="sdSalvar">Salvar saldo do dia</button><span id="sdStatus" class="ext-nota" style="margin:0;"></span></div>`;
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:8px;">
+        <div id="sdRodape" style="flex:1 1 360px; padding:6px 14px; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 14px; border-radius:12px; background:var(--brand-soft); border:1px solid var(--border);"></div>
+        <button class="btn-novo" id="sdSalvar" title="Salva o saldo do dia e gera a imagem para enviar no WhatsApp">Salvar e printar</button><span id="sdStatus" class="ext-nota" style="margin:0;"></span>
+      </div>
+      <div id="sdEstouro" role="alert" style="display:none; margin-top:8px; padding:6px 14px; font-size:.9rem; border-radius:12px; border:1px solid var(--danger); color:var(--danger);"></div>`;
     corpo.querySelectorAll('[data-sd-saldo], [data-sd-limite]').forEach(inp => {
       inp.addEventListener('input', () => { sdEstado.sujo = true; document.getElementById('sdStatus').textContent = ''; sdSomar(); });
       inp.addEventListener('blur', () => { const n = extLerValor(inp.value); if(n !== null) inp.value = sdTexto(n); });
@@ -2872,20 +2902,25 @@
     }).filter(Boolean);
   }
   function sdSomar(){
-    const linhas = sdLinhas(); let saldo = 0, limite = 0, n = 0, semSaldo = 0;
+    const linhas = sdLinhas(); let saldo = 0, positivo = 0, limite = 0, n = 0, semSaldo = 0; const estouradas = [];
     linhas.forEach(l => {
       l.es.style.borderColor = l.erroSaldo ? 'var(--danger)' : 'var(--border)'; l.el.style.borderColor = l.erroLimite ? 'var(--danger)' : 'var(--border)';
       const celula = document.querySelector(`[data-sd-disp="${l.conta.id}"]`);
       if(l.saldo === null || l.erroLimite){ celula.textContent = '—'; celula.classList.remove('ext-neg'); semSaldo++; return; }   // sem saldo informado a conta não entra na soma
       const disp = l.saldo + (l.limite || 0);
-      saldo += l.saldo; limite += l.limite || 0; n++;
+      saldo += l.saldo; positivo += Math.max(l.saldo, 0); limite += l.limite || 0; n++;
       celula.textContent = extNum(disp); celula.classList.toggle('ext-neg', disp < -0.004);
+      if(disp < -0.004) estouradas.push({ nome: l.conta.nome, saldo: l.saldo, limite: l.limite || 0, excesso: -disp });
     });
     const total = saldo + limite;
-    [['sdTotSaldo', saldo], ['sdTotLimite', limite], ['sdTotDisp', total]].forEach(([id, v]) => { const el = document.getElementById(id); el.textContent = extNum(v); el.classList.toggle('ext-neg', v < -0.004); });
+    [['sdTotSaldo', saldo], ['sdTotPositivo', positivo], ['sdTotLimite', limite], ['sdTotDisp', total]].forEach(([id, v]) => { const el = document.getElementById(id); el.textContent = extNum(v); el.classList.toggle('ext-neg', v < -0.004); });
     document.getElementById('sdRodape').innerHTML = `<div style="font-size:.84rem; color:var(--muted);">Limite disponível para transações em ${formatarData(sdEstado.data)}</div>
-      <div style="font-size:1.6rem; font-weight:700; color:${total < -0.004 ? 'var(--danger)' : 'var(--brand)'};">${extNum(total)}</div>
+      <div style="font-size:1.35rem; font-weight:700; color:${total < -0.004 ? 'var(--danger)' : 'var(--brand)'};">${extNum(total)}</div>
       <div class="ext-nota" style="margin:0;">Saldo ${extNum(saldo)} + limite ${extNum(limite)} · ${n} de ${linhas.length} conta(s) com saldo informado${semSaldo ? ' (as sem saldo não entram na soma)' : ''}.</div>`;
+    const aviso = document.getElementById('sdEstouro');   // limite estourado = disponível (saldo + limite) negativo
+    aviso.style.display = estouradas.length ? '' : 'none';
+    aviso.innerHTML = estouradas.length ? `<strong>⚠️ ${estouradas.length === 1 ? 'Conta com limite estourado' : estouradas.length + ' contas com limite estourado'}</strong>`
+      + estouradas.map(c => `<div style="margin-top:4px;"><strong>${escapeHtml(c.nome)}</strong>: passou <strong>${extNum(c.excesso)}</strong> do limite (saldo ${extNum(c.saldo)}, limite ${extNum(c.limite)})</div>`).join('') : '';
   }
   async function sdSalvar(){
     const linhas = sdLinhas(), data = sdEstado.data;
@@ -2894,6 +2929,9 @@
     const gravar = linhas.filter(l => l.saldo !== null), apagar = linhas.filter(l => l.saldo === null && sdEstado.salvos.has(l.conta.id));
     if(!gravar.length && !apagar.length){ alert('Informe o saldo no início do dia de ao menos uma conta.'); return; }
     if(apagar.length && !confirm(`O saldo ficou em branco em ${apagar.map(l => '"' + l.conta.nome + '"').join(', ')}. O lançamento dessa(s) conta(s) em ${formatarData(data)} será apagado. Continuar?`)) return;
+    // nada mudou desde o último lançamento: não regrava, só gera o print de novo
+    const semMudanca = !apagar.length && gravar.every(l => { const a = sdEstado.salvos.get(l.conta.id); return a && Number(a.saldo_inicial) === l.saldo && Number(a.limite) === (l.limite || 0); });
+    if(semMudanca){ sdEstado.sujo = false; await sdPrintar(); return; }
     const btn = document.getElementById('sdSalvar'), st = document.getElementById('sdStatus'); btn.disabled = true; st.textContent = 'Salvando...';
     try{
       if(gravar.length){
@@ -2911,8 +2949,103 @@
       await registrarSentinela('financeiro_saldo_diario_lancado', `Saldo diário de ${formatarData(data)}: ${gravar.length} conta(s), saldo ${extNum(tSaldo)}, limite ${extNum(tLim)}, disponível ${extNum(tSaldo + tLim)}${mudou.length ? '; alterado — ' + mudou.join('; ') : ''}${apagar.length ? '; apagado — ' + apagar.map(l => l.conta.nome).join(', ') : ''}`);
       await sdCarregar();
       const ok = document.getElementById('sdStatus'); if(ok) ok.textContent = '✅ Salvo.';
-    } catch(e){ st.textContent = '⚠️ Não consegui salvar: ' + e.message; btn.disabled = false; }
+    } catch(e){ st.textContent = '⚠️ Não consegui salvar: ' + e.message; btn.disabled = false; return; }
+    if(sdEstado.data === data && document.querySelector('[data-sd-saldo]')) await sdPrintar();
   }
+  // «Salvar e printar»: imagem (PNG) do dia, no formato da tela, para colar no WhatsApp sem precisar abrir arquivo
+  function sdDesenharPrint(){
+    const linhas = sdLinhas(), data = sdEstado.data;
+    const raiz = getComputedStyle(document.body), cor = (nome, padrao) => raiz.getPropertyValue(nome).trim() || padrao;
+    const brand = cor('--brand', '#00436b'), suave = cor('--brand-soft', '#eaf0f4'), perigo = cor('--danger', '#C0392B'), cinza = cor('--muted', '#6b7280'), borda = cor('--border', '#e5e7eb'), tinta = '#171e1a';
+    const fonte = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).fontFamily : 'Arial, sans-serif'; };
+    const fTexto = fonte('#sdConteudo tbody td strong'), fNum = fonte('#sdConteudo .sd-campo');
+    const com = linhas.filter(l => l.saldo !== null);
+    const tSaldo = com.reduce((a, l) => a + l.saldo, 0), tLim = com.reduce((a, l) => a + (l.limite || 0), 0), total = tSaldo + tLim;
+    const tPos = com.reduce((a, l) => a + Math.max(l.saldo, 0), 0);
+    const estouradas = com.filter(l => l.saldo + (l.limite || 0) < -0.004);
+    const W = 800, M = 16, LIN = 30, E = 2, TOPO = 76;
+    const altTabela = LIN * (linhas.length + 3), altAviso = estouradas.length ? 40 + 22 * estouradas.length : 0;
+    const H = TOPO + altTabela + 10 + 66 + (altAviso ? 10 + altAviso : 0) + M;
+    const cv = document.createElement('canvas'); cv.width = W * E; cv.height = H * E;
+    const g = cv.getContext('2d'); g.scale(E, E);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    const escrever = (t, x, y, o = {}) => { g.font = `${o.peso || 400} ${o.tam || 15}px ${o.fam || fTexto}`; g.fillStyle = o.cor || tinta; g.textAlign = o.alinha || 'left'; g.textBaseline = 'middle'; g.fillText(t, x, y, o.max); return g.measureText(t).width; };
+    const caixa = (x, y, w, h, fundo, traco) => { g.beginPath(); if(g.roundRect) g.roundRect(x, y, w, h, 10); else g.rect(x, y, w, h); if(fundo){ g.fillStyle = fundo; g.fill(); } if(traco){ g.strokeStyle = traco; g.lineWidth = 1; g.stroke(); } };
+    const valor = (v, x, y, o = {}) => escrever(o.semRs ? sdTexto(v) : extNum(v), x, y, { tam: 16, fam: fNum, alinha: 'right', ...o, cor: v < -0.004 && !o.semRs ? perigo : (o.cor || tinta) });   // coluna de saldo em preto, como na tela
+    escrever('Saldo diário — ' + formatarData(data), M, 26, { tam: 22, peso: 700 });
+    escrever(agenciaNome || '', W - M, 26, { tam: 15, peso: 700, cor: brand, alinha: 'right', max: 330 });
+    const nota = document.querySelector('#sdConteudo p.ext-nota');
+    escrever(nota ? nota.textContent : '', M, 56, { tam: 13, cor: cinza, max: W - 2 * M });
+    const xSaldo = 468, xLim = 618, xDisp = W - M - 10, esq = M + 10;
+    let y = TOPO;
+    g.fillStyle = '#f6f7f8'; g.fillRect(M, y, W - 2 * M, LIN); g.fillRect(M, y + LIN * (linhas.length + 1), W - 2 * M, LIN * 2);
+    const traco = (py) => { g.fillStyle = borda; g.fillRect(M, py, W - 2 * M, 1); };
+    [['Conta corrente', esq, 'left'], ['Saldo no início do dia', xSaldo, 'right'], ['Limite da conta', xLim, 'right'], ['Disponível', xDisp, 'right']]
+      .forEach(([t, x, alinha]) => escrever(t, x, y + LIN / 2, { tam: 13, peso: 600, cor: cinza, alinha }));
+    linhas.forEach(l => {
+      y += LIN; traco(y);
+      const meio = y + LIN / 2;
+      escrever(l.conta.nome, esq, meio, { tam: 16, peso: 700, max: 290 });
+      if(l.saldo === null) escrever('não informado', xSaldo, meio, { tam: 14, cor: cinza, alinha: 'right' }); else valor(l.saldo, xSaldo, meio, { semRs: true });
+      if(l.limite === null) escrever('—', xLim, meio, { cor: cinza, alinha: 'right' }); else valor(l.limite, xLim, meio, { semRs: true });
+      if(l.saldo === null) escrever('—', xDisp, meio, { cor: cinza, alinha: 'right' }); else valor(l.saldo + (l.limite || 0), xDisp, meio);
+    });
+    y += LIN; traco(y);
+    escrever('Soma', esq, y + LIN / 2, { tam: 16, peso: 600 });
+    valor(tSaldo, xSaldo, y + LIN / 2, { peso: 600 }); valor(tLim, xLim, y + LIN / 2, { peso: 600 }); valor(total, xDisp, y + LIN / 2, { peso: 600 });
+    y += LIN;
+    escrever('Só saldos positivos', esq, y + LIN / 2, { tam: 16, peso: 700, cor: '#1565C0' });
+    valor(tPos, xSaldo, y + LIN / 2, { peso: 700, cor: '#1565C0' });
+    y += LIN;
+    caixa(M, TOPO, W - 2 * M, y - TOPO, null, borda);
+    y += 10;
+    caixa(M, y, W - 2 * M, 66, suave, borda);
+    const larg = escrever('Limite disponível para transações em ' + formatarData(data), esq + 4, y + 24, { tam: 14, cor: cinza });
+    escrever(extNum(total), esq + larg + 22, y + 23, { tam: 23, peso: 700, cor: total < -0.004 ? perigo : brand });
+    escrever(`Saldo ${extNum(tSaldo)} + limite ${extNum(tLim)} · ${com.length} de ${linhas.length} conta(s) com saldo informado.`, esq + 4, y + 49, { tam: 13, cor: cinza, max: W - 2 * M - 28 });
+    y += 66;
+    if(estouradas.length){
+      y += 10;
+      caixa(M, y, W - 2 * M, altAviso, null, perigo);
+      escrever('⚠️ ' + (estouradas.length === 1 ? 'Conta com limite estourado' : estouradas.length + ' contas com limite estourado'), esq + 4, y + 21, { tam: 15, peso: 700, cor: perigo });
+      estouradas.forEach((l, i) => escrever(`${l.conta.nome}: passou ${extNum(-(l.saldo + (l.limite || 0)))} do limite (saldo ${extNum(l.saldo)}, limite ${extNum(l.limite || 0)})`, esq + 4, y + 45 + 22 * i, { tam: 14, cor: perigo, max: W - 2 * M - 28 }));
+    }
+    return cv;
+  }
+  let sdPrint = null;
+  async function sdPrintar(){
+    try{
+      if(document.fonts && document.fonts.ready) await document.fonts.ready;
+      const blob = await new Promise(ok => sdDesenharPrint().toBlob(ok, 'image/png'));
+      if(!blob) throw new Error('o navegador não gerou a imagem');
+      if(sdPrint) URL.revokeObjectURL(sdPrint.url);
+      sdPrint = { blob, nome: 'saldo-diario-' + sdEstado.data + '.png', url: URL.createObjectURL(blob) };
+    } catch(e){ alert('O saldo está salvo, mas não consegui gerar o print: ' + e.message); return; }
+    document.getElementById('sdPrintImg').src = sdPrint.url;
+    let compartilha = false;
+    try{ compartilha = !!(navigator.canShare && navigator.canShare({ files: [new File([sdPrint.blob], sdPrint.nome, { type: 'image/png' })] })); } catch(e){ /* navegador sem compartilhamento de arquivo */ }
+    document.getElementById('btnCompartilharPrintSaldo').style.display = compartilha ? '' : 'none';
+    document.getElementById('modalPrintSaldo').classList.add('show');
+    await sdCopiarPrint();
+  }
+  async function sdCopiarPrint(){
+    const st = document.getElementById('sdPrintStatus');
+    try{
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': sdPrint.blob })]);
+      st.textContent = '✅ Salvo e imagem copiada: é só colar na conversa do WhatsApp (Ctrl+V).';
+    } catch(e){ st.textContent = '✅ Salvo. Para enviar, toque em «Copiar imagem», «Compartilhar» ou «Baixar».'; }
+  }
+  ['btnFecharPrintSaldo', 'btnSairPrintSaldo'].forEach(id => document.getElementById(id).addEventListener('click', () => document.getElementById('modalPrintSaldo').classList.remove('show')));
+  document.getElementById('btnCopiarPrintSaldo').addEventListener('click', () => { if(sdPrint) sdCopiarPrint(); });
+  document.getElementById('btnBaixarPrintSaldo').addEventListener('click', () => {
+    if(!sdPrint) return;
+    const a = document.createElement('a'); a.href = sdPrint.url; a.download = sdPrint.nome; a.click();
+  });
+  document.getElementById('btnCompartilharPrintSaldo').addEventListener('click', async () => {
+    if(!sdPrint) return;
+    try{ await navigator.share({ files: [new File([sdPrint.blob], sdPrint.nome, { type: 'image/png' })] }); }
+    catch(e){ /* pessoa cancelou o compartilhamento, ignora */ }
+  });
   // PDF do dia (retrato), com o que está na tela: Visualizar / Baixar / Compartilhar
   document.getElementById('sdPdf').addEventListener('click', async () => {
     if(!document.querySelector('[data-sd-saldo]')){ alert('Abra um dia primeiro.'); return; }
@@ -2929,16 +3062,18 @@
       const { jsPDF } = window.jspdf; const doc = new jsPDF();
       const y = await montarCabecalhoPdf(doc, 'Saldo diário — ' + formatarData(data));
       const tSaldo = comSaldo.reduce((a, l) => a + l.saldo, 0), tLim = comSaldo.reduce((a, l) => a + (l.limite || 0), 0), total = tSaldo + tLim;
+      const tPos = comSaldo.reduce((a, l) => a + Math.max(l.saldo, 0), 0);
       doc.autoTable({
         startY: y + 2,
         head: [['Conta corrente', 'Saldo no início do dia', 'Limite da conta', 'Disponível']],
         body: linhas.map(l => [l.conta.nome, l.saldo === null ? 'não informado' : extNum(l.saldo), l.limite === null ? '—' : extNum(l.limite), l.saldo === null ? '—' : extNum(l.saldo + (l.limite || 0))]),
-        foot: [['Soma', extNum(tSaldo), extNum(tLim), extNum(total)]],
+        foot: [['Soma', extNum(tSaldo), extNum(tLim), extNum(total)], ['Só saldos positivos', extNum(tPos), '', '']],
         showFoot: 'lastPage',
         styles: { fontSize: 9, cellPadding: 2.2 }, headStyles: { fillColor: [60, 70, 90] }, footStyles: { fillColor: [235, 238, 242], textColor: 20 }, margin: { left: 14, right: 14 },
         didParseCell: (d) => {
           if(d.column.index > 0) d.cell.styles.halign = 'right';
           if(d.section !== 'head' && /^-/.test(String(d.cell.raw))) d.cell.styles.textColor = [180, 30, 20];
+          if(d.section === 'foot' && d.row.index === 1) d.cell.styles.textColor = [21, 101, 192];   // só saldos positivos em azul
         },
       });
       let fim = doc.lastAutoTable.finalY + 12;
@@ -2951,6 +3086,16 @@
       if(naoSalvo) notas.push('Atenção: há valores neste relatório que ainda não foram salvos.');
       else if(salvo) notas.push('Lançado por ' + (String(salvo.atualizado_por || salvo.criado_por || '').split('@')[0] || 'não registrado') + '.');
       doc.text(notas, 14, fim + 16); doc.setTextColor(0);
+      const estouradas = comSaldo.filter(l => l.saldo + (l.limite || 0) < -0.004);
+      if(estouradas.length){
+        doc.autoTable({
+          startY: fim + 26,
+          head: [['Atenção: conta com limite estourado', 'Saldo', 'Limite', 'Passou do limite']],
+          body: estouradas.map(l => [l.conta.nome, extNum(l.saldo), extNum(l.limite || 0), extNum(-(l.saldo + (l.limite || 0)))]),
+          styles: { fontSize: 9, cellPadding: 2.2, textColor: [180, 30, 20] }, headStyles: { fillColor: [180, 30, 20], textColor: 255 }, margin: { left: 14, right: 14 },
+          didParseCell: (d) => { if(d.column.index > 0) d.cell.styles.halign = 'right'; },
+        });
+      }
       mostrarPopupAcoesPdf('Saldo diário', doc.output('blob'), 'saldo-diario-' + data + '.pdf');
     } catch(erro){ alert('Erro ao gerar PDF: ' + erro.message); }
     finally{ btn.disabled = false; btn.textContent = rotulo; }
@@ -5080,9 +5225,12 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       { id: 'saldodia', titulo: 'Saldo diário', corpo: `
         <p>Lançamento diário de quanto há em cada conta corrente no começo do dia, para saber <strong>quanto está disponível para transações</strong>.</p>
         <ul>
-          <li>Escolha o <strong>dia</strong> (vem em hoje) e informe, para cada conta, o <strong>saldo no início do dia</strong> (pode ser negativo) e o <strong>limite da conta</strong>. Clique em <strong>Salvar saldo do dia</strong>.</li>
+          <li>Escolha o <strong>dia</strong> (vem em hoje) e informe, para cada conta, o <strong>saldo no início do dia</strong> (pode ser negativo) e o <strong>limite da conta</strong>. Clique em <strong>Salvar e printar</strong>.</li>
+          <li><strong>Salvar e printar</strong>: salva o dia e gera uma <strong>imagem</strong> no formato da tela, já copiada para colar no WhatsApp (Ctrl+V). A janela também tem <strong>Copiar imagem</strong>, <strong>Compartilhar</strong> e <strong>Baixar</strong>. Sem mudanças nos valores, o botão só gera a imagem de novo.</li>
           <li>O <strong>limite</strong> já vem do campo «Limite extra da conta» do cadastro (Cadastros → Contas Correntes) e pode ser ajustado no dia.</li>
           <li><strong>Disponível</strong> = saldo + limite. No rodapé, a soma de todas as contas é o <strong>limite disponível para transações</strong>. Conta sem saldo informado não entra na soma.</li>
+          <li><strong>Só saldos positivos</strong> (abaixo da soma, na coluna do saldo): soma apenas as contas com saldo acima de zero, <strong>sem o limite</strong> e sem descontar as negativas — a leitura do dinheiro próprio, sem contar com o cheque especial. Aparece em <strong>azul</strong>, na tela e no PDF.</li>
+          <li><strong>⚠️ Limite estourado</strong>: quando o disponível de uma conta (saldo + limite) fica <strong>negativo</strong>, um aviso em vermelho no fim da tela e do PDF mostra a conta e quanto passou do limite.</li>
           <li><strong>📄 PDF</strong>: gera o saldo do dia com a soma e o limite disponível, para <strong>Visualizar, Baixar ou Compartilhar</strong>.</li>
           <li>Para corrigir, abra o dia, altere e salve de novo; apagar o saldo de uma conta remove o lançamento dela. Tudo fica registrado na <strong>Sentinela</strong>.</li>
           <li>Contas que não acompanham saldo (de passagem) não aparecem. Este lançamento <strong>não altera</strong> lançamentos, extrato nem os saldos calculados pelo sistema.</li>
