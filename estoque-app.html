@@ -964,6 +964,7 @@
             <div style="display:flex; gap:8px; align-items:flex-end;">
                 <button class="btn btn-azul" id="btnBuscarNotasEntrada">🔍 Buscar</button>
                 <button class="btn btn-verde" id="btnNovaNotaEntrada">+ Nova entrada direta</button>
+                <button class="btn btn-azul" id="btnLerRecibo" type="button" title="Foto ou PDF de um recibo simples: a IA lê e preenche a nota para você conferir">📷 Ler recibo (IA)</button>
                 <button class="btn btn-verde" id="btnOpRapida" type="button" title="Nota de entrada + saída do material + título em aberto, numa tela só (produto único; a observação é o produto)">⚡ OP rápida</button>
                 <button class="btn btn-cinza" id="btnImportarNFeNotas" type="button">📄 Importar NF-e / NFS-e (XML)</button>
                 <button class="btn btn-cinza" id="btnImportarLoteNotas" type="button" title="Vários XMLs de uma vez, com um único pagamento">📚 Importar XMLs em lote</button>
@@ -1940,6 +1941,26 @@
 </div>
 
 <!-- ===================== POPUP: PDF da transferência (Visualizar / Baixar / Compartilhar) ===================== -->
+<!-- ================= MODAL: LER RECIBO SIMPLES COM IA ================= -->
+<div class="modal-overlay" id="modalRecibo">
+    <div class="modal-caixa" style="max-width:520px;">
+        <h4 style="margin-top:0;">📷 Ler recibo simples (IA)</h4>
+        <p class="subtitulo" style="margin-bottom:10px;">Envie a foto ou o PDF do recibo. A IA preenche a nota e você confere antes de salvar. A imagem vai para o Google (Gemini): na chave gratuita, o Google pode usar o conteúdo enviado, então evite recibos com dados pessoais sensíveis.</p>
+        <div id="reciboBlocoChave" class="campo" style="display:none;">
+            <label>Chave do Gemini (gratuita, em <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a>)</label>
+            <input type="password" id="reciboChave" autocomplete="off" placeholder="AIza...">
+            <button class="btn btn-verde btn-pequeno" id="btnSalvarChaveRecibo" type="button" style="margin-top:6px;">Testar e salvar</button>
+        </div>
+        <input type="file" id="reciboArquivo" accept="image/*,application/pdf" style="display:none;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+            <button class="btn btn-azul" id="btnEscolherRecibo" type="button">📷 Tirar foto ou escolher arquivo</button>
+            <button class="btn btn-cinza" id="btnTrocarChaveRecibo" type="button">⚙️ Trocar chave</button>
+            <button class="btn btn-cinza" id="btnFecharRecibo" type="button">Fechar</button>
+        </div>
+        <div class="status-msg" id="statusRecibo" style="margin-top:8px;"></div>
+    </div>
+</div>
+
 <div class="modal-overlay" id="modalPdfTransferencia" style="z-index:1200;">
     <div class="modal-caixa" style="max-width:420px;">
         <h4 style="margin-top:0;" id="trPdfTitulo">Relatório</h4>
@@ -2400,6 +2421,8 @@
                     Sem baixa direta, o rateio da compra pode ser dividido à mão em <strong>✏️ Ajustar rateio da compra</strong>.</p>
                 <div id="listaRateioNota"></div>
             </div>
+
+            <div id="blocoReciboIA" style="display:none; background:#FFF8DB; border:1px solid #EAD58A; border-radius:8px; padding:12px 14px; margin-bottom:16px;"></div>
 
             <h4 style="margin-bottom:8px;">Itens</h4>
             <div id="blocoAdicionarItemNota">
@@ -4885,7 +4908,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque',
-    ultimaRevisao: '22/12/2026',   // Importar XMLs em lote com pagamento único (22/12/2026); Inventário unificado (produto × almoxarifado + comodato) (21/12/2026); filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '23/12/2026',   // Importar XMLs em lote com pagamento único (22/12/2026); Inventário unificado (produto × almoxarifado + comodato) (21/12/2026); filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -5049,6 +5072,8 @@ const AJUDA_ESTOQUE = {
         ` },
         { id: 'notasentrada', titulo: 'Notas', corpo: `
             <p><strong>🧾 DANFE (PDF da nota):</strong> nas notas importadas por XML, o botão <strong>DANFE</strong> (na lista e dentro da nota) monta o PDF como o documento do fornecedor, para <strong>visualizar, imprimir, baixar ou compartilhar</strong>. Ele mostra o que está no XML, e não as alterações feitas depois no sistema. Cancelamento posterior da nota não aparece: para confirmar a validade, consulte a chave no portal da NF-e. Notas lançadas à mão não têm DANFE.</p>
+            <p><strong>📋 Romaneio de entrada:</strong> nas notas de entrada <strong>sem XML</strong> (lançadas à mão), o botão <strong>Romaneio</strong> (na lista e dentro da nota) gera o PDF de conferência com fornecedor, itens, quantidades, valores, almoxarifado, vencimentos, observações e as linhas de assinatura <strong>Entregue por</strong> e <strong>Recebido e conferido por</strong>, para <strong>Visualizar, Baixar ou Compartilhar</strong>. Mostra o que está salvo na nota: lance os itens antes de gerar. Não é documento fiscal.</p>
+            <p><strong>📷 Ler recibo (IA):</strong> na aba Notas, envie a <strong>foto ou o PDF</strong> de um recibo simples (usa a chave gratuita do Gemini, a mesma do Armarinho). A IA abre uma «Nova entrada direta» já preenchida, com os campos lidos em amarelo: <strong>confira</strong>, escolha a empresa e salve o cabeçalho. Depois, em cada item lido, clique em <strong>Usar</strong>, escolha o produto (ou marque avulso) e clique em <strong>+ Adicionar item</strong>. Nada entra no estoque sozinho. A imagem é enviada ao Google; na chave gratuita ele pode usar o conteúdo, então evite recibos com dados pessoais sensíveis.</p>
             <p><strong>Pesquisa:</strong> a lista de notas pode ser filtrada por <strong>Fornecedor</strong>, <strong>Nº da NF</strong>, <strong>Observação</strong> (parte do texto — cada palavra digitada precisa aparecer na observação, em qualquer ordem) e faixa de <strong>valor</strong>; Enter também busca.</p>
             <p>Reúne tanto notas de <strong>entrada</strong> (compra, manual ou importada por XML)
             quanto notas de <strong>saída avulsa</strong> — a coluna Tipo diferencia uma da outra.</p>
@@ -6950,6 +6975,96 @@ function danfeConstruirPdf(n) {
         }
     }
     return doc.output('blob');
+}
+
+// ROMANEIO DE ENTRADA (23/12/2026): o documento das notas que NÃO vieram de XML (as de XML têm o DANFE). Lê o que está gravado na nota.
+function romaneioConstruirPdf(d) {
+    const { jsPDF } = window.jspdf; const doc = new jsPDF('p', 'mm', 'a4');
+    const M = 12, W = 186, nota = d.nota;
+    const fonte = (t, negrito, cor = 20) => { doc.setFontSize(t); doc.setFont('helvetica', negrito ? 'bold' : 'normal'); doc.setTextColor(cor); };
+    let x = M, y = M + 5;
+    if (d.logo) { try { const k = Math.min(30 / d.logo.w, 18 / d.logo.h); doc.addImage(d.logo.dataUrl, 'PNG', M, M, d.logo.w * k, d.logo.h * k); x = M + d.logo.w * k + 4; } catch (e) { /* sem logo */ } }
+    fonte(13, true); doc.text(String(d.unidade.nome || 'Unidade'), x, y, { maxWidth: M + W - x });
+    fonte(8, false, 90); const contato = [d.unidade.endereco, d.unidade.telefone].filter(Boolean).join(' · '); if (contato) doc.text(contato, x, y + 5, { maxWidth: M + W - x });
+    y = M + 22;
+    fonte(15, true); doc.text('ROMANEIO DE ENTRADA', M, y);
+    fonte(10, true); doc.text(nota.numero_nf ? `Nº ${nota.numero_nf}${nota.serie ? ' · série ' + nota.serie : ''}` : `Registro #${nota.id}`, M + W, y, { align: 'right' });
+    y += 3;
+    const campo = (rot, val, cx, cy, larg) => { fonte(7, false, 110); doc.text(rot, cx, cy); fonte(9.5, false); doc.text(doc.splitTextToSize(String(val || '—'), larg)[0], cx, cy + 4.2); };
+    doc.setDrawColor(190); doc.rect(M, y, W, 22);
+    campo('FORNECEDOR', nota.nome_fornecedor, M + 2, y + 4.5, 122); campo('CNPJ / CPF', nota.cnpj_fornecedor, M + 130, y + 4.5, 54);
+    campo('DATA DA ENTRADA', nota.data_entrada ? formatarDataBR(nota.data_entrada) : '', M + 2, y + 14.5, 34);
+    campo('DATA DA EMISSÃO', nota.data_emissao ? formatarDataBR(String(nota.data_emissao).slice(0, 10)) : '', M + 40, y + 14.5, 34);
+    campo('RESPONSÁVEL', nota.responsavel, M + 78, y + 14.5, 50); campo('PROTOCOLO', nota.nr_protocolo > 0 ? nota.nr_protocolo : '', M + 130, y + 14.5, 54);
+    y += 26;
+    const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const totalItens = d.itens.reduce((a, i) => a + i.qtd * i.valor, 0);
+    doc.autoTable({
+        startY: y, margin: { left: M, right: M, bottom: 16 }, theme: 'grid',
+        head: [['Conf.', 'Cód.', 'Produto', 'Un', 'Qtd', 'Valor unit. (R$)', 'Total (R$)', 'Almoxarifado']],
+        body: d.itens.length ? d.itens.map(i => ['', i.cod, i.nome, i.un, Number(i.qtd).toLocaleString('pt-BR', { maximumFractionDigits: 4 }), n2(i.valor), n2(i.qtd * i.valor), i.almox]) : [['', '', 'Nenhum item lançado nesta nota', '', '', '', '', '']],
+        foot: [[{ content: `${d.itens.length} item(ns)`, colSpan: 6 }, n2(totalItens), '']], showFoot: 'lastPage',
+        styles: { fontSize: 8, cellPadding: 1.6, lineColor: 190, lineWidth: 0.2, textColor: 20 }, headStyles: { fillColor: [60, 70, 90], textColor: 255 }, footStyles: { fillColor: [235, 238, 242], textColor: 20 },
+        columnStyles: { 0: { cellWidth: 11 }, 1: { cellWidth: 13 }, 3: { cellWidth: 10 }, 4: { cellWidth: 16, halign: 'right' }, 5: { cellWidth: 24, halign: 'right' }, 6: { cellWidth: 23, halign: 'right' }, 7: { cellWidth: 32 } },
+        didParseCell: (c) => { if (c.section === 'foot' && c.column.index === 6) c.cell.styles.halign = 'right'; },
+    });
+    y = doc.lastAutoTable.finalY + 6;
+    const cabe = (alt) => { if (y + alt > 285) { doc.addPage(); y = M + 6; } };
+    const totais = [];
+    if (Number(nota.valor_desconto) > 0) totais.push(['Desconto', nota.valor_desconto]);
+    if (Number(nota.valor_frete) > 0) totais.push(['Frete', nota.valor_frete]);
+    if (Number(nota.valor_ipi) > 0) totais.push(['IPI', nota.valor_ipi]);
+    totais.push(['VALOR DA NOTA', Number(nota.valor_total) > 0 ? nota.valor_total : totalItens]);
+    cabe(totais.length * 6);
+    totais.forEach(([rot, v], i) => { const fim = i === totais.length - 1; fonte(fim ? 11 : 9, fim); doc.text(rot, M + W - 42, y, { align: 'right' }); doc.text('R$ ' + n2(v), M + W, y, { align: 'right' }); y += fim ? 7 : 5; });
+    if (d.titulos.length) {
+        cabe(20);
+        doc.autoTable({
+            startY: y, margin: { left: M, right: M }, theme: 'grid',
+            head: [['Título', 'Vencimento', 'Forma de pagamento', 'Valor (R$)']],
+            body: d.titulos.map(t => [t.numero || '—', t.venc ? formatarDataBR(t.venc) : '—', t.forma || '—', n2(t.valor)]),
+            styles: { fontSize: 8, cellPadding: 1.6, lineColor: 190, lineWidth: 0.2, textColor: 20 }, headStyles: { fillColor: [60, 70, 90], textColor: 255 }, columnStyles: { 3: { halign: 'right', cellWidth: 30 } },
+        });
+        y = doc.lastAutoTable.finalY + 6;
+    }
+    if (nota.observacoes) { fonte(9, false); const linhas = doc.splitTextToSize('Observações: ' + nota.observacoes, W); cabe(linhas.length * 4.2 + 4); doc.text(linhas, M, y); y += linhas.length * 4.2 + 4; }
+    cabe(28); y += 18; doc.setDrawColor(80);
+    doc.line(M, y, M + 85, y); doc.line(M + W - 85, y, M + W, y);
+    fonte(8, false, 80); doc.text('Entregue por', M + 42.5, y + 4, { align: 'center' }); doc.text('Recebido e conferido por', M + W - 42.5, y + 4, { align: 'center' });
+    const pags = doc.getNumberOfPages();
+    for (let i = 1; i <= pags; i++) { doc.setPage(i); fonte(7, false, 130); doc.text(`Romaneio gerado em ${new Date().toLocaleString('pt-BR')} · documento interno de conferência, não é documento fiscal · folha ${i} de ${pags}`, M, 292); }
+    return doc.output('blob');
+}
+
+// botão «📋 Romaneio» (lista de Notas e janela da nota): só nota de ENTRADA sem XML
+async function romaneioAbrir(notaId, botao) {
+    const rotulo = botao && botao.textContent;
+    if (botao) { botao.disabled = true; botao.textContent = 'Gerando…'; }
+    try {
+        const [rNota, itens, titulos, rUni] = await Promise.all([
+            sb.from('estoque_notas').select('*').eq('id', notaId).eq('unidade_negocio_id', meuPerfil.unidadeId).single(),
+            chamarGet('listarItensNota', { notaId }),
+            chamarGet('listarTitulosNota', { notaId }),
+            sb.from('servir_unidades_negocio').select('nome,endereco,telefone,logo_url').eq('id', meuPerfil.unidadeId).single()
+        ]);
+        if (rNota.error) throw rNota.error;
+        const nota = rNota.data, unidade = (rUni && rUni.data) || {};
+        const dados = {
+            nota, unidade, logo: await opImagemDataUrl(unidade.logo_url),
+            // a saída gerada por «Baixa Direta» fica ligada à mesma nota, mas não é item recebido
+            itens: (itens || []).filter(m => m.tipo === 'entrada').map(m => {
+                const prod = produtos.find(p => p.id === m.produto_id), a = (catalogosBaixa.almoxarifados || []).find(z => z.id === m.almoxarifado_id);
+                return { cod: m.produto_id ? String(m.produto_id) : '', nome: prod ? prod.nome : (m.descricao_avulsa ? m.descricao_avulsa + ' (avulso)' : '#' + m.produto_id), un: (prod && prod.un) || '', qtd: Number(m.qtd) || 0, valor: Number(m.valor_unit) || 0, almox: a ? a.nome : '' };
+            }),
+            titulos: (titulos || []).filter(t => t.status !== 'cancelado').map(t => ({ numero: t.numero_titulo, venc: t.data_vencimento, valor: t.valor, forma: t.forma_pagamento || (formasPagamento.find(f => f.id === t.forma_pagamento_id) || {}).nome }))
+        };
+        trPdfAtual = { blob: romaneioConstruirPdf(dados), nome: `romaneio-entrada-${String(nota.numero_nf || nota.id).replace(/[^\w.-]+/g, '-')}.pdf` };
+        document.getElementById('trPdfTitulo').textContent = `📋 Romaneio de entrada — ${nota.numero_nf ? 'NF ' + nota.numero_nf : '#' + nota.id}`;
+        document.getElementById('trPdfSub').textContent = `${nota.nome_fornecedor || 'Fornecedor não informado'} · ${dados.itens.length} item(ns)`;
+        document.getElementById('modalPdfTransferencia').classList.add('aberto');
+    } catch (e) {
+        console.error(e); alert('Não consegui gerar o romaneio: ' + (e.message || e));
+    } finally { if (botao) { botao.disabled = false; botao.textContent = rotulo; } }
 }
 
 // botão «🧾 DANFE» (lista de Notas e janela da nota): busca o XML, monta o PDF e abre Visualizar / Baixar / Compartilhar
@@ -16959,11 +17074,12 @@ async function carregarListaNotasEntrada() {
                 <td class="num">${titulosPorNota[n.id] || 0}</td>
                 <td class="num">${formatarMoeda(valorNota > 0 ? valorNota : valorPorNota[n.id])}${marcaValor}</td>
                 <td class="center">${cartaoProtocolo(n.nr_protocolo)}</td>
-                <td class="center" style="white-space:nowrap;"><button class="btn btn-cinza btn-pequeno" data-abrir-nota="${n.id}">✏️ Abrir</button>${n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-danfe="${n.id}" title="Ver o PDF da nota do fornecedor (DANFE), montado a partir do XML">🧾 DANFE</button>` : ''}</td>
+                <td class="center" style="white-space:nowrap;"><button class="btn btn-cinza btn-pequeno" data-abrir-nota="${n.id}">✏️ Abrir</button>${n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-danfe="${n.id}" title="Ver o PDF da nota do fornecedor (DANFE), montado a partir do XML">🧾 DANFE</button>` : ''}${!n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-romaneio="${n.id}" title="PDF de conferência da entrada (nota sem XML)">📋 Romaneio</button>` : ''}</td>
             `;
             corpo.appendChild(tr);
         });
         corpo.querySelectorAll('[data-danfe]').forEach(btn => btn.addEventListener('click', () => danfeAbrir(Number(btn.dataset.danfe), btn)));
+        corpo.querySelectorAll('[data-romaneio]').forEach(btn => btn.addEventListener('click', () => romaneioAbrir(Number(btn.dataset.romaneio), btn)));
         corpo.querySelectorAll('[data-dev-nota]').forEach(btn => btn.addEventListener('click', () => devAbrirLista(Number(btn.dataset.devNota))));
         corpo.querySelectorAll('[data-abrir-nota]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -17131,7 +17247,204 @@ async function prepararCamposClassificacaoItemNota() {
     }
 }
 
+/* =========================================================================
+   RECIBO SIMPLES LIDO POR IA (23/12/2026): mesma IA gratuita (Gemini) do cadastro por foto do Armarinho — a chamada sai do
+   navegador com a chave da própria pessoa (mesma chave salva do Armarinho). A IA só SUGERE: o cabeçalho é preenchido no
+   formulário da nota e cada item passa pelo «+ Adicionar item» normal (com as validações de sempre). Nada é gravado sozinho.
+   ========================================================================= */
+const RC_LS_CHAVE = 'armarinho_gemini_chave', RC_LS_MODELOS = 'armarinho_gemini_modelos';
+const RC_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const RC_CAMPOS = ['notaFornecedorNome', 'notaFornecedorCnpj', 'notaNumeroNf', 'notaDataEmissao', 'notaValorTotal', 'notaValorDesconto', 'notaValorFrete', 'notaObservacoes'];
+let reciboIA = null;   // { notaId, itens: [{ descricao, qtd, valor, lancado }], total, ativa }
+const rcLer = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const rcGravar = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* sem storage */ } };
+async function rcChamar(caminho, chave, corpo) {
+    let r;
+    try { r = await fetch(RC_BASE + caminho, { method: corpo ? 'POST' : 'GET', headers: { 'x-goog-api-key': chave, ...(corpo ? { 'Content-Type': 'application/json' } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined }); }
+    catch (e) { throw Object.assign(new Error('Não consegui falar com o Gemini (sem internet, ou o navegador bloqueou a conexão).'), { status: 0 }); }
+    let dados = null; try { dados = await r.json(); } catch (e) { /* corpo vazio */ }
+    if (!r.ok) throw Object.assign(new Error((dados && dados.error && dados.error.message) || ('erro ' + r.status)), { status: r.status });
+    return dados;
+}
+function rcMensagem(e) {
+    if (/prepay|credit/i.test(e.message)) return 'O projeto do Google dessa chave usa créditos pré-pagos e eles acabaram. Crie uma chave em um projeto SEM cobrança e troque aqui.';
+    if (e.status === 400 && /api.?key/i.test(e.message)) return 'A chave do Gemini não é válida. Confira se copiou inteira.';
+    if (e.status === 401 || e.status === 403) return 'O Gemini recusou a chave (sem permissão). Crie outra em aistudio.google.com/app/apikey.';
+    if (e.status === 429) return 'O limite gratuito do Gemini acabou por agora. Tente mais tarde ou lance à mão.';
+    if (e.status >= 500) return 'O Gemini está instável no momento. Tente de novo em instantes.';
+    return e.message;
+}
+// os nomes de modelo mudam: pergunta à API quais a chave pode usar e prefere os «Flash»
+async function rcModelos(chave, forcar) {
+    if (!forcar) { try { const l = JSON.parse(rcLer(RC_LS_MODELOS) || '[]'); if (Array.isArray(l) && l.length) return l; } catch (e) { /* redescobre */ } }
+    const dados = await rcChamar('/models?pageSize=200', chave);
+    const versao = (n) => { const m = n.match(/(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+    const lista = (dados.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => String(m.name).replace(/^models\//, ''))
+        .filter(n => /flash/i.test(n) && !/(image|tts|live|audio|embed|robotics|computer|learnlm|gemma|thinking|native)/i.test(n))
+        .sort((a, b) => (/lite/i.test(b) - /lite/i.test(a)) || (/preview|exp/i.test(a) - /preview|exp/i.test(b)) || (versao(b) - versao(a))).slice(0, 4);
+    if (!lista.length) throw Object.assign(new Error('Essa chave não tem acesso a nenhum modelo Flash do Gemini.'), { status: 404 });
+    rcGravar(RC_LS_MODELOS, JSON.stringify(lista));
+    return lista;
+}
+// foto: reduz para no máximo 1600 px (letra de recibo precisa de mais resolução que embalagem); PDF vai como está
+async function rcPrepararArquivo(arquivo) {
+    let blob = arquivo, mime = arquivo.type || '';
+    if (mime !== 'application/pdf') {
+        const img = await createImageBitmap(arquivo).catch(() => { throw new Error('Não consegui abrir essa imagem. Use uma foto JPG/PNG ou um PDF.'); });
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+        blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.85)); mime = 'image/jpeg';
+    } else if (arquivo.size > 8 * 1024 * 1024) throw new Error('PDF grande demais (máximo 8 MB).');
+    const base64 = await new Promise((ok, erro) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = () => erro(new Error('Não consegui ler o arquivo.')); f.readAsDataURL(blob); });
+    return { mime, base64 };
+}
+// a resposta da IA é tratada como entrada externa: só texto curto, números e datas válidos
+function rcInterpretar(dados) {
+    const c = dados && dados.candidates && dados.candidates[0];
+    if (!c) throw new Error('O Gemini não devolveu resposta. Tente outra foto.');
+    if (c.finishReason === 'MAX_TOKENS') throw new Error('O recibo é grande demais para ler de uma vez. Lance à mão.');
+    const texto = ((c.content && c.content.parts) || []).map(x => x.text || '').join('').trim();
+    let o = null; try { o = JSON.parse(texto); } catch (e) { const m = texto.match(/\{[\s\S]*\}/); if (m) { try { o = JSON.parse(m[0]); } catch (e2) { /* segue */ } } }
+    if (!o || typeof o !== 'object') throw new Error('A resposta da IA veio num formato inesperado. Tente de novo.');
+    const txt = (v, max) => (typeof v === 'string' || typeof v === 'number') ? String(v).replace(/\s+/g, ' ').trim().slice(0, max) : '';
+    const num = (v) => { if (typeof v === 'string') { v = v.replace(/[^\d,.-]/g, ''); if (v.includes(',')) v = v.replace(/\./g, '').replace(',', '.'); v = v === '' ? NaN : Number(v); } return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0; };
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(txt(o.data, 10)) && !isNaN(Date.parse(o.data)) ? txt(o.data, 10) : '';
+    const itens = (Array.isArray(o.itens) ? o.itens : []).slice(0, 100).map(i => {
+        const qtd = num(i && i.quantidade) || 1;
+        let valor = num(i && i.valor_unitario); const total = num(i && i.valor_total);
+        if (!valor && total) valor = unitQueFecha(total, qtd);
+        return { descricao: txt(i && i.descricao, 120), qtd, valor, lancado: false };
+    }).filter(i => i.descricao);
+    return { fornecedor: txt(o.fornecedor, 120), documento: txt(o.documento, 20), numero: txt(o.numero, 30), data, total: num(o.valor_total), desconto: num(o.desconto), frete: num(o.frete), observacao: txt(o.observacao, 200), itens };
+}
+async function rcLerRecibo(arquivo) {
+    const chave = rcLer(RC_LS_CHAVE), parte = await rcPrepararArquivo(arquivo);
+    const prompt = `Você lê recibos simples e notas de balcão brasileiros (inclusive escritos à mão) para dar entrada no estoque. Responda SOMENTE um objeto JSON; use "" ou 0 quando não der para ler — NUNCA invente:
+{"fornecedor": quem vendeu ou recebeu o dinheiro, "documento": CNPJ ou CPF do fornecedor, "numero": número do recibo ou pedido, "data": "AAAA-MM-DD", "valor_total": número, "desconto": número, "frete": número, "observacao": a que se refere a compra, em uma frase curta,
+"itens": [{"descricao": string, "quantidade": número, "valor_unitario": número, "valor_total": número}]}
+Se o recibo não detalhar itens (só "recebi R$ X referente a ..."), devolva um único item com essa referência, quantidade 1 e o valor total. Não inclua desconto, frete ou total como item.`;
+    const corpo = { contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: parte.mime, data: parte.base64 } }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 8192, responseMimeType: 'application/json' } };
+    // 404 (modelo saiu do ar) e 429 (cota daquele modelo) tentam o próximo
+    for (let rodada = 0; rodada < 2; rodada++) {
+        const modelos = await rcModelos(chave, rodada === 1); let todos404 = true, ultimo = null;
+        for (const m of modelos) {
+            try { return rcInterpretar(await rcChamar(`/models/${encodeURIComponent(m)}:generateContent`, chave, corpo)); }
+            catch (e) { ultimo = e; if (/prepay|credit/i.test(e.message) || (e.status !== 404 && e.status !== 429)) throw e; if (e.status !== 404) todos404 = false; }
+        }
+        if (!(todos404 && rodada === 0)) throw ultimo;
+    }
+}
+function reciboLimpar() {
+    reciboIA = null;
+    RC_CAMPOS.forEach(id => { document.getElementById(id).style.background = ''; });
+    reciboRenderizar();
+}
+// põe o que foi lido numa «Nova entrada direta»
+async function reciboAplicar(r) {
+    await abrirNovaNotaEntrada();
+    const dig = soDigitosCnpj(r.documento);
+    const conhecido = dig ? [...fornecedoresMapa.values()].find(f => soDigitosCnpj(f.cnpj) === dig) : null;
+    const soma = r.itens.reduce((a, i) => a + i.qtd * i.valor, 0);
+    const total = r.total || Math.round(soma * 100) / 100;
+    const por = (id, v) => { if (!v) return; const el = document.getElementById(id); el.value = v; el.style.background = '#FFF8DB'; el.addEventListener('input', () => { el.style.background = ''; }, { once: true }); };
+    por('notaFornecedorNome', conhecido ? conhecido.nome : r.fornecedor);
+    por('notaFornecedorCnpj', conhecido ? conhecido.cnpj : r.documento);
+    por('notaNumeroNf', r.numero);
+    por('notaDataEmissao', r.data);
+    por('notaValorTotal', total);
+    por('notaValorDesconto', r.desconto);
+    por('notaValorFrete', r.frete);
+    por('notaObservacoes', r.observacao || 'Compra com recibo simples');
+    reciboIA = { notaId: null, itens: r.itens, total, ativa: null };
+    document.getElementById('origemNotaEntrada').textContent = `📷 Dados lidos do recibo pela IA: confira os campos em amarelo (ela pode errar) e clique em "Salvar cabeçalho". ${r.itens.length} item(ns) aparecem logo depois.`;
+}
+function reciboRenderizar() {
+    const box = document.getElementById('blocoReciboIA');
+    if (!reciboIA || !reciboIA.notaId || reciboIA.notaId !== notaEmEdicaoId || !reciboIA.itens.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const soma = reciboIA.itens.reduce((a, i) => a + i.qtd * i.valor, 0);
+    box.style.display = '';
+    box.innerHTML = `<h4 style="margin:0 0 4px;">📷 Itens lidos do recibo</h4>
+        <p class="subtitulo" style="margin:0 0 8px;">Clique em <strong>Usar</strong>, escolha o produto na lista (ou marque item avulso), confira quantidade e valor e clique em <strong>+ Adicionar item</strong>.</p>
+        ${reciboIA.itens.map((i, k) => `<div style="display:flex; gap:10px; align-items:center; justify-content:space-between; padding:4px 0; border-top:1px solid #EAD58A;">
+            <span${i.lancado ? ' style="color:#2D6A4F;"' : ''}>${i.lancado ? '✅ ' : ''}${k === reciboIA.ativa ? '➡️ ' : ''}${escapeHtml(i.descricao)} — ${Number(i.qtd).toLocaleString('pt-BR')} × ${formatarMoeda(i.valor)} = ${formatarMoeda(i.qtd * i.valor)}</span>
+            ${i.lancado ? '<span class="subtitulo">lançado</span>' : `<button type="button" class="btn btn-azul btn-pequeno" data-recibo-usar="${k}">Usar</button>`}</div>`).join('')}
+        <p class="subtitulo" style="margin:8px 0 0;">Soma dos itens lidos ${formatarMoeda(soma)} · total do recibo ${formatarMoeda(reciboIA.total)}${Math.abs(soma - reciboIA.total) >= 0.01 ? ' <strong style="color:#b00020;">(não batem: confira)</strong>' : ''}
+        · <button type="button" class="btn btn-cinza btn-pequeno" id="btnDescartarRecibo">Descartar leitura</button></p>`;
+}
+// «Usar»: leva a linha para o formulário «Adicionar item», sem gravar nada
+function reciboUsarItem(k) {
+    const i = reciboIA && reciboIA.itens[k];
+    if (!i) return;
+    reciboIA.ativa = k;
+    const busca = document.getElementById('notaItemProdutoBusca'), avulso = document.getElementById('notaItemAvulso').checked;
+    produtoSelecionadoItemNota = null;
+    notaItemParciais = { ids: [], qtdCoberta: 0 }; atualizarResumoParciaisItemNota();
+    busca.value = i.descricao;
+    document.getElementById('notaItemQtd').value = i.qtd;
+    document.getElementById('notaItemValor').value = i.valor || '';
+    sincronizarValoresItemNota('unit');
+    if (!avulso) {
+        document.getElementById('notaItemProdutoSelecionado').textContent = '';
+        const igual = produtos.find(p => normNome(p.nome) === normNome(i.descricao));
+        if (igual) selecionarProdutoItemNota(igual);
+        else {
+            // sugere produtos parecidos: tenta o nome inteiro, depois as duas e a primeira palavra
+            const palavras = i.descricao.split(/\s+/);
+            const termo = [i.descricao, palavras.slice(0, 2).join(' '), palavras[0]].find(t => buscarProdutos(t, true).length) || i.descricao;
+            renderizarResultadosBusca('notaItemProdutoResultados', termo, selecionarProdutoItemNota);
+        }
+    }
+    reciboRenderizar();
+    busca.scrollIntoView({ block: 'center' }); busca.focus();
+}
+function reciboMarcarLancado() {
+    if (!reciboIA || reciboIA.ativa == null || !reciboIA.itens[reciboIA.ativa]) return;
+    reciboIA.itens[reciboIA.ativa].lancado = true; reciboIA.ativa = null;
+    reciboRenderizar();
+}
+function reciboAbrirJanela(pedirChave) {
+    const tem = !!rcLer(RC_LS_CHAVE);
+    document.getElementById('reciboBlocoChave').style.display = (!tem || pedirChave) ? '' : 'none';
+    document.getElementById('btnEscolherRecibo').style.display = tem ? '' : 'none';
+    document.getElementById('btnTrocarChaveRecibo').style.display = tem ? '' : 'none';
+    document.getElementById('reciboChave').value = '';
+    const st = document.getElementById('statusRecibo'); st.className = 'status-msg'; st.textContent = '';
+    document.getElementById('modalRecibo').classList.add('aberto');
+}
+document.getElementById('btnLerRecibo').addEventListener('click', () => reciboAbrirJanela(false));
+document.getElementById('btnFecharRecibo').addEventListener('click', () => document.getElementById('modalRecibo').classList.remove('aberto'));
+document.getElementById('btnTrocarChaveRecibo').addEventListener('click', () => reciboAbrirJanela(true));
+document.getElementById('btnEscolherRecibo').addEventListener('click', () => document.getElementById('reciboArquivo').click());
+document.getElementById('btnSalvarChaveRecibo').addEventListener('click', async () => {
+    const chave = document.getElementById('reciboChave').value.trim(), st = document.getElementById('statusRecibo');
+    if (!chave) { st.className = 'status-msg erro'; st.textContent = 'Cole a chave do Gemini.'; return; }
+    st.className = 'status-msg'; st.textContent = 'Testando a chave...';
+    try { await rcModelos(chave, true); rcGravar(RC_LS_CHAVE, chave); reciboAbrirJanela(false); st.className = 'status-msg sucesso'; st.textContent = '✅ Chave salva neste aparelho.'; }
+    catch (e) { st.className = 'status-msg erro'; st.textContent = '⚠️ ' + rcMensagem(e); }
+});
+document.getElementById('reciboArquivo').addEventListener('change', async (e) => {
+    const arquivo = e.target.files[0]; e.target.value = '';
+    if (!arquivo) return;
+    const st = document.getElementById('statusRecibo'), btn = document.getElementById('btnEscolherRecibo');
+    btn.disabled = true; st.className = 'status-msg'; st.textContent = 'Lendo o recibo com o Gemini...';
+    try {
+        const r = await rcLerRecibo(arquivo);
+        if (!document.getElementById('modalRecibo').classList.contains('aberto')) return;   // fechou enquanto lia: não abre nada
+        if (!r.fornecedor && !r.itens.length && !r.total) throw new Error('A IA não conseguiu ler o recibo. Tente uma foto de frente, bem iluminada.');
+        document.getElementById('modalRecibo').classList.remove('aberto');
+        await reciboAplicar(r);
+    } catch (err) { console.error(err); st.className = 'status-msg erro'; st.textContent = '⚠️ ' + rcMensagem(err); }
+    finally { btn.disabled = false; }
+});
+document.getElementById('blocoReciboIA').addEventListener('click', (e) => {
+    const usar = e.target.closest('[data-recibo-usar]');
+    if (usar) reciboUsarItem(Number(usar.dataset.reciboUsar));
+    else if (e.target.closest('#btnDescartarRecibo')) reciboLimpar();
+});
+
 async function limparFormularioNota() {
+    reciboLimpar();
     ['notaNumeroNf', 'notaSerie', 'notaDataEmissao', 'notaDataEntrada', 'notaFornecedorNome', 'notaFornecedorCnpj',
      'notaResponsavel', 'notaChaveAcesso', 'notaObservacoes'].forEach(id => document.getElementById(id).value = '');
     frqAtualizarFaixa('nota');
@@ -17233,6 +17546,7 @@ async function abrirNotaEntradaExistente(notaId) {
         if (error) throw error;
 
         notaEmEdicaoId = nota.id;
+        if (reciboIA && reciboIA.notaId !== nota.id) reciboLimpar(); else reciboRenderizar();
         notaTipoEmEdicao = nota.tipo || 'entrada';
         document.getElementById('labelNotaObservacoes').textContent = notaTipoEmEdicao === 'saida' ? 'Observações (opcional)' : 'Observações';
         document.getElementById('tituloNotaEntrada').textContent = `Editando ${nota.tipo === 'saida' ? 'saída' : 'entrada'} — NF ${nota.numero_nf || '#' + nota.id}`;
@@ -17244,6 +17558,11 @@ async function abrirNotaEntradaExistente(notaId) {
             btnDanfe.type = 'button'; btnDanfe.className = 'btn btn-azul btn-pequeno'; btnDanfe.style.marginLeft = '8px'; btnDanfe.textContent = '🧾 DANFE (PDF da nota)';
             btnDanfe.addEventListener('click', () => danfeAbrir(nota.id, btnDanfe));
             document.getElementById('origemNotaEntrada').appendChild(btnDanfe);
+        } else if (!nota.xml_original && nota.tipo !== 'saida') {
+            const btnRom = document.createElement('button');
+            btnRom.type = 'button'; btnRom.className = 'btn btn-azul btn-pequeno'; btnRom.style.marginLeft = '8px'; btnRom.textContent = '📋 Romaneio de entrada (PDF)';
+            btnRom.addEventListener('click', () => romaneioAbrir(nota.id, btnRom));
+            document.getElementById('origemNotaEntrada').appendChild(btnRom);
         }
 
         document.getElementById('notaNumeroNf').value = nota.numero_nf || '';
@@ -17871,6 +18190,8 @@ document.getElementById('btnSalvarCabecalhoNota').addEventListener('click', asyn
             }
             statusEl.className = 'status-msg sucesso';
             statusEl.textContent = '✅ Cabeçalho salvo.' + msgEnvio;
+            if (reciboIA && !reciboIA.notaId) reciboIA.notaId = nota.id;
+            reciboRenderizar();
             document.getElementById('tituloNotaEntrada').textContent = `Editando entrada — NF ${nota.numero_nf || '#' + nota.id}`;
             document.getElementById('blocoItensTitulosNota').style.display = 'block';
             await carregarItensETitulosDaNota(notaEmEdicaoId);
@@ -18008,17 +18329,19 @@ document.getElementById('notaItemProdutoBusca').addEventListener('input', () => 
     atualizarResumoParciaisItemNota();
     document.getElementById('notaItemProdutoSelecionado').textContent = '';
     if (!termo.trim()) { document.getElementById('notaItemProdutoResultados').classList.remove('aberto'); return; }
-    renderizarResultadosBusca('notaItemProdutoResultados', termo, (p) => {
-        produtoSelecionadoItemNota = p;
-        document.getElementById('notaItemProdutoSelecionado').textContent = `Selecionado: #${p.id} — ${p.nome}`;
-        if (!(notaItemBaseValor === 'total' && document.getElementById('notaItemTotal').value !== '')) {
-            document.getElementById('notaItemValor').value = p.valor;
-            sincronizarValoresItemNota('unit');
-        }
-        document.getElementById('notaItemProdutoBusca').value = p.nome;
-        document.getElementById('notaItemProdutoResultados').classList.remove('aberto');
-    });
+    renderizarResultadosBusca('notaItemProdutoResultados', termo, selecionarProdutoItemNota);
 });
+function selecionarProdutoItemNota(p) {
+    produtoSelecionadoItemNota = p;
+    document.getElementById('notaItemProdutoSelecionado').textContent = `Selecionado: #${p.id} — ${p.nome}`;
+    const doRecibo = reciboIA && reciboIA.ativa != null && document.getElementById('notaItemValor').value !== '';   // preço é o do recibo
+    if (!doRecibo && !(notaItemBaseValor === 'total' && document.getElementById('notaItemTotal').value !== '')) {
+        document.getElementById('notaItemValor').value = p.valor;
+        sincronizarValoresItemNota('unit');
+    }
+    document.getElementById('notaItemProdutoBusca').value = p.nome;
+    document.getElementById('notaItemProdutoResultados').classList.remove('aberto');
+}
 
 // janela do «Destrinchar» da nota manual: uma linha por unidade (valor e complemento); devolve [{qtd:1,valorUnit,complemento}] ou null (fechou)
 function abrirDestrincharNota(n, valor, nome, avulso) {
@@ -18069,6 +18392,10 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
     if (!setorId) { alert('Selecione o setor.'); document.getElementById('notaItemSetorBusca').focus(); return; }
     if (!eventoSelecionadoNotaItem) { alert('Informe o evento.'); document.getElementById('notaItemEventoBusca').focus(); return; }
     if (!planoContasSelecionadoNotaItem) { alert('Informe o plano de contas.'); document.getElementById('notaItemPlanoContasBusca').focus(); return; }
+
+    // linha vinda do recibo sem produto escolhido: não cria produto no catálogo sem perguntar
+    if (!ehAvulso && !produtoSelecionadoItemNota && reciboIA && reciboIA.ativa != null
+        && !confirm(`Nenhum produto foi escolhido na lista.\n\nCriar um produto NOVO no catálogo com o nome "${nomeDigitado.toUpperCase()}"?\n\nSe ele já existe, cancele e escolha na lista.`)) return;
 
     // IPI da linha entra no custo: (quantidade × valor + IPI) ÷ quantidade
     if (ipiItem > 0) valorUnit = unitQueFecha(qtd * valorUnit + ipiItem, qtd);
@@ -18143,6 +18470,7 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
         if (aGravar.length) await registrarSentinela('item_lancado_nota', `Lançou ${aGravar.length > 1 ? aGravar.length + ' itens' : 'item'} na ${notaTipoEmEdicao === 'saida' ? 'nota de saída' : 'nota de entrada'} NF ${document.getElementById('notaNumeroNf').value || '#' + notaEmEdicaoId}: "${nomeDigitado}"${ehAvulso ? ' (avulso)' : ''} — ${aGravar.reduce((t, x) => t + Number(x.qtd), 0)} un. × ${formatarMoeda(valorUnit)}`);
         if (linhasSeparadas) { const st = document.getElementById('statusNotaEntrada'); st.className = 'status-msg sucesso'; st.textContent = `✂ ${aGravar.length} itens lançados, um por linha.`; document.getElementById('notaItemDestrinchar').checked = false; }
         salvarUltimaClassificacaoEntrada(setorId, eventoSelecionadoNotaItem.codigo, planoContasSelecionadoNotaItem.id);
+        reciboMarcarLancado();
         if (usaParciais) {
             const st = document.getElementById('statusNotaEntrada');
             st.className = 'status-msg sucesso';
