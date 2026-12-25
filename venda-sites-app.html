@@ -243,6 +243,7 @@
           <div class="sub-abas">
             <button class="btn sub-aba ativa" data-sub="consulta">Consulta de vendas</button>
             <button class="btn sub-aba" data-sub="trocas">Trocas de titular</button>
+            <button class="btn sub-aba" data-sub="cobranca">Cobrança de boletos</button>
             <button class="btn sub-aba" data-sub="extrato">Extrato do parceiro</button>
             <button class="btn sub-aba" data-sub="lotes">Produtos por lote</button>
             <button class="btn sub-aba" data-sub="comissarios">Por comissário</button>
@@ -283,6 +284,34 @@
             <div class="campo" style="max-width:340px; margin:0;"><label>Buscar</label><input type="search" id="fTroca" placeholder="número, pedido, nome ou CPF" autocomplete="off"></div>
             <p class="desc" style="margin:10px 0 0;">A autorização nasce no pedido: abra-o na «Consulta de vendas» e toque em «Trocar titular».</p>
             <div class="tabela-scroll" style="margin-top:8px;"><table class="tabela" id="tabTrocas"></table></div>
+          </div>
+          <div class="hidden" id="sub-cobranca">
+            <div class="cartao">
+              <p class="desc" id="cbBaixa" style="margin:0 0 10px;"></p>
+              <div class="linha entre">
+                <div class="linha">
+                  <div class="campo" style="margin:0; max-width:300px;"><label for="fCobranca">Buscar</label><input type="search" id="fCobranca" placeholder="nome, pedido, CPF ou e-mail" autocomplete="off"></div>
+                  <div class="campo" style="margin:0; max-width:170px;"><label for="cbDias">Vencidos há pelo menos (dias)</label><input type="number" id="cbDias" min="1" value="3"></div>
+                </div>
+                <div class="linha">
+                  <button class="btn btn-principal so-grava" id="btnProximaCobranca">✉️ Abrir a próxima carta</button>
+                  <button class="btn btn-cinza" id="csvCobranca">Exportar para Excel</button>
+                </div>
+              </div>
+              <p class="desc" id="cbResumo" style="margin:10px 0 0;"></p>
+              <div class="status-msg" id="statusCobranca"></div>
+              <div class="tabela-scroll" style="margin-top:8px;"><table class="tabela" id="tabCobranca"></table></div>
+            </div>
+            <div class="cartao">
+              <h2>Carta de cobrança</h2>
+              <p class="desc">Em HTML. São trocados: <strong>@NCLI@</strong> (nome), <strong>@EVENTO@</strong>, <strong>@PEDIDO@</strong>, <strong>@BOLETOS@</strong> (quadro com vencimento, valor e link) e <strong>@TOTAL@</strong>. Também valem {primeiro_nome} e {empresa}.</p>
+              <div class="campo"><label for="cbAssunto">Assunto</label><input type="text" id="cbAssunto"></div>
+              <div class="campo"><label for="cbTexto">Carta (HTML)</label><textarea id="cbTexto" rows="12" spellcheck="false" style="width:100%; font-family:monospace; font-size:.8rem;"></textarea></div>
+              <div class="linha so-grava" style="margin-bottom:10px;"><button class="btn btn-cinza" id="btnImagemCobranca">🖼️ Inserir imagem</button><input type="file" id="arqImagemCobranca" accept="image/*" class="hidden"></div>
+              <div class="campo"><label>Como o cliente vai ver</label><iframe id="cbPrevia" sandbox="" title="Prévia da cobrança" style="width:100%; height:340px; border:1.5px solid var(--border); border-radius:9px; background:#fff;"></iframe></div>
+              <button class="btn btn-principal so-grava" id="btnSalvarCobranca">Salvar carta</button>
+              <div class="status-msg" id="statusCartaCobranca"></div>
+            </div>
           </div>
           <div class="cartao hidden" id="sub-vendas">
             <div class="linha entre">
@@ -595,8 +624,9 @@ document.querySelectorAll('.sub-aba').forEach(b => b.onclick = () => irParaSub(b
 function irParaSub(nome) {
   subAba = nome;
   document.querySelectorAll('.sub-aba').forEach(b => b.classList.toggle('ativa', b.dataset.sub === nome));
-  ['consulta','trocas','extrato','lotes','comissarios','vendas'].forEach(n => $('sub-' + n).classList.toggle('hidden', n !== nome));
-  document.querySelectorAll('.so-parceiro').forEach(e => e.classList.toggle('hidden', nome === 'consulta' || nome === 'trocas'));
+  ['consulta','trocas','cobranca','extrato','lotes','comissarios','vendas'].forEach(n => $('sub-' + n).classList.toggle('hidden', n !== nome));
+  document.querySelectorAll('.so-parceiro').forEach(e => e.classList.toggle('hidden', ['consulta','trocas','cobranca'].includes(nome)));
+  if (nome === 'cobranca') cobrancaUnidade = null; // busca de novo o histórico e a data da última baixa
   document.querySelectorAll('.so-consulta').forEach(e => e.classList.toggle('hidden', nome !== 'consulta'));
   pagina = 0;
   atualizar();
@@ -1053,7 +1083,7 @@ async function abrirAniversarios() {
   if (unidade !== meuPerfil.unidadeId) return;
   if (error) console.warn('Não consegui ler a carta:', error.message);
   carta = { assunto: data?.carta_assunto || CARTA_PADRAO.assunto, texto: data?.carta_texto || CARTA_PADRAO.texto };
-  $('cartaAssunto').value = carta.assunto; imagensDaCarta = []; $('cartaTexto').value = recolherImagens(carta.texto); previaDaCarta();
+  $('cartaAssunto').value = carta.assunto; $('cartaTexto').value = recolherImagens(carta.texto); previaDaCarta();
   await carregarAniversariantes();
 }
 function diasDoAniversario(iso) {
@@ -1118,21 +1148,24 @@ async function prepararImagem(arquivo) {
   const g = tela.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, largura, altura); g.drawImage(img, 0, 0, largura, altura);
   return { dados: tela.toDataURL('image/jpeg', .85), largura };
 }
-$('btnImagemCarta').onclick = () => $('arqImagemCarta').click();
-$('arqImagemCarta').onchange = async e => {
+function ligarInserirImagem(idBotao, idArquivo, idCaixa, previa, idStatus) {
+$(idBotao).onclick = () => $(idArquivo).click();
+$(idArquivo).onchange = async e => {
   const arquivo = e.target.files[0]; e.target.value = '';
   if (!arquivo) return;
   try {
     const { dados, largura } = await prepararImagem(arquivo);
-    const caixa = $('cartaTexto'), t = caixa.value, fim = t.search(/<\/body>/i);
+    const caixa = $(idCaixa), t = caixa.value, fim = t.search(/<\/body>/i);
     const marca = `<p><img src="@IMAGEM${imagensDaCarta.push(dados)}@" width="${Math.min(600, largura)}" alt=""></p>\n`;
     // sem cursor no meio do texto, a imagem entra no fim da carta (antes de </body>)
     const pos = caixa.selectionStart > 0 && caixa.selectionStart < t.length ? caixa.selectionStart : fim >= 0 ? fim : t.length;
     caixa.value = t.slice(0, pos) + marca + t.slice(pos);
-    previaDaCarta();
-    mensagem('statusCarta', 'Imagem inserida. Clique em «Salvar carta».', 'sucesso');
-  } catch (erro) { mensagem('statusCarta', 'Não consegui usar a imagem: ' + erro.message, 'erro'); }
+    previa();
+    mensagem(idStatus, 'Imagem inserida. Clique em «Salvar carta».', 'sucesso');
+  } catch (erro) { mensagem(idStatus, 'Não consegui usar a imagem: ' + erro.message, 'erro'); }
 };
+}
+ligarInserirImagem('btnImagemCarta', 'arqImagemCarta', 'cartaTexto', previaDaCarta, 'statusCarta');
 const base64 = t => btoa(Array.from(new TextEncoder().encode(t), b => String.fromCharCode(b)).join(''));
 const emLinhas = b => b.match(/.{1,76}/g).join('\r\n');
 const imagensBaixadas = new Map(); // endereço → data URI (ou null se não deu para baixar)
@@ -1159,11 +1192,11 @@ async function embutirImagens(html) {
   return { html: html.replace(marca, (m, antes, aspas, src) => anexos.has(src) ? `${antes}${aspas}cid:${anexos.get(src).cid}${aspas}` : m), anexos: [...anexos.values()], fora };
 }
 // rascunho de e-mail (.eml): o Outlook abre com destinatário, assunto e carta prontos; quem envia é a pessoa
-async function rascunhoDaCarta(c) {
-  const m = montarCarta(c);
+const rascunhoDaCarta = c => montarEml(c.email, montarCarta(c));
+async function montarEml(email, m) {
   const assunto = (m.assunto.match(/.{1,20}/gu) || ['']).map(t => `=?UTF-8?B?${base64(t)}?=`).join('\r\n ');
   const { html, anexos, fora } = await embutirImagens(m.html);
-  const cabecalho = [`To: ${String(c.email).replace(/[\r\n]/g, '')}`, `Subject: ${assunto}`, 'X-Unsent: 1', 'MIME-Version: 1.0'];
+  const cabecalho = [`To: ${String(email).replace(/[\r\n]/g, '')}`, `Subject: ${assunto}`, 'X-Unsent: 1', 'MIME-Version: 1.0'];
   const corpo = ['Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', emLinhas(base64(html))];
   if (!anexos.length) return { texto: [...cabecalho, ...corpo, ''].join('\r\n'), fora };
   const limite = 'carta-servir-' + Date.now();
@@ -1275,6 +1308,125 @@ async function importarClientes(arquivo) {
 $('btnImportarClientes').onclick = () => $('arqClientes').click();
 $('arqClientes').onchange = e => { if (e.target.files[0]) importarClientes(e.target.files[0]); };
 
+// ---------------- cobrança interna de boletos vencidos ----------------
+const COBRANCA_PADRAO = { assunto:'{empresa}: boleto em aberto — pedido @PEDIDO@', texto:`<p>Olá, @NCLI@,</p>
+<p>Somos da equipe <strong>{empresa}</strong> e escrevemos sobre a sua compra para <strong>@EVENTO@</strong> (pedido @PEDIDO@).</p>
+<p>Até o momento não identificamos o pagamento do(s) boleto(s) abaixo:</p>
+@BOLETOS@
+<p><strong>Total em aberto: @TOTAL@</strong></p>
+<p>Se você já pagou, por favor desconsidere esta mensagem ou responda com o comprovante. Se tiver alguma dificuldade, responda este e-mail que ajudamos a regularizar.</p>
+<p>Atenciosamente,<br>Equipe {empresa}</p>` };
+const AVISO_SQL_COBRANCA = 'Falta rodar o venda-sites-cobranca.sql no Supabase: a carta não fica salva e o histórico das enviadas não é guardado.';
+let cobrancaUnidade = null, cobrancas = [], temCobranca = true, ultimaBaixa = '', cobrancaPronta = false;
+async function carregarCobranca() {
+  const unidade = cobrancaUnidade = meuPerfil.unidadeId;
+  cobrancaPronta = false; mensagem('statusCartaCobranca', ''); mensagem('statusCobranca', 'Carregando…');
+  const [p, h, i] = await Promise.all([
+    sb.from('venda_sites_parametros').select('*').eq('unidade_negocio_id', unidade).maybeSingle(),
+    sb.from('venda_sites_cobrancas').select('*').eq('unidade_negocio_id', unidade).order('carta_em', { ascending:false }).range(0, 4999),
+    sb.from('venda_sites_importacoes').select('baixado_em').eq('unidade_negocio_id', unidade).order('baixado_em', { ascending:false }).limit(1)
+  ]);
+  if (unidade !== meuPerfil.unidadeId || unidade !== cobrancaUnidade) return;
+  temCobranca = !h.error; cobrancas = h.error ? [] : h.data || [];
+  ultimaBaixa = i.data?.[0]?.baixado_em || '';
+  $('cbAssunto').value = p.data?.cobranca_assunto || COBRANCA_PADRAO.assunto;
+  $('cbTexto').value = recolherImagens(p.data?.cobranca_texto || COBRANCA_PADRAO.texto);
+  cobrancaPronta = true;
+  mensagem('statusCobranca', temCobranca ? '' : AVISO_SQL_COBRANCA, temCobranca ? undefined : 'erro');
+  previaDaCobranca(); renderCobranca();
+}
+const baixaDeHoje = () => !!ultimaBaixa && new Date(ultimaBaixa).toLocaleDateString('sv-SE') === hojeISO();
+function devedores() {
+  const hoje = hojeISO(), minimo = Math.max(1, parseInt($('cbDias').value, 10) || 1);
+  const de = $('fDe').value, ate = $('fAte').value, fe = $('fEvento').value, termo = norm($('fCobranca').value.trim());
+  return pedidos.filter(p => (!fe || p.evento === fe) && (!de || p.data.slice(0,10) >= de) && (!ate || p.data.slice(0,10) <= ate)
+      && (!termo || norm([p.nome, p.pedido, p.cpf, String(p.cpf).replace(/\D/g, ''), p.email].join(' ')).includes(termo)))
+    .map(p => {
+      const boletos = emAberto(p).map(b => ({ ...b, dias: Math.round((Date.parse(hoje) - Date.parse(vencimentoDe(b))) / 86400000) }))
+        .filter(b => b.dias >= minimo).sort((a,b) => vencimentoDe(a).localeCompare(vencimentoDe(b)));
+      return { p, boletos, total: centavos(somaDe(boletos.map(b => ({ valor: numero(b.valor) })), 'valor')), cartas: cobrancas.filter(c => c.pedido === p.pedido) };
+    }).filter(d => d.boletos.length).sort((a,b) => b.boletos[0].dias - a.boletos[0].dias);
+}
+// já cobrado nos últimos 7 dias não entra na «próxima carta»
+const cobradoHaPouco = d => d.cartas.length && Date.now() - Date.parse(d.cartas[0].carta_em) < 7 * 86400000;
+const aCobrar = () => devedores().filter(d => d.p.email && !cobradoHaPouco(d));
+function renderCobranca() {
+  if (cobrancaUnidade !== meuPerfil.unidadeId) { carregarCobranca(); return; }
+  if (!cobrancaPronta) return;
+  const l = devedores();
+  $('cbBaixa').textContent = baixaDeHoje() ? `Vendas atualizadas hoje (${dataHoraBR(ultimaBaixa)}).`
+    : `⚠️ ${ultimaBaixa ? 'Última atualização das vendas: ' + dataHoraBR(ultimaBaixa) : 'Ainda não há atualização das vendas'}. Clique em «Atualizar vendas» antes de cobrar, para não cobrar quem já pagou.`;
+  $('cbBaixa').style.color = baixaDeHoje() ? '' : 'var(--danger)';
+  $('cbResumo').textContent = l.length ? `${inteiro(l.length)} pedido(s) · ${inteiro(somaDe(l.map(d => ({ n: d.boletos.length })), 'n'))} boleto(s) vencido(s) · ${formatarMoeda(somaDe(l, 'total'))} em aberto · ${inteiro(aCobrar().length)} para cobrar agora` : '';
+  $('btnProximaCobranca').disabled = !aCobrar().length;
+  $('tabCobranca').innerHTML = !l.length ? '<tbody><tr><td class="vazio">Nenhum boleto vencido sem pagamento com esses filtros.</td></tr></tbody>'
+    : '<thead><tr><th>Cliente</th><th>Telefone</th><th>Evento</th><th>Pedido</th><th class="num">Boletos</th><th>Vencido desde</th><th class="num">Total</th><th>Carta</th></tr></thead><tbody>'
+    + l.map(d => {
+      const enviada = d.cartas.length ? `✅ ${dataBR(d.cartas[0].carta_em.slice(0,10))}${d.cartas.length > 1 ? ` (${d.cartas.length}×)` : ''} ` : '';
+      const acao = !d.p.email ? 'sem e-mail' : meuPerfil.podeGravar ? `<button class="btn btn-sm ${d.cartas.length ? 'btn-cinza' : 'btn-principal'}" data-cobrar="${esc(d.p.pedido)}">${d.cartas.length ? 'Cobrar de novo' : '✉️ Abrir no Outlook'}</button>` : '';
+      return `<tr><td>${esc(nomeBonito(d.p.nome))}</td><td>${esc(d.p.telefone || '—')}</td><td>${esc(d.p.evento)}</td><td><button type="button" class="btn btn-cinza btn-sm" data-ver="${esc(d.p.pedido)}">${esc(d.p.pedido)}</button></td><td class="num">${inteiro(d.boletos.length)}</td><td>${dataBR(vencimentoDe(d.boletos[0]))} (${inteiro(d.boletos[0].dias)} d)</td><td class="num">${formatarMoeda(d.total)}</td><td><div class="linha">${enviada}${acao}</div></td></tr>`;
+    }).join('') + '</tbody>';
+}
+function quadroDeBoletos(boletos) {
+  const celula = (conteudo, direita) => `<td style="border:1px solid #cccccc; padding:6px 10px;${direita ? ' text-align:right;' : ''}">${conteudo}</td>`;
+  return '<table style="border-collapse:collapse;" cellspacing="0"><tr>' + ['Vencimento','Valor','Boleto'].map(x => celula('<strong>' + x + '</strong>')).join('') + '</tr>'
+    + boletos.map(b => '<tr>' + celula(dataBR(vencimentoDe(b))) + celula(formatarMoeda(b.valor), true) + celula(/^https:\/\//.test(b.link || '') ? `<a href="${esc(b.link)}">Abrir boleto</a>` : '—') + '</tr>').join('') + '</table>';
+}
+function montarCobranca(d) {
+  const nome = nomeBonito(d.p.nome);
+  const valores = { '@ncli@': nome, '{nome}': nome, '{primeiro_nome}': nome.split(' ')[0], '{empresa}': meuPerfil.unidadeNome,
+    '@evento@': d.p.evento, '@pedido@': d.p.pedido, '@total@': formatarMoeda(d.total), '@boletos@': quadroDeBoletos(d.boletos) };
+  const preencher = (t, formatar) => t.replace(/@(NCLI|EVENTO|PEDIDO|TOTAL|BOLETOS)@|\{(nome|primeiro_nome|empresa)\}/gi, m => formatar(m.toLowerCase()));
+  let corpo = $('cbTexto').value;
+  if (!/<[a-z!]/i.test(corpo)) corpo = corpo.replace(/\r?\n/g, '<br>\n');
+  if (!/<html[\s>]/i.test(corpo)) corpo = `<html><head></head><body>${corpo}</body></html>`;
+  if (!/charset/i.test(corpo)) corpo = corpo.replace(/<head[^>]*>/i, m => m + '<meta charset="utf-8">');
+  return { assunto: preencher($('cbAssunto').value, k => k === '@boletos@' ? '' : valores[k]),
+    html: expandirImagens(preencher(corpo, k => k === '@boletos@' ? valores[k] : esc(valores[k]))) };
+}
+function previaDaCobranca() {
+  const b = [{ vencimento:'2026-01-10', valor:150, link:'https://exemplo.invalid/boleto' }];
+  $('cbPrevia').srcdoc = montarCobranca({ p: { nome:'Maria Exemplo da Silva', evento:'Evento de exemplo', pedido:'000000' }, boletos:b, total:150 }).html;
+}
+let gerandoCobranca = false;
+async function cobrar(d) {
+  if (!d || gerandoCobranca) return;
+  if (!baixaDeHoje() && !confirm('As vendas não foram atualizadas hoje: o cliente pode já ter pago. Gerar a carta mesmo assim?')) return;
+  gerandoCobranca = true;
+  try {
+    const { texto, fora } = await montarEml(d.p.email, montarCobranca(d));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([texto], { type:'message/rfc822' }));
+    a.download = `cobranca-${String(d.p.pedido).replace(/[^\w-]+/g, '')}.eml`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    const registro = { unidade_negocio_id: meuPerfil.unidadeId, pedido: d.p.pedido, email: d.p.email, boletos: d.boletos.length, total: d.total, operador: meuPerfil.email || '', carta_em: new Date().toISOString() };
+    const falha = temCobranca ? (await sb.from('venda_sites_cobrancas').insert(registro)).error : null;
+    cobrancas.unshift(registro);
+    mensagem('statusCobranca', falha ? 'A carta foi gerada, mas não consegui registrar: ' + falha.message : fora ? `Atenção: ${fora} imagem(ns) da carta não foi(ram) junto.` : !temCobranca ? AVISO_SQL_COBRANCA : '', falha || fora || !temCobranca ? 'erro' : undefined);
+    renderCobranca();
+  } finally { gerandoCobranca = false; }
+}
+$('tabCobranca').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ver) abrirPedido(b.dataset.ver);
+  else cobrar(devedores().find(d => d.p.pedido === b.dataset.cobrar));
+};
+$('btnProximaCobranca').onclick = () => cobrar(aCobrar()[0]);
+$('fCobranca').oninput = $('cbDias').oninput = () => renderCobranca();
+$('cbAssunto').oninput = $('cbTexto').oninput = () => previaDaCobranca();
+ligarInserirImagem('btnImagemCobranca', 'arqImagemCobranca', 'cbTexto', previaDaCobranca, 'statusCartaCobranca');
+$('btnSalvarCobranca').onclick = async () => {
+  const assunto = $('cbAssunto').value.trim(), texto = expandirImagens($('cbTexto').value.trim());
+  if (!assunto || !texto) { mensagem('statusCartaCobranca', 'Preencha o assunto e o texto.', 'erro'); return; }
+  const { error } = await sb.from('venda_sites_parametros').upsert({ unidade_negocio_id: meuPerfil.unidadeId, situacoes: parametros.situacoes, comissao_padrao: parametros.comissao_padrao, cobranca_assunto: assunto, cobranca_texto: texto }, { onConflict: 'unidade_negocio_id' });
+  if (error) { mensagem('statusCartaCobranca', /cobranca_|schema cache|does not exist/i.test(error.message) ? AVISO_SQL_COBRANCA : 'Não consegui salvar: ' + error.message, 'erro'); return; }
+  const semQuadro = !/@BOLETOS@/i.test(texto);
+  mensagem('statusCartaCobranca', semQuadro ? 'Carta salva. Atenção: sem @BOLETOS@ o cliente não recebe os links.' : 'Carta salva.', semQuadro ? 'erro' : 'sucesso');
+};
+$('csvCobranca').onclick = () => baixarArquivo('boletos-vencidos.csv', [['Cliente','CPF','E-mail','Telefone','Evento','Pedido','Vencimento','Dias','Valor','Link do boleto','Última carta'],
+  ...devedores().flatMap(d => d.boletos.map(b => [d.p.nome, d.p.cpf, d.p.email, d.p.telefone, d.p.evento, d.p.pedido, dataBR(vencimentoDe(b)), b.dias, numero(b.valor), b.link || '', d.cartas.length ? dataBR(d.cartas[0].carta_em.slice(0,10)) : '']))]);
+
 // ---------------- telas de comissão ----------------
 function produtosPorLote() {
   return agrupar(resultado, x => [x.v.evento, x.apelido, x.lote].join('|'), x => ({ evento:x.v.evento, apelido:x.apelido, lote:x.lote, com:0, sem:0, valor:0 }),
@@ -1325,6 +1477,7 @@ function atualizar() {
 
   if (subAba === 'consulta') renderConsulta();
   else if (subAba === 'trocas') renderTrocas();
+  else if (subAba === 'cobranca') renderCobranca();
   else if (subAba === 'extrato') renderExtrato();
   else if (subAba === 'lotes') {
     const l = produtosPorLote();
@@ -1888,7 +2041,7 @@ const AJUDA_VENDA_SITES = {
       <li>Produto ou lote novo aparece como <strong>sem padrão</strong>: salve o padrão para ele entrar no extrato. Na aba «Extrato do parceiro», o quadro <strong>🆕 sem regra de comissão</strong> mostra os nomes e leva ao evento. Produto fora de parceria: salve sem parceiro, e ele sai do aviso.</li>
       <li><strong>Colar da planilha</strong>: copie da sua planilha com o cabeçalho (Evento_base, nomeproduto, Parceria, Nome_abreviado, percentual, lote, Escritório). Produto ou lote que ainda não vendeu também entra: o «nomeproduto» deve ser igual ao do site.</li>
       <li><strong>O que conta como aprovado</strong>: de início, «Liberado» e «Documentação pendente» (a meia-entrada fica assim até entregar o documento).</li></ul>` },
-    { id:'comissoes', titulo:'Dados Eventos Marketing', corpo:`<ul><li><strong>Trocar titular</strong>: abra o pedido, informe nome e CPF do novo titular (pode ser o próprio comprador) e quem assina; o recibo sai em duas vias. A compra não muda no site. O pedido fica marcado com 🔁 na consulta, e o recibo leva o logotipo da unidade. Autorização errada se cancela (fica registrada, não é apagada). A lista está na aba «Trocas de titular».</li><li><strong>Consulta de vendas</strong>: um pedido por linha, em qualquer situação. Busque por forma de pagamento, CPF, nome, pedido, e-mail, TID, evento e datas, ou use as listas (sem boleto, boletos sem pagamento, vencidos, cancelamentos). Clique na linha para ver o cliente com endereço, a venda, os produtos (com o parceiro de cada um), o pagamento, o comissário e os boletos. Aqui só se consulta: cancelar ou renegociar não é feito pelo Servir.</li><li><strong>Pedidos aprovados</strong> e <strong>ingressos aprovados</strong>: um pedido pode ter vários ingressos. Os dois seguem os filtros de evento e datas.</li><li><strong>Atualizar vendas</strong>: busca os pedidos no site e grava aqui, <strong>mantendo os filtros</strong>. Atualiza o que já existe e inclui o que é novo, sem duplicar. Não feche a página enquanto roda; se ficar incompleta, clique de novo. Aparece para quem pode gravar.</li><li><strong>Extrato do parceiro</strong>: sem parceiro escolhido, saem todos os que têm venda no filtro (escolha o evento), cada um em sua seção e, no PDF, em folha própria; como o relatório mostra todos, para entregar a um só parceiro escolha o nome dele. Só pedidos aprovados, separado por evento. Venda direta (valor cheio) à esquerda e comissionada (tarifa net) à direita, com o mesmo produto e lote na mesma linha; embaixo, o resumo geral. Com parte menor que 100%, mostra o valor a ratear e o que cabe ao parceiro, e o PDF sai deitado.</li>
+    { id:'comissoes', titulo:'Dados Eventos Marketing', corpo:`<ul><li><strong>Trocar titular</strong>: abra o pedido, informe nome e CPF do novo titular (pode ser o próprio comprador) e quem assina; o recibo sai em duas vias. A compra não muda no site. O pedido fica marcado com 🔁 na consulta, e o recibo leva o logotipo da unidade. Autorização errada se cancela (fica registrada, não é apagada). A lista está na aba «Trocas de titular».</li><li><strong>Consulta de vendas</strong>: um pedido por linha, em qualquer situação. Busque por forma de pagamento, CPF, nome, pedido, e-mail, TID, evento e datas, ou use as listas (sem boleto, boletos sem pagamento, vencidos, cancelamentos). Clique na linha para ver o cliente com endereço, a venda, os produtos (com o parceiro de cada um), o pagamento, o comissário e os boletos. Aqui só se consulta: cancelar ou renegociar não é feito pelo Servir.</li><li><strong>Pedidos aprovados</strong> e <strong>ingressos aprovados</strong>: um pedido pode ter vários ingressos. Os dois seguem os filtros de evento e datas.</li><li><strong>Cobrança de boletos</strong>: pedidos com boleto vencido e sem pagamento (pedido cancelado não entra). «Atualize as vendas» antes, para não cobrar quem já pagou. <strong>Abrir no Outlook</strong> gera a carta da casa com vencimento, valor e link de cada boleto; quem envia é você. O Servir anota que a carta foi preparada, e quem recebeu há menos de 7 dias fica fora da «próxima carta».</li><li><strong>Atualizar vendas</strong>: busca os pedidos no site e grava aqui, <strong>mantendo os filtros</strong>. Atualiza o que já existe e inclui o que é novo, sem duplicar. Não feche a página enquanto roda; se ficar incompleta, clique de novo. Aparece para quem pode gravar.</li><li><strong>Extrato do parceiro</strong>: sem parceiro escolhido, saem todos os que têm venda no filtro (escolha o evento), cada um em sua seção e, no PDF, em folha própria; como o relatório mostra todos, para entregar a um só parceiro escolha o nome dele. Só pedidos aprovados, separado por evento. Venda direta (valor cheio) à esquerda e comissionada (tarifa net) à direita, com o mesmo produto e lote na mesma linha; embaixo, o resumo geral. Com parte menor que 100%, mostra o valor a ratear e o que cabe ao parceiro, e o PDF sai deitado.</li>
       <li><strong>Comissário</strong> é o código só com números. Texto digitado no lugar do código conta como venda direta.</li>
       <li><strong>Produtos por lote</strong>: tudo o que foi aprovado, com ou sem parceria.</li>
       <li><strong>Por comissário</strong>: quanto cada um vendeu e a comissão.</li>
