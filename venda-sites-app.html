@@ -97,6 +97,10 @@
   .rateio-item{ display:flex; gap:5px; margin-bottom:5px; align-items:center; }
   table.tabela tr.total-produto td{ font-weight:700; background:#EEF0F1; }
   table.tabela tr.total-geral td{ font-weight:700; background:var(--brand-soft); }
+  .secao-parceiro{ margin-top:18px; padding:4px 14px 14px; border:1px solid var(--border); border-left:5px solid var(--brand); border-radius:10px; }
+  .secao-parceiro > h3{ margin:10px 0 0; }
+  .aviso-novos{ margin:0 0 12px; padding:10px 14px; border:1px solid #F0D49B; border-left:5px solid #CA9428; border-radius:10px; background:#FEF8EC; font-size:.86rem; overflow-wrap:anywhere; }
+  .aviso-novos .linha{ margin-top:6px; align-items:center; }
   table.tabela.lado{ font-size:.74rem; }
   table.tabela.lado th, table.tabela.lado td{ padding:5px 6px; }
   table.tabela.lado td.num, table.tabela.lado th.num{ white-space:nowrap; }
@@ -235,7 +239,6 @@
             <div class="stat-card"><div class="label">Comissão dos comissários</div><div class="value" id="stComissao">—</div></div>
             <div class="stat-card so-parceiro hidden"><div class="label" id="stParceiroRotulo">Do parceiro</div><div class="value" id="stParceiro">—</div></div>
           </div>
-          <p class="status-msg erro so-parceiro hidden" id="avisoSemPadrao" style="margin:0 0 12px;"></p>
 
           <div class="sub-abas">
             <button class="btn sub-aba ativa" data-sub="consulta">Consulta de vendas</button>
@@ -262,6 +265,8 @@
             <div class="tabela-scroll" style="margin-top:8px;"><table class="tabela" id="tabConsulta"></table></div>
           </div>
           <div class="cartao hidden" id="sub-extrato">
+            <div class="aviso-novos aviso-sem-regra hidden"></div>
+            <p class="status-msg erro" id="avisoSemPadrao" style="margin:0 0 12px;"></p>
             <div class="linha entre"><p class="desc" style="margin:0;" id="extratoTitulo"></p>
               <div class="linha"><button class="btn btn-principal btn-sm" id="btnPdf">📄 Gerar PDF</button><button class="btn btn-cinza btn-sm" id="csvExtrato">Exportar para Excel</button></div></div>
             <div id="corpoExtrato"></div>
@@ -704,27 +709,34 @@ function agrupar(lista, chave, inicial, somar) {
 
 // ---------------- extrato do parceiro ----------------
 // por evento: com comissário (tarifa net), direta e resumo por produto e lote — como o relatório entregue ao parceiro
-const parteDo = x => x.rateio.find(p => p.parceiro === parceiroId);
+const parteDe = (x, id) => x.rateio.find(p => p.parceiro === id);
+const parteDo = x => parteDe(x, parceiroId);
 const somaDe = (l, campo) => l.reduce((a, g) => a + g[campo], 0);
 const pctTexto = n => Math.abs(n - 100 / 3) < 0.01 ? '1/3' : Math.abs(n - 200 / 3) < 0.01 ? '2/3' : numero(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
-function gruposDo(linhas) {
-  const grupos = agrupar(linhas, x => [x.apelido, x.lote, x.tarifa, parteDo(x).pct].join('|'),
-    x => ({ apelido:x.apelido, lote:x.lote, tarifa:x.tarifa, pct:parteDo(x).pct, qtd:0, ratear:0, total:0 }),
+function gruposDo(linhas, id) {
+  const grupos = agrupar(linhas, x => [x.apelido, x.lote, x.tarifa, parteDe(x, id).pct].join('|'),
+    x => ({ apelido:x.apelido, lote:x.lote, tarifa:x.tarifa, pct:parteDe(x, id).pct, qtd:0, ratear:0, total:0 }),
     (g, x) => { g.qtd += x.v.qtd; g.ratear += x.liquido; });
   // a parte é calculada sobre a soma do grupo (1/3 venda a venda acumularia diferença de centavos)
   grupos.forEach(g => { g.ratear = centavos(g.ratear); g.total = centavos(g.ratear * g.pct / 100); });
   return grupos.sort(porProdutoLote);
 }
-function montarExtrato() {
-  const linhas = resultado.filter(parteDo);
+function montarExtrato(id = parceiroId) {
+  const linhas = resultado.filter(x => parteDe(x, id));
   return [...new Set(linhas.map(x => x.v.evento))].sort((a,b) => a.localeCompare(b, 'pt-BR')).map(evento => {
     const doEvento = linhas.filter(x => x.v.evento === evento);
-    const comissionado = gruposDo(doEvento.filter(x => x.temComissario)), direto = gruposDo(doEvento.filter(x => !x.temComissario));
+    const comissionado = gruposDo(doEvento.filter(x => x.temComissario), id), direto = gruposDo(doEvento.filter(x => !x.temComissario), id);
     // o resumo soma as linhas das duas partes, para os totais fecharem ao centavo
     const resumo = agrupar([...comissionado, ...direto], g => g.apelido + '|' + g.lote, g => ({ apelido:g.apelido, lote:g.lote, qtd:0, ratear:0, total:0 }),
       (r, g) => { r.qtd += g.qtd; r.ratear += g.ratear; r.total += g.total; }).sort(porProdutoLote);
     return { evento, parcial: [...comissionado, ...direto].some(g => Math.abs(g.pct - 100) > 0.001), comissionado, direto, resumo };
   });
+}
+// sem parceiro escolhido, saem todos os que têm venda no filtro, um depois do outro
+function secoesDoExtrato() {
+  const ids = parceiroId ? [parceiroId] : [...new Set(resultado.flatMap(x => x.rateio.map(r => r.parceiro)))];
+  return ids.map(id => ({ id, nome: nomeParceiro(id), eventos: montarExtrato(id) })).filter(s => s.eventos.length)
+    .sort((a,b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 // Desenho do relatório entregue ao parceiro: venda direta à ESQUERDA, comissionada à DIREITA, com o
 // mesmo produto e lote na mesma linha, totais dos dois lados e o resumo geral embaixo.
@@ -761,7 +773,7 @@ function resumoGeral(e, f) {
   linhas.push({ tipo:'geral', rotulo:'Total aprovado', celulas: valores(e.resumo) });
   return { colunas, linhas };
 }
-function htmlExtrato(e) {
+function htmlExtrato(e, nome) {
   const l = ladoALado(e, FORMATO_TELA), r = resumoGeral(e, FORMATO_TELA), vao = '<td class="vao"></td>';
   const td = (lista, desde) => lista.map((c,i) => `<td class="${i >= desde ? 'num' : 'txt'}">${esc(c)}</td>`).join('');
   const th = lista => lista.map((c,i) => `<th class="${i > 1 ? 'num' : ''}">${c}</th>`).join('');
@@ -773,17 +785,18 @@ function htmlExtrato(e) {
       ${l.linhas.map(x => `<tr class="${x.tipo === 'item' ? '' : 'total-' + x.tipo}">${lado(x, x.esq)}${vao}${lado(x, x.dir)}</tr>`).join('')}
     </tbody></table></div>
     <div style="overflow-x:auto; margin-top:16px;"><table class="tabela lado resumo"><thead>
-      <tr><th class="faixa amarela" colspan="${r.colunas.length}">${esc(nomeParceiro(parceiroId))} — Resumo geral das vendas</th></tr><tr>${th(r.colunas)}</tr></thead><tbody>
+      <tr><th class="faixa amarela" colspan="${r.colunas.length}">${esc(nome)} — Resumo geral das vendas</th></tr><tr>${th(r.colunas)}</tr></thead><tbody>
       ${r.linhas.map(x => x.tipo === 'item' ? `<tr>${td(x.celulas, 2)}</tr>` : `<tr class="total-${x.tipo}"><td colspan="2" class="txt">${esc(x.rotulo)}</td>${td(x.celulas, 0)}</tr>`).join('')}
     </tbody></table></div>`;
 }
 function renderExtrato() {
-  const extrato = parceiroId ? montarExtrato() : [];
-  const tem = extrato.length > 0;
+  const secoes = secoesDoExtrato(), tem = secoes.length > 0;
   $('btnPdf').disabled = $('csvExtrato').disabled = !tem;
-  $('extratoTitulo').textContent = tem ? nomeParceiro(parceiroId) : '';
-  $('corpoExtrato').innerHTML = tem ? extrato.map(htmlExtrato).join('')
-    : `<div class="vazio">${parceiroId ? 'Nenhuma venda aprovada desse parceiro com esses filtros.' : 'Escolha o parceiro do evento no filtro acima.'}</div>`;
+  $('extratoTitulo').textContent = !tem ? '' : secoes.length === 1 ? secoes[0].nome : `${secoes.length} parceiros, cada um em sua seção`;
+  $('corpoExtrato').innerHTML = !tem
+    ? `<div class="vazio">${parceiroId ? 'Nenhuma venda aprovada desse parceiro com esses filtros.' : 'Nenhuma venda aprovada com parceiro nesses filtros.'}</div>`
+    : secoes.map(s => { const corpo = s.eventos.map(e => htmlExtrato(e, s.nome)).join('');
+        return secoes.length === 1 ? corpo : `<section class="secao-parceiro"><h3>🤝 ${esc(s.nome)}</h3>${corpo}</section>`; }).join('');
 }
 
 // ---------------- consulta de vendas (um pedido por linha, em qualquer situação) ----------------
@@ -1272,8 +1285,33 @@ function porComissario() {
   return agrupar(resultado.filter(x => x.temComissario && casaBusca(x)), x => x.v.cod, x => ({ cod:x.v.cod, nome: comissarios.get(x.v.cod), pedidos:new Set(), qtd:0, valor:0, comissao:0 }),
     (g, x) => { g.pedidos.add(x.v.pedido); g.qtd += x.v.qtd; g.valor += x.v.valor; g.comissao += x.comissao; }).sort((a,b) => b.valor - a.valor);
 }
+// produto ou lote que já teve pedido (não cancelado) e ainda não tem regra salva, por evento
+function produtosSemRegra() {
+  const eventos = new Map();
+  vendas.forEach(v => {
+    if (v.situacao === 'Cancelado') return;
+    const chave = chaveProduto(v.evento, v.produto_nome, v.produto_lote);
+    if (padrao.has(chave)) return;
+    let e = eventos.get(v.evento); if (!e) eventos.set(v.evento, e = new Map());
+    e.set(chave, v.produto_nome + (v.produto_lote ? ` (${v.produto_lote})` : ''));
+  });
+  return [...eventos].sort((a,b) => a[0].localeCompare(b[0], 'pt-BR')).map(([evento, m]) => ({ evento, nomes: [...m.values()].sort((a,b) => a.localeCompare(b, 'pt-BR')) }));
+}
+function renderAvisoSemRegra() {
+  const lista = produtosSemRegra(), total = lista.reduce((a, e) => a + e.nomes.length, 0);
+  const html = !total ? '' : `<strong>🆕 ${inteiro(total)} produto(s)/lote(s) sem regra de comissão</strong>`
+    + lista.map(e => `<div class="linha entre"><div><strong>${esc(e.evento)}:</strong> ${e.nomes.slice(0, 5).map(esc).join(', ')}${e.nomes.length > 5 ? ` e mais ${e.nomes.length - 5}` : ''}</div><button type="button" class="btn btn-cinza btn-sm" data-regra="${esc(e.evento)}">📐 Definir regra</button></div>`).join('');
+  document.querySelectorAll('.aviso-sem-regra').forEach(a => { a.innerHTML = html; a.classList.toggle('hidden', !total); });
+}
+document.querySelectorAll('.aviso-sem-regra').forEach(a => a.onclick = e => {
+  const botao = e.target.closest('[data-regra]'); if (!botao || !podeDescartar()) return;
+  $('pdEvento').value = eventoNaTela = botao.dataset.regra;
+  mensagem('statusPadrao', ''); irParaAba('padrao'); renderPadrao();
+  $('tabPadrao').scrollIntoView({ block:'nearest' });
+});
 function atualizar() {
   resultado = calcular();
+  renderAvisoSemRegra();
   const soma = f => resultado.reduce((a,x) => a + f(x), 0);
   $('stPedidos').textContent = inteiro(new Set(resultado.map(x => x.v.pedido)).size);   // um pedido pode ter vários ingressos
   $('stQtd').textContent = inteiro(soma(x => x.v.qtd));
@@ -1582,18 +1620,18 @@ function baixarArquivo(nome, linhas) {
   a.href = URL.createObjectURL(new Blob(['\ufeff' + linhas.map(l => l.map(celula).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-const nomeDeArquivo = () => 'parceria-' + chaveTexto(nomeParceiro(parceiroId)).replace(/ /g, '-') + '-' + new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+const nomeDeArquivo = () => 'parceria-' + chaveTexto(parceiroId ? nomeParceiro(parceiroId) : $('fEvento').value || 'todos os parceiros').replace(/ /g, '-') + '-' + new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
 $('csvExtrato').onclick = () => {
   const linhas = [];
-  montarExtrato().forEach(e => {
+  secoesDoExtrato().forEach(s => s.eventos.forEach(e => {
     const l = ladoALado(e, FORMATO_EXCEL), r = resumoGeral(e, FORMATO_EXCEL), vazias = n => Array(n).fill('');
     const lado = (linha, x) => linha.tipo === 'item' ? x : [linha.rotulo, '', '', ...x];
-    linhas.push([nomeParceiro(parceiroId), e.evento], [l.titulos[0], ...vazias(l.n - 1), '', l.titulos[1]], [...l.colunas[0], '', ...l.colunas[1]]);
+    linhas.push([s.nome, e.evento], [l.titulos[0], ...vazias(l.n - 1), '', l.titulos[1]], [...l.colunas[0], '', ...l.colunas[1]]);
     l.linhas.forEach(x => linhas.push([...lado(x, x.esq), '', ...lado(x, x.dir)]));
     linhas.push([], ['Resumo geral das vendas'], r.colunas);
     r.linhas.forEach(x => linhas.push(x.tipo === 'item' ? x.celulas : [x.rotulo, '', ...x.celulas]));
     linhas.push([]);
-  });
+  }));
   baixarArquivo(nomeDeArquivo() + '.csv', linhas);
 };
 $('csvLotes').onclick = () => baixarArquivo('produtos-por-lote.csv', [['Evento','Produto','Lote','Com comissário','Direta','Qtd','Valor vendido'], ...produtosPorLote().map(g => [g.evento, g.apelido, g.lote, g.com, g.sem, g.com + g.sem, centavos(g.valor)])]);
@@ -1606,7 +1644,7 @@ let pdfAtual = null; // { blob, nome }
 async function construirPdf() {
   if (!window.jspdf) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   if (!window.jspdf.jsPDF.API.autoTable) await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
-  const extrato = montarExtrato(), parcial = extrato.some(e => e.parcial);
+  const secoes = secoesDoExtrato(), parcial = secoes.some(s => s.eventos.some(e => e.parcial));
   // um dia (100%) cabe em pé, como o modelo; com rateio há mais colunas e a folha vai deitada
   const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4', orientation: parcial ? 'landscape' : 'portrait' });
   const largura = doc.internal.pageSize.getWidth(), altura = doc.internal.pageSize.getHeight(), margem = 8, vao = 2;
@@ -1614,10 +1652,14 @@ async function construirPdf() {
   const periodo = $('fDe').value || $('fAte').value ? `Compras de ${dataBR($('fDe').value) || 'o início'} até ${dataBR($('fAte').value) || 'hoje'}` : 'Todo o período';
   const CINZA_TITULO = [214,222,232], AMARELO = [255,229,153], ESTILO_TOTAL = { produto: [208,208,208], geral: [255,255,255] };
   const cel = (c, extra) => ({ content: semFonte(c), styles: extra });
-  doc.setFontSize(13); doc.setFont(undefined, 'bold'); doc.text(nomeParceiro(parceiroId), margem, 11);
-  doc.setFontSize(7.5); doc.setFont(undefined, 'normal'); doc.text(`Somente pedidos aprovados · ${periodo} · ${meuPerfil.unidadeNome} · gerado em ${new Date().toLocaleString('pt-BR')}`, margem, 15.5);
+  const emitido = new Date().toLocaleString('pt-BR');
   let y = 19;
-  extrato.forEach((e, indice) => {
+  secoes.forEach((s, numeroDaSecao) => {
+  if (numeroDaSecao) doc.addPage();
+  doc.setFontSize(13); doc.setFont(undefined, 'bold'); doc.text(s.nome, margem, 11);
+  doc.setFontSize(7.5); doc.setFont(undefined, 'normal'); doc.text(`Somente pedidos aprovados · ${periodo} · ${meuPerfil.unidadeNome} · gerado em ${emitido}`, margem, 15.5);
+  y = 19;
+  s.eventos.forEach((e, indice) => {
     if (indice && y > altura - 80) { doc.addPage(); y = 12; }
     const l = ladoALado(e, FORMATO_TELA), r = resumoGeral(e, FORMATO_TELA);
     const meia = (largura - 2 * margem - vao) / 2;
@@ -1648,13 +1690,14 @@ async function construirPdf() {
     doc.autoTable({ startY: y, theme:'plain', margin: { left: margem, top: 10, bottom: 10 }, tableWidth: meia, columnStyles: colunasResumo, pageBreak: 'avoid',
       styles: { fontSize:7, cellPadding: e.parcial ? 0.75 : 1, textColor:[25,25,25], lineColor:[150,150,150], lineWidth:0.15 },
       headStyles: { fontStyle:'bold' },
-      head: [[{ content: `${nomeParceiro(parceiroId)}   RESUMO GERAL VENDAS`, colSpan: r.colunas.length, styles:{ fillColor: AMARELO } }], r.colunas.map((c, i) => cel(c, { halign: i > 1 ? 'right' : 'left' }))],
+      head: [[{ content: `${s.nome}   RESUMO GERAL VENDAS`, colSpan: r.colunas.length, styles:{ fillColor: AMARELO } }], r.colunas.map((c, i) => cel(c, { halign: i > 1 ? 'right' : 'left' }))],
       body: r.linhas.map(x => {
         if (x.tipo === 'item') return x.celulas.map(semFonte);
         const estilo = { fontStyle:'bold', fillColor: ESTILO_TOTAL[x.tipo === 'geral' ? 'geral' : 'produto'] };
         return [{ content: x.rotulo, colSpan: 2, styles: estilo }, ...x.celulas.map(c => cel(c, { ...estilo, halign:'right' }))];
       }) });
     y = doc.lastAutoTable.finalY + 8;
+  });
   });
   const paginas = doc.getNumberOfPages();
   for (let i = 1; i <= paginas; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.text(`Página ${i} de ${paginas}`, largura - margem, altura - 5, { align:'right' }); }
@@ -1842,10 +1885,10 @@ const AJUDA_VENDA_SITES = {
       <li><strong>Parceiros e parte de cada um</strong>: 1 dia de evento = 100%; 2 dias com bandas parceiras = 50% cada; 3 dias = 1/3. Ingresso de um dia só: 100% da banda daquele dia. Sem parceiro = produto fora da parceria.</li>
       <li><strong>Aplicar nas linhas</strong> preenche o evento todo (ou um produto) com o parceiro e a parte pelos dias.</li>
       <li><strong>% comissário</strong>: a comissão do indicador sai antes do rateio (tarifa net); não faz parte do valor do evento.</li>
-      <li>Lote novo aparece como <strong>sem padrão</strong>: salve o padrão para ele entrar no extrato.</li>
+      <li>Produto ou lote novo aparece como <strong>sem padrão</strong>: salve o padrão para ele entrar no extrato. Na aba «Extrato do parceiro», o quadro <strong>🆕 sem regra de comissão</strong> mostra os nomes e leva ao evento. Produto fora de parceria: salve sem parceiro, e ele sai do aviso.</li>
       <li><strong>Colar da planilha</strong>: copie da sua planilha com o cabeçalho (Evento_base, nomeproduto, Parceria, Nome_abreviado, percentual, lote, Escritório). Produto ou lote que ainda não vendeu também entra: o «nomeproduto» deve ser igual ao do site.</li>
       <li><strong>O que conta como aprovado</strong>: de início, «Liberado» e «Documentação pendente» (a meia-entrada fica assim até entregar o documento).</li></ul>` },
-    { id:'comissoes', titulo:'Dados Eventos Marketing', corpo:`<ul><li><strong>Trocar titular</strong>: abra o pedido, informe nome e CPF do novo titular (pode ser o próprio comprador) e quem assina; o recibo sai em duas vias. A compra não muda no site. O pedido fica marcado com 🔁 na consulta, e o recibo leva o logotipo da unidade. Autorização errada se cancela (fica registrada, não é apagada). A lista está na aba «Trocas de titular».</li><li><strong>Consulta de vendas</strong>: um pedido por linha, em qualquer situação. Busque por forma de pagamento, CPF, nome, pedido, e-mail, TID, evento e datas, ou use as listas (sem boleto, boletos sem pagamento, vencidos, cancelamentos). Clique na linha para ver o cliente com endereço, a venda, os produtos (com o parceiro de cada um), o pagamento, o comissário e os boletos. Aqui só se consulta: cancelar ou renegociar não é feito pelo Servir.</li><li><strong>Pedidos aprovados</strong> e <strong>ingressos aprovados</strong>: um pedido pode ter vários ingressos. Os dois seguem os filtros de evento e datas.</li><li><strong>Atualizar vendas</strong>: busca os pedidos no site e grava aqui, <strong>mantendo os filtros</strong>. Atualiza o que já existe e inclui o que é novo, sem duplicar. Não feche a página enquanto roda; se ficar incompleta, clique de novo. Aparece para quem pode gravar.</li><li><strong>Extrato do parceiro</strong>: só pedidos aprovados, separado por evento. Venda direta (valor cheio) à esquerda e comissionada (tarifa net) à direita, com o mesmo produto e lote na mesma linha; embaixo, o resumo geral. Com parte menor que 100%, mostra o valor a ratear e o que cabe ao parceiro, e o PDF sai deitado.</li>
+    { id:'comissoes', titulo:'Dados Eventos Marketing', corpo:`<ul><li><strong>Trocar titular</strong>: abra o pedido, informe nome e CPF do novo titular (pode ser o próprio comprador) e quem assina; o recibo sai em duas vias. A compra não muda no site. O pedido fica marcado com 🔁 na consulta, e o recibo leva o logotipo da unidade. Autorização errada se cancela (fica registrada, não é apagada). A lista está na aba «Trocas de titular».</li><li><strong>Consulta de vendas</strong>: um pedido por linha, em qualquer situação. Busque por forma de pagamento, CPF, nome, pedido, e-mail, TID, evento e datas, ou use as listas (sem boleto, boletos sem pagamento, vencidos, cancelamentos). Clique na linha para ver o cliente com endereço, a venda, os produtos (com o parceiro de cada um), o pagamento, o comissário e os boletos. Aqui só se consulta: cancelar ou renegociar não é feito pelo Servir.</li><li><strong>Pedidos aprovados</strong> e <strong>ingressos aprovados</strong>: um pedido pode ter vários ingressos. Os dois seguem os filtros de evento e datas.</li><li><strong>Atualizar vendas</strong>: busca os pedidos no site e grava aqui, <strong>mantendo os filtros</strong>. Atualiza o que já existe e inclui o que é novo, sem duplicar. Não feche a página enquanto roda; se ficar incompleta, clique de novo. Aparece para quem pode gravar.</li><li><strong>Extrato do parceiro</strong>: sem parceiro escolhido, saem todos os que têm venda no filtro (escolha o evento), cada um em sua seção e, no PDF, em folha própria; como o relatório mostra todos, para entregar a um só parceiro escolha o nome dele. Só pedidos aprovados, separado por evento. Venda direta (valor cheio) à esquerda e comissionada (tarifa net) à direita, com o mesmo produto e lote na mesma linha; embaixo, o resumo geral. Com parte menor que 100%, mostra o valor a ratear e o que cabe ao parceiro, e o PDF sai deitado.</li>
       <li><strong>Comissário</strong> é o código só com números. Texto digitado no lugar do código conta como venda direta.</li>
       <li><strong>Produtos por lote</strong>: tudo o que foi aprovado, com ou sem parceria.</li>
       <li><strong>Por comissário</strong>: quanto cada um vendeu e a comissão.</li>
