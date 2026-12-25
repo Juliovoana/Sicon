@@ -106,9 +106,13 @@
   table.tabela.lado.resumo{ width:auto; min-width:48%; }
   .lista-consulta{ background:var(--surface); color:var(--brand); border:1.5px solid var(--border); }
   .lista-consulta.ativa{ background:var(--brand-soft); border-color:var(--brand); }
-  #modal-pedido h4{ margin:16px 0 8px; color:var(--brand); }
+  #modal-pedido h4{ margin:0 0 10px; padding-bottom:6px; border-bottom:1.5px solid rgba(var(--tom),.35); color:var(--brand); }
+  #modal-pedido .secao{ margin-top:14px; padding:12px 14px; border:1px solid rgba(var(--tom),.28); border-left:5px solid rgb(var(--tom)); border-radius:10px; background:rgba(var(--tom),.06); }
+  #modal-pedido .secao .desc:last-child{ margin-bottom:0; }
+  .sec-cliente{ --tom:59,130,196; } .sec-venda{ --tom:56,142,96; } .sec-produtos{ --tom:202,148,40; } .sec-pagamento{ --tom:128,100,190; }
+  .sec-comissario{ --tom:40,150,160; } .sec-boletos{ --tom:204,105,70; } .sec-trocas{ --tom:120,125,135; }
   #modal-pedido .ficha{ display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px 14px; font-size:.9rem; overflow-wrap:anywhere; }
-  #modal-pedido .ficha small{ display:block; color:var(--muted); font-size:.72rem; }
+  #modal-pedido .ficha small{ display:block; color:var(--muted); filter:brightness(.75); font-size:.74rem; font-weight:600; }
   #modal-pedido .modal-topo{ position:sticky; top:-22px; background:var(--surface); padding:8px 0; z-index:1; }
   #modal-troca{ z-index:110; }
   #modal-pdf{ z-index:120; }   /* o PDF abre por cima do pedido */
@@ -841,28 +845,29 @@ function renderConsulta() {
 function abrirPedido(numeroPedido) {
   const p = pedidos.find(x => x.pedido === numeroPedido); if (!p) return;
   const dado = (rotulo, valor) => `<div><small>${rotulo}</small>${esc(valor || '—')}</div>`;
-  const bloco = (titulo, conteudo) => `<h4>${titulo}</h4><div class="ficha">${conteudo}</div>`;
+  const secao = (tom, titulo, conteudo) => `<section class="secao sec-${tom}"><h4>${titulo}</h4>${conteudo}</section>`;
+  const bloco = (tom, titulo, conteudo, nota = '') => secao(tom, titulo, `<div class="ficha">${conteudo}</div>${nota}`);
   const hoje = hojeISO(), aprovado = parametros.situacoes.includes(p.situacao);
   const itens = p.itens.map(calcularVenda), comQuemIndicou = itens.filter(x => x.temComissario), cod = p.itens[0].cod;
   const comissaoTotal = centavos(comQuemIndicou.reduce((a,x) => a + x.comissao, 0));
   const hora = p.data.slice(11,16);
   $('pedTitulo').textContent = 'Pedido ' + p.pedido;
-  $('pedCorpo').innerHTML = cardTroca(p) + bloco('Cliente', dado('Nome', p.nome) + dado('E-mail', p.email) + dado('CPF', p.cpf) + dado('Nascimento', /^\d{4}-/.test(p.nascimento) ? dataBR(p.nascimento) : p.nascimento)
-      + dado('Telefone', p.telefone) + dado('Cidade', p.cidade) + dado('Estado', p.estado) + dado('Bairro', p.bairro) + dado('Endereço', p.endereco) + dado('Número', p.numero) + dado('CEP', p.cep) + dado('Complemento', p.complemento))
-    + (temDetalhe ? '' : '<p class="desc">Endereço e TID: rode o venda-sites-detalhe.sql no Supabase e clique em «Atualizar vendas».</p>')
-    + bloco('Venda', dado('Evento', p.evento) + dado('Pedido', p.pedido) + dado('Data da compra', dataBR(p.data) + (hora ? ' às ' + hora : '')) + dado('Valor', formatarMoeda(p.valor)) + dado('Ingressos', inteiro(somaDe(p.itens, 'qtd'))))
-    + '<h4>Produtos</h4><div class="tabela-scroll"><table class="tabela"><thead><tr><th>Cód.</th><th>Produto</th><th>Lote</th><th class="num">Qtd</th><th class="num">Valor unit.</th><th class="num">Total</th><th class="num">Comissão</th><th>Parceiro</th></tr></thead><tbody>'
-    + itens.map(x => `<tr><td>${esc(x.v.produto_id)}</td><td>${esc(x.v.produto_nome)}</td><td>${esc(x.v.produto_lote)}</td><td class="num">${inteiro(x.v.qtd)}</td><td class="num">${x.v.qtd ? formatarMoeda(x.v.valor / x.v.qtd) : '—'}</td><td class="num">${formatarMoeda(x.v.valor)}</td><td class="num">${x.comissao ? formatarMoeda(x.comissao) : '—'}</td><td>${x.rateio.map(r => esc(nomeParceiro(r.parceiro)) + ' ' + pctTexto(r.pct)).join('<br>') || '—'}</td></tr>`).join('') + '</tbody></table></div>'
-    + bloco('Pagamento', dado('Forma', TIPOS_PAGAMENTO[p.tipo] || p.tipo) + dado('Situação', p.situacao) + dado('TID', p.tid) + dado('Cartão', p.cartao)
+  $('pedCorpo').innerHTML = cardTroca(p) + bloco('cliente', 'Cliente', dado('Nome', p.nome) + dado('E-mail', p.email) + dado('CPF', p.cpf) + dado('Nascimento', /^\d{4}-/.test(p.nascimento) ? dataBR(p.nascimento) : p.nascimento)
+      + dado('Telefone', p.telefone) + dado('Cidade', p.cidade) + dado('Estado', p.estado) + dado('Bairro', p.bairro) + dado('Endereço', p.endereco) + dado('Número', p.numero) + dado('CEP', p.cep) + dado('Complemento', p.complemento),
+      temDetalhe ? '' : '<p class="desc">Endereço e TID: rode o venda-sites-detalhe.sql no Supabase e clique em «Atualizar vendas».</p>')
+    + bloco('venda', 'Venda', dado('Evento', p.evento) + dado('Pedido', p.pedido) + dado('Data da compra', dataBR(p.data) + (hora ? ' às ' + hora : '')) + dado('Valor', formatarMoeda(p.valor)) + dado('Ingressos', inteiro(somaDe(p.itens, 'qtd'))))
+    + secao('produtos', 'Produtos', '<div class="tabela-scroll"><table class="tabela"><thead><tr><th>Cód.</th><th>Produto</th><th>Lote</th><th class="num">Qtd</th><th class="num">Valor unit.</th><th class="num">Total</th><th class="num">Comissão</th><th>Parceiro</th></tr></thead><tbody>'
+    + itens.map(x => `<tr><td>${esc(x.v.produto_id)}</td><td>${esc(x.v.produto_nome)}</td><td>${esc(x.v.produto_lote)}</td><td class="num">${inteiro(x.v.qtd)}</td><td class="num">${x.v.qtd ? formatarMoeda(x.v.valor / x.v.qtd) : '—'}</td><td class="num">${formatarMoeda(x.v.valor)}</td><td class="num">${x.comissao ? formatarMoeda(x.comissao) : '—'}</td><td>${x.rateio.map(r => esc(nomeParceiro(r.parceiro)) + ' ' + pctTexto(r.pct)).join('<br>') || '—'}</td></tr>`).join('') + '</tbody></table></div>')
+    + bloco('pagamento', 'Pagamento', dado('Forma', TIPOS_PAGAMENTO[p.tipo] || p.tipo) + dado('Situação', p.situacao) + dado('TID', p.tid) + dado('Cartão', p.cartao)
       + dado('Pendente', p.pendente ? formatarMoeda(p.pendente) : '') + dado('Crédito', p.credito ? formatarMoeda(p.credito) : ''))
-    + bloco('Comissário (agência)', comQuemIndicou.length
+    + bloco('comissario', 'Comissário (agência)', comQuemIndicou.length
       ? dado('Nome', comissarios.get(cod) || 'Código ' + cod) + dado('Código', cod) + dado('Comissão', formatarMoeda(comissaoTotal)) + dado('Valor sem a comissão', formatarMoeda(centavos(p.valor - comissaoTotal)))
-      : '<div>Venda direta (sem comissário)</div>' + (cod ? dado('Texto informado na compra', cod) : ''))
-    + (aprovado ? '' : '<p class="desc">Pedido não aprovado: não conta comissão nem parceria.</p>')
-    + (p.parcelas.length ? '<h4>Boletos</h4><div class="tabela-scroll"><table class="tabela"><thead><tr><th>Vencimento</th><th class="num">Valor</th><th>Situação</th><th>Pago em</th><th></th></tr></thead><tbody>'
+      : '<div>Venda direta (sem comissário)</div>' + (cod ? dado('Texto informado na compra', cod) : ''),
+      aprovado ? '' : '<p class="desc">Pedido não aprovado: não conta comissão nem parceria.</p>')
+    + (p.parcelas.length ? secao('boletos', 'Boletos', '<div class="tabela-scroll"><table class="tabela"><thead><tr><th>Vencimento</th><th class="num">Valor</th><th>Situação</th><th>Pago em</th><th></th></tr></thead><tbody>'
       + [...p.parcelas].sort((a,b) => vencimentoDe(a).localeCompare(vencimentoDe(b))).map(b => `<tr><td>${dataBR(vencimentoDe(b))}</td><td class="num">${formatarMoeda(b.valor)}</td><td>${esc(SITUACAO_BOLETO[b.status] || b.status)}${b.status === 'PENDING' && p.situacao !== 'Cancelado' && vencimentoDe(b) < hoje ? ' <span class="selo-novo">vencido</span>' : ''}</td><td>${dataBR(b.pago_em)}</td><td>${/^https:\/\//.test(b.link || '') ? `<a href="${esc(b.link)}" target="_blank" rel="noopener noreferrer">Ver boleto</a>` : ''}</td></tr>`).join('')
-      + '</tbody></table></div>' : '')
-    + htmlTrocasDoPedido(p)
+      + '</tbody></table></div>') : '')
+    + secao('trocas', 'Troca de titular', htmlTrocasDoPedido(p))
     + (p.cpf ? `<button class="btn btn-cinza btn-sm" id="btnDoCpf" data-cpf="${esc(p.cpf)}" style="margin-top:12px;">Ver todos os pedidos deste CPF</button>` : '');
   $('modal-pedido').classList.add('aberto');
 }
@@ -897,10 +902,9 @@ function cardTroca(p) {
   return t ? `<div class="card-troca"><strong>🔁 Titular trocado</strong><div>Atendimento por <strong>${esc(t.novo_nome)}</strong> · CPF ${esc(t.novo_cpf)}</div><div class="desc" style="margin:2px 0 8px;">Autorização nº ${t.numero} · ${esc(dataHoraBR(t.criado_em))}</div><button class="btn btn-principal btn-sm" data-recibo="${esc(t.id)}">📄 Recibo</button></div>` : '';
 }
 function htmlTrocasDoPedido(p) {
-  if (!temTroca) return `<h4>Troca de titular</h4><p class="desc">${AVISO_SQL_TROCA}</p>`;
+  if (!temTroca) return `<p class="desc">${AVISO_SQL_TROCA}</p>`;
   const l = trocas.filter(t => t.pedido === p.pedido);
-  return '<h4>Troca de titular</h4>'
-    + (l.length ? '<div class="tabela-scroll"><table class="tabela"><thead><tr><th>Nº</th><th>Data</th><th>Novo titular</th><th>CPF</th><th></th></tr></thead><tbody>'
+  return (l.length ? '<div class="tabela-scroll"><table class="tabela"><thead><tr><th>Nº</th><th>Data</th><th>Novo titular</th><th>CPF</th><th></th></tr></thead><tbody>'
       + l.map(t => `<tr><td>${t.numero}</td><td>${esc(dataHoraBR(t.criado_em))}</td><td>${esc(t.novo_nome)}</td><td>${esc(t.novo_cpf)}</td><td>${botoesTroca(t)}</td></tr>`).join('') + '</tbody></table></div>' : '<p class="desc">Nenhuma troca neste pedido.</p>')
     + (meuPerfil.podeGravar ? `<button class="btn btn-principal btn-sm" id="btnTrocar" data-do-pedido="${esc(p.pedido)}" style="margin:6px 8px 0 0;">🔁 Trocar titular</button>` : '');
 }
