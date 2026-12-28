@@ -307,7 +307,7 @@
               <p class="desc">Em HTML. São trocados: <strong>@NCLI@</strong> (nome), <strong>@EVENTO@</strong>, <strong>@PEDIDO@</strong>, <strong>@BOLETOS@</strong> (quadro com vencimento, valor e link) e <strong>@TOTAL@</strong>. Também valem {primeiro_nome} e {empresa}.</p>
               <div class="campo"><label for="cbAssunto">Assunto</label><input type="text" id="cbAssunto"></div>
               <div class="campo"><label for="cbTexto">Carta (HTML)</label><textarea id="cbTexto" rows="12" spellcheck="false" style="width:100%; font-family:monospace; font-size:.8rem;"></textarea></div>
-              <div class="linha so-grava" style="margin-bottom:10px;"><button class="btn btn-cinza" id="btnImagemCobranca">🖼️ Inserir imagem</button><input type="file" id="arqImagemCobranca" accept="image/*" class="hidden"></div>
+              <div class="linha so-grava" style="margin-bottom:10px;"><button class="btn btn-cinza" id="btnImagemCobranca">🖼️ Inserir imagem</button><button class="btn btn-cinza" id="btnTirarImagemCobranca">🗑️ Remover imagem</button><input type="file" id="arqImagemCobranca" accept="image/*" class="hidden"></div>
               <div class="campo"><label>Como o cliente vai ver</label><iframe id="cbPrevia" sandbox="" title="Prévia da cobrança" style="width:100%; height:340px; border:1.5px solid var(--border); border-radius:9px; background:#fff;"></iframe></div>
               <button class="btn btn-principal so-grava" id="btnSalvarCobranca">Salvar carta</button>
               <div class="status-msg" id="statusCartaCobranca"></div>
@@ -372,7 +372,7 @@
             <p class="desc">A carta é em HTML. <strong>@NCLI@</strong> é trocado pelo nome do cliente (também valem {primeiro_nome} e {empresa}).</p>
             <div class="campo"><label for="cartaAssunto">Assunto</label><input type="text" id="cartaAssunto"></div>
             <div class="campo"><label for="cartaTexto">Carta (HTML)</label><textarea id="cartaTexto" rows="12" spellcheck="false" style="width:100%; font-family:monospace; font-size:.8rem;"></textarea></div>
-            <div class="linha so-grava" style="margin-bottom:10px;"><button class="btn btn-cinza" id="btnImagemCarta">🖼️ Inserir imagem</button><input type="file" id="arqImagemCarta" accept="image/*" class="hidden"></div>
+            <div class="linha so-grava" style="margin-bottom:10px;"><button class="btn btn-cinza" id="btnImagemCarta">🖼️ Inserir imagem</button><button class="btn btn-cinza" id="btnTirarImagemCarta">🗑️ Remover imagem</button><input type="file" id="arqImagemCarta" accept="image/*" class="hidden"></div>
             <div class="campo"><label>Como o cliente vai ver</label><iframe id="cartaPrevia" sandbox="" title="Prévia da carta" style="width:100%; height:340px; border:1.5px solid var(--border); border-radius:9px; background:#fff;"></iframe></div>
             <button class="btn btn-principal so-grava" id="btnSalvarCarta">Salvar carta</button>
             <div class="status-msg" id="statusCarta"></div>
@@ -1148,24 +1148,34 @@ async function prepararImagem(arquivo) {
   const g = tela.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, largura, altura); g.drawImage(img, 0, 0, largura, altura);
   return { dados: tela.toDataURL('image/jpeg', .85), largura };
 }
-function ligarInserirImagem(idBotao, idArquivo, idCaixa, previa, idStatus) {
+function ligarInserirImagem(idBotao, idArquivo, idCaixa, previa, idStatus, idTirar) {
 $(idBotao).onclick = () => $(idArquivo).click();
+$(idTirar).onclick = () => {
+  const caixa = $(idCaixa), quantas = (caixa.value.match(/<img\b[^>]*>/gi) || []).length;
+  if (!quantas) { mensagem(idStatus, 'A carta não tem imagem.', 'erro'); return; }
+  if (!confirm(quantas > 1 ? `Remover as ${quantas} imagens da carta?` : 'Remover a imagem da carta?')) return;
+  // sai a imagem e, se ficar vazio, o parágrafo que a continha
+  caixa.value = caixa.value.replace(/<p[^>]*>\s*(<img\b[^>]*>\s*)+<\/p>\n?/gi, '').replace(/<img\b[^>]*>/gi, '');
+  previa();
+  mensagem(idStatus, 'Imagem removida. Clique em «Salvar carta».', 'sucesso');
+};
 $(idArquivo).onchange = async e => {
   const arquivo = e.target.files[0]; e.target.value = '';
   if (!arquivo) return;
   try {
     const { dados, largura } = await prepararImagem(arquivo);
-    const caixa = $(idCaixa), t = caixa.value, fim = t.search(/<\/body>/i);
+    const caixa = $(idCaixa), t = caixa.value;
     const marca = `<p><img src="@IMAGEM${imagensDaCarta.push(dados)}@" width="${Math.min(600, largura)}" alt=""></p>\n`;
-    // sem cursor no meio do texto, a imagem entra no fim da carta (antes de </body>)
-    const pos = caixa.selectionStart > 0 && caixa.selectionStart < t.length ? caixa.selectionStart : fim >= 0 ? fim : t.length;
+    // a imagem entra no alto do e-mail: logo depois de <body>, ou no começo da carta
+    const corpo = t.match(/<body[^>]*>\n?/i), pos = corpo ? corpo.index + corpo[0].length : 0;
     caixa.value = t.slice(0, pos) + marca + t.slice(pos);
+    caixa.scrollTop = 0;
     previa();
     mensagem(idStatus, 'Imagem inserida. Clique em «Salvar carta».', 'sucesso');
   } catch (erro) { mensagem(idStatus, 'Não consegui usar a imagem: ' + erro.message, 'erro'); }
 };
 }
-ligarInserirImagem('btnImagemCarta', 'arqImagemCarta', 'cartaTexto', previaDaCarta, 'statusCarta');
+ligarInserirImagem('btnImagemCarta', 'arqImagemCarta', 'cartaTexto', previaDaCarta, 'statusCarta', 'btnTirarImagemCarta');
 const base64 = t => btoa(Array.from(new TextEncoder().encode(t), b => String.fromCharCode(b)).join(''));
 const emLinhas = b => b.match(/.{1,76}/g).join('\r\n');
 const imagensBaixadas = new Map(); // endereço → data URI (ou null se não deu para baixar)
@@ -1415,7 +1425,7 @@ $('tabCobranca').onclick = e => {
 $('btnProximaCobranca').onclick = () => cobrar(aCobrar()[0]);
 $('fCobranca').oninput = $('cbDias').oninput = () => renderCobranca();
 $('cbAssunto').oninput = $('cbTexto').oninput = () => previaDaCobranca();
-ligarInserirImagem('btnImagemCobranca', 'arqImagemCobranca', 'cbTexto', previaDaCobranca, 'statusCartaCobranca');
+ligarInserirImagem('btnImagemCobranca', 'arqImagemCobranca', 'cbTexto', previaDaCobranca, 'statusCartaCobranca', 'btnTirarImagemCobranca');
 $('btnSalvarCobranca').onclick = async () => {
   const assunto = $('cbAssunto').value.trim(), texto = expandirImagens($('cbTexto').value.trim());
   if (!assunto || !texto) { mensagem('statusCartaCobranca', 'Preencha o assunto e o texto.', 'erro'); return; }
@@ -2023,7 +2033,7 @@ $('listaPermissoes').onchange = async e => {
 
 // ---------------- ajuda ----------------
 const AJUDA_VENDA_SITES = {
-  ultimaRevisao: '25/12/2026',
+  ultimaRevisao: '27/12/2026',
   secoes: [
     { id:'geral', titulo:'Visão geral', corpo:`<p>O <strong>Venda Sites</strong> traz para o Servir as vendas de ingressos e passaportes feitas no site.</p>
       <ul><li><strong>Configurar baixa</strong>: endereço e token do site, e o histórico das baixas.</li><li><strong>Parceiros de eventos</strong>: quem tem parceria nas vendas.</li><li><strong>Padrão de comissionamento</strong>: apelido, parceiro e percentuais de cada produto e lote.</li><li><strong>Dados Eventos Marketing</strong>: extrato de cada parceiro e outras leituras das vendas.</li></ul>
@@ -2046,7 +2056,7 @@ const AJUDA_VENDA_SITES = {
       <li><strong>Produtos por lote</strong>: tudo o que foi aprovado, com ou sem parceria.</li>
       <li><strong>Por comissário</strong>: quanto cada um vendeu e a comissão.</li>
       <li>As datas filtram pela compra. Para fechar um período, preencha «Compra de» e «até».</li></ul>` },
-    { id:'aniversarios', titulo:'Aniversariantes', corpo:`<ul><li>Todo comprador do site entra sozinho na tabela de clientes a cada <strong>Atualizar vendas</strong>. O cadastro geral entra por <strong>Importar clientes</strong> (planilha com nome, data de nascimento, e-mail e/ou CPF); quem já existe não é alterado.</li><li><strong>Abrir no Outlook</strong> baixa um arquivo <strong>.eml</strong>: abra-o e o Outlook mostra a carta pronta, com destinatário e assunto; confira e clique em Enviar lá. Na primeira vez, defina o Outlook como programa que abre arquivos .eml.</li><li>O Servir marca a carta como preparada, mas não tem como saber se ela foi enviada.</li><li>A carta é em HTML e se altera na própria aba: <strong>@NCLI@</strong> vira o nome do cliente.</li><li><strong>Inserir imagem</strong>: escolha a figura do computador; ela vai dentro do e-mail. Na caixa da carta aparece só como <strong>@IMAGEM1@</strong> (para tirar, apague a linha). Imagem apontando para uma pasta do computador (C:\...) não vai junto.</li><li>Quem pedir para não receber: <strong>Não enviar</strong>.</li><li>Quem nasceu em 29/02 aparece em 28/02 nos anos sem o dia 29.</li></ul>` },
+    { id:'aniversarios', titulo:'Aniversariantes', corpo:`<ul><li>Todo comprador do site entra sozinho na tabela de clientes a cada <strong>Atualizar vendas</strong>. O cadastro geral entra por <strong>Importar clientes</strong> (planilha com nome, data de nascimento, e-mail e/ou CPF); quem já existe não é alterado.</li><li><strong>Abrir no Outlook</strong> baixa um arquivo <strong>.eml</strong>: abra-o e o Outlook mostra a carta pronta, com destinatário e assunto; confira e clique em Enviar lá. Na primeira vez, defina o Outlook como programa que abre arquivos .eml.</li><li>O Servir marca a carta como preparada, mas não tem como saber se ela foi enviada.</li><li>A carta é em HTML e se altera na própria aba: <strong>@NCLI@</strong> vira o nome do cliente.</li><li><strong>Inserir imagem</strong>: escolha a figura do computador; ela entra no alto da carta e vai dentro do e-mail. <strong>Remover imagem</strong> tira; depois, «Salvar carta». Na caixa da carta a figura aparece só como <strong>@IMAGEM1@</strong>. Imagem apontando para uma pasta do computador (C:\...) não vai junto.</li><li>Quem pedir para não receber: <strong>Não enviar</strong>.</li><li>Quem nasceu em 29/02 aparece em 28/02 nos anos sem o dia 29.</li></ul>` },
     { id:'permissoes', titulo:'Permissões', corpo:`<ul><li><strong>Sem acesso</strong> é o padrão.</li><li><strong>Consulta</strong>: vê os relatórios e exporta.</li><li><strong>Administrador</strong>: também baixa as vendas e altera parceiros e padrão.</li></ul>` }
   ]
 };
