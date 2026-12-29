@@ -3351,7 +3351,7 @@
   // Movimentação de Contas por um CÓDIGO DE CONCILIAÇÃO sequencial e gera (com regras por palavra-chave) o que o banco cobrou e não está
   // no contas a pagar (tarifa, cesta, juros, IOF, rendimento...). Tabelas/funções: financeiro-conciliacao.sql.
   // =================================================================
-  const concEstado = { aba: 'importar', contaId: '', de: '', ate: '', extratos: [], movs: [], selE: new Set(), selM: new Set(), selT: new Set(), titBusca: '', extBusca: '', titTodos: false, contaMov: '', movBusca: '', jan: { modo: 'periodo', dia: '', de: '', ate: '', tol: 0 }, ord: {}, feitas: null, regras: [], previa: null, iniciado: false, pessoaNomes: {}, verPernas: true, vincOk: false, locCod: 0, feitasRel: {} };
+  const concEstado = { aba: 'importar', contaId: '', de: '', ate: '', extratos: [], movs: [], selE: new Set(), selM: new Set(), selT: new Set(), titBusca: '', extBusca: '', titTodos: false, contaMov: '', movBusca: '', jan: { modo: 'periodo', dia: '', de: '', ate: '', tol: 0 }, ord: {}, feitas: null, regras: [], previa: null, iniciado: false, pessoaNomes: {}, verPernas: true, vincOk: false, locCod: 0, feitasRel: {}, soltosM: new Map(), soltosT: new Map() };
   const concNum = v => extFmt.format(Number(v) || 0);
   const concNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
   const concValorBR = s => { const t = String(s == null ? '' : s).trim(); if(!t) return 0; const n = parseFloat(t.replace(/\./g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
@@ -3856,6 +3856,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   function concLiquidoTitulo(t){ return (t.tipo_movimento === 'PAGAR' ? -1 : 1) * valorLiquidoTitulo(t); }
   function concTitulosAbertos(){ return (typeof todosTitulos !== 'undefined' ? todosTitulos : []).filter(t => !t.data_pagamento && t.ativo !== false); }
   function concTitulosSelecionados(){ return concTitulosAbertos().filter(t => concEstado.selT.has(t.id)); }
+  // título reaberto pelo «Desfazer» (nesta conta): aparece mesmo com vencimento fora da janela
+  const concTituloSolto = (t) => { const s = concEstado.soltosT.get(t.id); return s && s.conta === Number(concEstado.contaId) ? s.cod : 0; };
   // o que aparece na lista: do sentido das linhas marcadas; por vencimento próximo do período (−45/+30 dias) ou, se digitou na busca / marcou «todos», sem janela
   function concTitulosVisiveis(){
     const sel = concEstado.extratos.filter(e => concEstado.selE.has(e.id));
@@ -3863,17 +3865,18 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     let base = concTitulosAbertos();
     if(sentidos.size === 1) base = base.filter(t => sentidos.has(t.tipo_movimento));
     const busca = concNorm(concEstado.titBusca);
-    if(busca){
-      base = base.filter(t => concNorm(`${t.titulo || ''} ${t.pessoa && t.pessoa.nome || ''} ${t.descricao_avulsa || ''} ${t.codigo} ${valorLiquidoTitulo(t).toFixed(2).replace('.', ',')} ${concNum(valorLiquidoTitulo(t))}`).includes(busca));
-    }
+    const casa = t => !busca || concNorm(`${t.titulo || ''} ${t.pessoa && t.pessoa.nome || ''} ${t.descricao_avulsa || ''} ${t.codigo} ${valorLiquidoTitulo(t).toFixed(2).replace('.', ',')} ${concNum(valorLiquidoTitulo(t))}`).includes(busca);
+    if(busca) base = base.filter(casa);
     if(!concEstado.titTodos){
       const w = concJanela();
       if(w.ini || w.fim) base = base.filter(t => t.data_vencimento && (!w.ini || t.data_vencimento >= w.ini) && (!w.fim || t.data_vencimento <= w.fim));
     }
     // mantém visíveis os já marcados, mesmo que a busca/janela os esconda
-    const ids = new Set(base.map(t => t.id)); concTitulosSelecionados().forEach(t => { if(!ids.has(t.id)) base.push(t); });
+    const ids = new Set(base.map(t => t.id));
+    concTitulosSelecionados().concat(concTitulosAbertos().filter(t => concTituloSolto(t) && casa(t))).forEach(t => { if(!ids.has(t.id)){ ids.add(t.id); base.push(t); } });
     base.sort((a, b) => String(a.data_vencimento || '').localeCompare(String(b.data_vencimento || '')) || a.id - b.id);
-    return concOrdenar(base, 'tit', { data: t => t.data_vencimento || '', historico: t => concNorm((t.titulo || '') + ' ' + (t.pessoa && t.pessoa.nome || '')), valor: t => concLiquidoTitulo(t) });
+    return concOrdenar(base, 'tit', { data: t => t.data_vencimento || '', historico: t => concNorm((t.titulo || '') + ' ' + (t.pessoa && t.pessoa.nome || '')), valor: t => concLiquidoTitulo(t) })
+      .slice().sort((a, b) => (concTituloSolto(b) ? 1 : 0) - (concTituloSolto(a) ? 1 : 0));
   }
   function concDesenharTitulos(){
     const tb = document.getElementById('concTbT'); if(!tb) return;
@@ -3882,7 +3885,8 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     tb.innerHTML = L.slice(0, MAX).map(t => { const v = concLiquidoTitulo(t); const nome = (t.pessoa && t.pessoa.nome) || (t.descricao_avulsa ? '0 — ' + t.descricao_avulsa : '');
       const aj = (Number(t.acrescimos) > 0 ? ` · inclui juros/multa ${concNum(t.acrescimos)}` : '') + (Number(t.descontos) > 0 ? ` · desconto ${concNum(t.descontos)}` : '');
       const dj = `data-conc-juros="${t.id}" style="cursor:pointer;" title="Clique para ajustar o valor deste título (principal, juros, multa, desconto) e fechar com o valor cobrado"`;
-      return `<tr><td><input type="checkbox" data-conc-t="${t.id}" ${concEstado.selT.has(t.id) ? 'checked' : ''}></td><td ${dj.replace('style="cursor:pointer;"', 'style="cursor:pointer; white-space:nowrap;"')}>${formatarData(t.data_vencimento)}</td><td ${dj}>${escapeHtml(t.titulo || 'Título #' + t.codigo)}<div class="ext-cod" style="margin:0;">${escapeHtml(nome)} · ${t.tipo_movimento === 'PAGAR' ? 'a pagar' : 'a receber'}${escapeHtml(aj)}</div></td><td class="num ${v < 0 ? 'ext-neg' : ''}" ${dj}>${concNum(v)}</td></tr>`; }).join('')
+      const volta = concTituloSolto(t);
+      return `<tr${volta ? ' style="background:var(--brand-soft);"' : ''}><td><input type="checkbox" data-conc-t="${t.id}" ${concEstado.selT.has(t.id) ? 'checked' : ''}></td><td ${dj.replace('style="cursor:pointer;"', 'style="cursor:pointer; white-space:nowrap;"')}>${formatarData(t.data_vencimento)}</td><td ${dj}>${escapeHtml(t.titulo || 'Título #' + t.codigo)}<div class="ext-cod" style="margin:0;">${volta ? '↩ reaberto: conciliação #' + volta + ' desfeita' + (nome ? ' · ' : '') : ''}${escapeHtml(nome)} · ${t.tipo_movimento === 'PAGAR' ? 'a pagar' : 'a receber'}${escapeHtml(aj)}</div></td><td class="num ${v < 0 ? 'ext-neg' : ''}" ${dj}>${concNum(v)}</td></tr>`; }).join('')
       || `<tr><td colspan="4" class="vazio">Nenhum título em aberto com vencimento ${escapeHtml(concTextoJanela())}. Mude o dia/período acima ou marque «ignorar o período».</td></tr>`;
     tb.querySelectorAll('[data-conc-t]').forEach(c => c.addEventListener('change', () => { const id = Number(c.dataset.concT); c.checked ? concEstado.selT.add(id) : concEstado.selT.delete(id); concAtualizarTotais(); }));
     tb.querySelectorAll('[data-conc-juros]').forEach(el => el.addEventListener('click', () => concAbrirJuros(Number(el.dataset.concJuros))));
@@ -4129,6 +4133,12 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       } catch(e){ concEstado.vincErro = e.message || String(e); }
     }
     concEstado.extratos = re.data || []; concEstado.movs = (rm.data || []).concat(pernas);
+    // (29/12/2026) lançamentos soltos pelo «Desfazer»: ele devolve a data e a conta antigas, que podem cair fora da janela/conta da coluna. Entram assim mesmo, até serem conciliados de novo.
+    const faltam = [...concEstado.soltosM].filter(([id, s]) => s.conta === contaId && !concEstado.movs.some(m => m.id === id)).map(([id]) => id);
+    if(faltam.length){
+      const rs = await sb.from('financeiro_movimentacao_contas').select('id, id_conta, data, historico, valor, tipo_movimento, descricao_avulsa, operacao_id, origem, id_registro_na_origem, pessoa(nome)').eq('unidade_negocio_id', agenciaId).is('cod_conciliacao', null).in('id', faltam);
+      if(!rs.error) concEstado.movs = concEstado.movs.concat(rs.data || []);
+    }
     concAtualizarSaldo();   // cada recarga (depois de conciliar/gerar/trocar conta) atualiza o saldo da barra
     concEstado.selE = new Set([...concEstado.selE].filter(id => concEstado.extratos.some(e => e.id === id)));
     concEstado.selM = new Set([...concEstado.selM].filter(id => concEstado.movs.some(m => m.id === id)));
@@ -4175,7 +4185,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <span id="concFlutDif" class="ext-nota" style="margin:0; background:var(--surface, #fff); border:1px solid var(--border, #ddd); border-radius:999px; padding:3px 12px; box-shadow:0 2px 8px rgba(0,0,0,.15);"></span>
         <button class="btn-novo" id="concConciliar" style="background:var(--brand-2); border-radius:999px; padding:12px 22px; box-shadow:0 4px 14px rgba(0,0,0,.28);" title="Fica sempre à vista, mesmo rolando a tela. Habilita quando a diferença zera.">✔ Conciliar marcados</button>
       </div>`;
-    const linha = (tipo, id, d, h, sub, v, semAj, codLink) => { const aj = tipo === 'm' && !semAj ? ` data-conc-ajm="${id}" title="Clique para corrigir a conta, a data ou o valor (juros) deste lançamento" style="cursor:pointer;` : ' style="'; return `<tr><td><input type="checkbox" data-conc-${tipo}="${id}" ${(tipo === 'e' ? concEstado.selE : concEstado.selM).has(id) ? 'checked' : ''}></td><td${aj} white-space:nowrap;">${formatarData(d)}</td><td${aj}">${escapeHtml(h || '')}${sub || codLink ? `<div class="ext-cod" style="margin:0;">${escapeHtml(sub || '')}${codLink ? `${sub ? ' · ' : ''}🔗 perna de transferência já lançada (conciliação <a href="#" data-conc-loc="${codLink}" style="color:var(--brand); font-weight:700;" title="Localizar a conciliação #${codLink}: mostra a conta e os lançamentos dela">#${codLink}</a>)` : ''}</div>` : ''}</td><td class="${v < 0 ? 'ext-neg' : ''} num"${aj}">${concNum(v)}</td></tr>`; };
+    const linha = (tipo, id, d, h, sub, v, semAj, codLink, voltou) => { const aj = tipo === 'm' && !semAj ? ` data-conc-ajm="${id}" title="Clique para corrigir a conta, a data ou o valor (juros) deste lançamento" style="cursor:pointer;` : ' style="'; return `<tr${voltou ? ' style="background:var(--brand-soft);"' : ''}><td><input type="checkbox" data-conc-${tipo}="${id}" ${(tipo === 'e' ? concEstado.selE : concEstado.selM).has(id) ? 'checked' : ''}></td><td${aj} white-space:nowrap;">${formatarData(d)}</td><td${aj}">${escapeHtml(h || '')}${sub || codLink ? `<div class="ext-cod" style="margin:0;">${escapeHtml(sub || '')}${codLink ? `${sub ? ' · ' : ''}🔗 perna de transferência já lançada (conciliação <a href="#" data-conc-loc="${codLink}" style="color:var(--brand); font-weight:700;" title="Localizar a conciliação #${codLink}: mostra a conta e os lançamentos dela">#${codLink}</a>)` : ''}</div>` : ''}</td><td class="${v < 0 ? 'ext-neg' : ''} num"${aj}">${concNum(v)}</td></tr>`; };
     const concDesenharExtrato = () => {
       // linha já marcada continua visível mesmo fora da busca (ela entra na soma)
       const lista = concEstado.extratos.filter(e => concEstado.selE.has(e.id) || concExtCasaBusca(e));
@@ -4188,8 +4198,9 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     const concDesenharMovs = () => {
       const contaExt = Number(concEstado.contaId);
       const lista = concEstado.movs.filter(m => (!m.jaConc || concEstado.verPernas) && concMovCasaBusca(m));
-      document.getElementById('concTbM').innerHTML = concOrdenar(lista, 'mov', CONC_ACC_M).map(m => linha('m', m.id, m.data, m.historico,
-        [(m.pessoa && m.pessoa.nome) || (m.descricao_avulsa ? '0 — ' + m.descricao_avulsa : ''), m.id_conta !== contaExt ? '🏦 conta: ' + extNomeConta(m.id_conta) : ''].filter(Boolean).join(' · '), concLiquidoMov(m), !!m.jaConc, m.jaConc ? m.cod_conciliacao : null)).join('')
+      const solto = m => { const s = concEstado.soltosM.get(m.id); return s && s.conta === contaExt ? s.cod : 0; };   // voltou de uma conciliação desfeita: fica no topo, destacado
+      document.getElementById('concTbM').innerHTML = concOrdenar(lista, 'mov', CONC_ACC_M).slice().sort((a, b) => (solto(b) ? 1 : 0) - (solto(a) ? 1 : 0)).map(m => linha('m', m.id, m.data, m.historico,
+        [solto(m) ? '↩ voltou da conciliação #' + solto(m) + ' (desfeita)' : '', (m.pessoa && m.pessoa.nome) || (m.descricao_avulsa ? '0 — ' + m.descricao_avulsa : ''), m.id_conta !== contaExt ? '🏦 conta: ' + extNomeConta(m.id_conta) : ''].filter(Boolean).join(' · '), concLiquidoMov(m), !!m.jaConc, m.jaConc ? m.cod_conciliacao : null, solto(m))).join('')
         || `<tr><td colspan="4" class="vazio">${concEstado.movBusca ? 'Nenhum lançamento com essa busca.' : 'Nenhum lançamento sem conciliação neste período.'}</td></tr>`;
       document.querySelectorAll('[data-conc-m]').forEach(c => c.addEventListener('change', () => { const id = Number(c.dataset.concM); c.checked ? concEstado.selM.add(id) : concEstado.selM.delete(id); concAtualizarTotais(); }));
       document.querySelectorAll('[data-conc-ajm]').forEach(el => el.addEventListener('click', () => concAbrirLanc(Number(el.dataset.concAjm))));
@@ -4897,13 +4908,51 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   }
   async function concDesfazer(cod){
     if(!confirm(`Desfazer a conciliação #${cod}? As linhas do extrato voltam para pendentes. Se ela foi GERADA a partir do extrato, o lançamento gerado também é apagado (na transferência, as DUAS pernas). Se ela quitou títulos do contas a pagar/receber, eles voltam a ficar em aberto e o lançamento de caixa que ela criou é apagado. Lançamentos (e títulos) que tiveram a data trocada pela do extrato voltam à data anterior.`)) return;
+    const antes = await concAntesDeDesfazer(cod);   // o que esta conciliação tem ligado (depois do «Desfazer» essa ligação deixa de existir)
     const { error } = await sb.rpc('financeiro_desconciliar', { p_unidade: agenciaId, p_codigo: cod });
     if(error){ alert('Não consegui desfazer: ' + error.message + (/PERÍODO FECHADO/i.test(error.message) ? '\n\nSe a conciliação foi feita por engano (por exemplo, extrato importado na conta errada), o usuário principal pode usar «🗑 Excluir», que também vale para período fechado.' : '')); return; }
-    await registrarSentinela('financeiro_conciliacao_desfeita', `Desfez a conciliação #${cod}`);
-    concAtualizarAposQuitar();   // o título gerado junto (ou o quitado pela conciliação) mudou
-    concAtualizarSaldo();   // desfazer apaga lançamento gerado: o saldo muda
     concEstado.locCod = 0;
+    concMsg('Atualizando...');
+    await concAtualizarAposQuitar();   // o título gerado junto (ou o quitado pela conciliação) mudou: espera antes de redesenhar, senão a lista sai desatualizada
+    const r = await concResumoDesfeito(cod, antes);
+    await registrarSentinela('financeiro_conciliacao_desfeita', `Desfez a conciliação #${cod}${r.sentinela}`);
+    concAtualizarSaldo();   // desfazer apaga lançamento gerado: o saldo muda
     await concRenderFeitas();
+    if(r.texto) alert(r.texto);
+  }
+  // o que está ligado à conciliação: lançamentos e os títulos que ELA quitou. Falha aqui não impede desfazer (só não sai o resumo)
+  async function concAntesDeDesfazer(cod){
+    try{
+      const q = (tabela, colunas) => sb.from(tabela).select(colunas).eq('unidade_negocio_id', agenciaId).eq('cod_conciliacao', cod);
+      const [c, m, t] = await Promise.all([
+        sb.from('financeiro_conciliacoes').select('origem, id_conta').eq('unidade_negocio_id', agenciaId).eq('codigo', cod),
+        q('financeiro_movimentacao_contas', 'id, id_conta, data, historico, valor, tipo_movimento'),
+        q('financeiro_conciliacao_titulos', 'id_titulo, id_movimentacao')]);
+      if(c.error || m.error || !(c.data || []).length) return null;
+      return { gerado: c.data[0].origem === 'gerado', conta: Number(c.data[0].id_conta), movs: m.data || [], tits: (!t.error && t.data) || [] };
+    } catch(e){ return null; }
+  }
+  // depois de desfazer: guarda o que voltou (para aparecer na coluna da direita mesmo fora da janela) e monta o aviso
+  async function concResumoDesfeito(cod, antes){
+    if(!antes) return { texto: '', sentinela: '' };
+    const daQuitacao = new Set(antes.tits.map(t => t.id_movimentacao));
+    const soltos = antes.gerado ? [] : antes.movs.filter(m => !daQuitacao.has(m.id));
+    let voltaram = soltos;
+    if(soltos.length){   // relê: o «Desfazer» devolve a data e a conta de antes da conciliação
+      try{ const r = await sb.from('financeiro_movimentacao_contas').select('id, id_conta, data, historico, valor, tipo_movimento').eq('unidade_negocio_id', agenciaId).in('id', soltos.map(m => m.id)); if(!r.error && r.data && r.data.length) voltaram = r.data; } catch(e){}
+      soltos.forEach(m => concEstado.soltosM.set(m.id, { cod, conta: antes.conta }));
+    }
+    antes.tits.forEach(t => concEstado.soltosT.set(t.id_titulo, { cod, conta: antes.conta }));
+    const reabertos = antes.tits.map(t => todosTitulos.find(x => x.id === t.id_titulo)).filter(Boolean);
+    const lista = (itens, fn) => itens.slice(0, 8).map(x => '• ' + fn(x)).join('\n') + (itens.length > 8 ? `\n• … e mais ${itens.length - 8}` : '');
+    const rotMov = m => `${formatarData(m.data)} · ${extNomeConta(m.id_conta)} · ${(m.historico || '').slice(0, 50)} · ${concNum(concLiquidoMov(m))}`;
+    const rotTit = t => `venc. ${formatarData(t.data_vencimento)} · ${(t.titulo || 'Título #' + t.codigo).slice(0, 50)} · ${concNum(concLiquidoTitulo(t))}`;
+    const partes = [`Conciliação #${cod} desfeita.`], sent = [];
+    if(voltaram.length){ partes.push(`↩ Voltaram para «Lançamentos sem conciliação»:\n${lista(voltaram, rotMov)}\n(Título que já estava pago continua pago: quem volta à lista é o lançamento de caixa dele.)`); sent.push(`${voltaram.length} lançamento(s) voltaram: ${voltaram.slice(0, 5).map(rotMov).join('; ')}`); }
+    if(reabertos.length){ partes.push(`↩ Voltaram para «Títulos em aberto»:\n${lista(reabertos, rotTit)}`); sent.push(`${reabertos.length} título(s) reaberto(s): ${reabertos.slice(0, 5).map(rotTit).join('; ')}`); }
+    if(antes.gerado && antes.movs.length){ partes.push(`🗑 Apagados, porque foram criados pela própria conciliação (junto com o título gerado, se havia):\n${lista(antes.movs, rotMov)}\nPara refazer, use «Gerar lançamentos» ou a transferência.`); sent.push(`apagado(s) o(s) lançamento(s) gerado(s): ${antes.movs.slice(0, 5).map(rotMov).join('; ')}`); }
+    if(voltaram.length || reabertos.length) partes.push(`Em «2 · Conciliar», na conta "${extNomeConta(antes.conta)}", eles aparecem destacados no alto da coluna da direita, mesmo fora do período.`);
+    return { texto: partes.join('\n\n'), sentinela: sent.length ? ' — ' + sent.join(' | ') : '' };
   }
 
   // ---- (18/12/2026) EXCLUIR conciliação feita errada (extrato importado na conta errada etc.): desfaz TUDO e apaga as linhas do extrato; vale também para período fechado, só o principal
@@ -5072,7 +5121,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '28/12/2026',   // conciliação: alterar o valor principal do título em aberto e dicas de motivo na correção (28/12/2026); aba Saldo diário e limite extra das contas (23/12/2026); linhas ignoradas do extrato com Reativar + rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '29/12/2026',   // conciliação: depois de «Desfazer», aviso do que voltou/foi apagado e itens destacados mesmo fora do período (29/12/2026); alterar o valor principal do título em aberto e dicas de motivo na correção (28/12/2026); aba Saldo diário e limite extra das contas (23/12/2026); linhas ignoradas do extrato com Reativar + rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -5279,7 +5328,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           <li><strong>Regras</strong>: cadastre palavras do histórico (TARIFA, CESTA, JUROS, IOF, RENDIMENTO...) com fornecedor e classificação padrão; cada regra vale para <strong>todas as contas</strong> (campo <em>Conta</em> em branco) ou <strong>só para uma conta corrente</strong> (campo preenchido) — útil quando empresa e plano de contas variam por conta. Entre as que reconhecem a linha, a da <strong>conta específica vence a geral</strong>; dentro de cada grupo, a de menor ordem vence. Na aba <strong>Gerar lançamentos</strong>, <strong>clique 2 vezes na regra</strong> mostrada na linha para <strong>alterar</strong> (abre o mesmo editor de Regras) ou <strong>excluir</strong> a regra; criar, alterar e excluir regras ficam registrados na Sentinela. Ao classificar uma linha com «Lembrar como regra», a caixa <strong>Valer só para esta conta</strong> grava a regra só para a conta que está sendo conciliada (desmarcada, vale para todas; a regra geral e a da conta com a mesma palavra são regras separadas). A regra pode ser <strong>parcial</strong>: o que faltar (empresa, setor, plano, evento) é completado pela conta e pelos padrões da empresa; se ainda faltar algo, a linha fica de fora do "gerar por regra".
           A regra tem uma <strong>ação</strong>: <em>Gerar um lançamento</em> (tarifa, juros, rendimento...) ou <em>Transferência de/para outra conta</em> (palavra como «PIX RECEBIDO» ou «RECEBIMENTO REDE» → a outra conta, o plano da baixa nela e, no campo «Plano de contas», o plano do lado do banco; o sentido crédito/débito é obrigatório). Um pagador com classificação diferente (por exemplo uma agência, cujo recebimento não é venda direta) ganha <strong>a sua própria regra com ordem menor</strong> que a regra geral — a de menor ordem vence.</li>
           <li><strong>Data do lançamento = data do extrato</strong>: ao conciliar um lançamento que já estava no caixa com a linha do banco, o lançamento <strong>passa a ter a data do extrato</strong> (se forem várias linhas, a mais recente), pois é quando o banco realmente movimentou. O sistema avisa antes («alterar a data de N lançamento(s)»), <strong>guarda a data anterior</strong> (aparece como «data original» em <strong>Conciliações feitas → Ver</strong> e na auditoria) e <strong>Desfazer</strong> devolve a data anterior. Se o lançamento veio da <strong>baixa de um título</strong>, a <strong>data de pagamento do título</strong> também passa para a do extrato (só quando o sistema identifica um único título naquele pagamento; em caso de dúvida, o título não é alterado). A <strong>data de competência</strong> e o <strong>vencimento</strong> não mudam.</li>
-          <li><strong>Conciliações feitas</strong>: lista os códigos (com as linhas e lançamentos de cada um, mostrando a conta de cada um). <strong>Desfazer</strong> devolve as linhas ao pendente e solta os lançamentos; se a conciliação foi gerada a partir do extrato, o lançamento gerado também é apagado. <strong>Localizador</strong>: digite o <strong>número da conciliação</strong> (ou clique no <strong>#número</strong> da «perna de transferência já lançada» na aba 2 · Conciliar) e a tela mostra essa conciliação em <em>qualquer conta e data</em>, com a conta, as linhas do extrato, as pernas e as conciliações ligadas a ela (clique no número para saltar para ela). <strong>Importou um arquivo errado (ex.: OFX de outra conta)?</strong> Em <em>1 · Importar extrato</em>, a lista <em>Importações já feitas nesta conta</em> traz o botão <strong>🗑 Excluir importação</strong> (principal ou administrador): apaga as linhas ainda não conciliadas desse arquivo, sem mexer em lançamento nem saldo; as já conciliadas saem antes pela conciliação. <strong>🗑 Excluir</strong> (só o usuário principal): para extrato importado na conta errada — faz tudo o que o Desfazer faz e <em>apaga as linhas do extrato</em> (ou as deixa pendentes, se você desmarcar), mesmo com o período da conta fechado; fica na Sentinela e o saldo guardado no fechamento não é recalculado.</li>
+          <li><strong>Conciliações feitas</strong>: lista os códigos (com as linhas e lançamentos de cada um, mostrando a conta de cada um). <strong>Desfazer</strong> devolve as linhas ao pendente e solta os lançamentos; se a conciliação foi gerada a partir do extrato, o lançamento gerado também é apagado. Depois de desfazer, um <strong>aviso diz o que voltou e o que foi apagado</strong>; o que voltou (lançamento de caixa ou título reaberto) aparece <strong>destacado no alto da coluna da direita</strong> em «2 · Conciliar», mesmo com data fora do período ou em outra conta (até a página ser recarregada). <strong>Localizador</strong>: digite o <strong>número da conciliação</strong> (ou clique no <strong>#número</strong> da «perna de transferência já lançada» na aba 2 · Conciliar) e a tela mostra essa conciliação em <em>qualquer conta e data</em>, com a conta, as linhas do extrato, as pernas e as conciliações ligadas a ela (clique no número para saltar para ela). <strong>Importou um arquivo errado (ex.: OFX de outra conta)?</strong> Em <em>1 · Importar extrato</em>, a lista <em>Importações já feitas nesta conta</em> traz o botão <strong>🗑 Excluir importação</strong> (principal ou administrador): apaga as linhas ainda não conciliadas desse arquivo, sem mexer em lançamento nem saldo; as já conciliadas saem antes pela conciliação. <strong>🗑 Excluir</strong> (só o usuário principal): para extrato importado na conta errada — faz tudo o que o Desfazer faz e <em>apaga as linhas do extrato</em> (ou as deixa pendentes, se você desmarcar), mesmo com o período da conta fechado; fica na Sentinela e o saldo guardado no fechamento não é recalculado.</li>
           <li><strong>Conta sem empresa padrão</strong>: se a conta escolhida não tem a <em>Empresa titular</em> cadastrada (Cadastros → Contas Correntes), aparece uma faixa de aviso sobre as abas (e um alerta uma vez por conta). A empresa das regras e dos lançamentos gerados vem desse cadastro; sem ela, usa-se a empresa padrão da unidade ou é preciso escolher a empresa em cada lançamento.</li>
           <li><strong>Conferência da conta no OFX</strong>: o arquivo OFX traz, no cabeçalho, a <strong>agência</strong> e o <strong>número da conta</strong>. Cadastre a <strong>Agência</strong> e o <strong>Nº da conta</strong> em Cadastros → Contas Correntes: ao ler um OFX, o sistema compara (ignora pontuação, zeros à esquerda e dígito verificador). Se divergir, a importação é <strong>bloqueada</strong> e o aviso mostra a agência/conta do arquivo e, quando existir, a conta cadastrada que bate com ele. Se a conta escolhida ainda não tem esses dados, aparece só um aviso (não bloqueia). Vale para OFX; os demais formatos (Bradesco CSV, Itaú TXT, Sicoob) ainda não identificam a conta no arquivo.</li>
           <li><strong>Campos de data</strong> (De/Até do topo e as datas da janela dos lançamentos/títulos): ao <strong>digitar</strong> a data, o filtro só é aplicado quando você <strong>sai do campo</strong> (Tab ou clique fora) ou aperta <strong>Enter</strong> — não a cada dígito. Escolher a data no calendário aplica na hora.</li>
