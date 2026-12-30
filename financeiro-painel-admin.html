@@ -751,6 +751,7 @@
               <button class="ext-tab" data-conc-aba="conciliar">2 · Conciliar</button>
               <button class="ext-tab" data-conc-aba="gerar">3 · Gerar lançamentos</button>
               <button class="ext-tab" data-conc-aba="feitas">Conciliações feitas</button>
+              <button class="ext-tab" data-conc-aba="extrato">🔎 Pesquisar extrato</button>
               <button class="ext-tab" data-conc-aba="regras">Regras</button>
             </div>
             <div id="concCorpo"><div class="vazio">Abra a aba para carregar.</div></div>
@@ -1032,6 +1033,7 @@
 
         <div class="caixa-rateio" id="t_caixa_rateio"></div>
       </div>
+      <div id="t_blocoDanfe" style="display:none; padding:8px 16px; border-top:1px solid var(--border); font-size:0.82rem;"></div>
       <div id="t_rodapeAuditoria" style="display:none; padding:8px 16px; border-top:1px solid var(--border); font-size:0.78rem; color:var(--muted); line-height:1.6;"></div>
       <div class="modal-lista-add">
         <button class="btn-danger-outline" id="btnExcluirTitulo" style="display:none;">Excluir</button>
@@ -3351,7 +3353,7 @@
   // Movimentação de Contas por um CÓDIGO DE CONCILIAÇÃO sequencial e gera (com regras por palavra-chave) o que o banco cobrou e não está
   // no contas a pagar (tarifa, cesta, juros, IOF, rendimento...). Tabelas/funções: financeiro-conciliacao.sql.
   // =================================================================
-  const concEstado = { aba: 'importar', contaId: '', de: '', ate: '', extratos: [], movs: [], selE: new Set(), selM: new Set(), selT: new Set(), titBusca: '', extBusca: '', titTodos: false, contaMov: '', movBusca: '', jan: { modo: 'periodo', dia: '', de: '', ate: '', tol: 0 }, ord: {}, feitas: null, regras: [], previa: null, iniciado: false, pessoaNomes: {}, verPernas: true, vincOk: false, locCod: 0, feitasRel: {}, soltosM: new Map(), soltosT: new Map() };
+  const concEstado = { aba: 'importar', contaId: '', de: '', ate: '', extratos: [], movs: [], selE: new Set(), selM: new Set(), selT: new Set(), titBusca: '', extBusca: '', titTodos: false, contaMov: '', movBusca: '', jan: { modo: 'periodo', dia: '', de: '', ate: '', tol: 0 }, ord: {}, feitas: null, regras: [], previa: null, iniciado: false, pessoaNomes: {}, verPernas: true, vincOk: false, locCod: 0, feitasRel: {}, soltosM: new Map(), soltosT: new Map(), pesqBusca: '', pesqSit: '', pesqTodas: false, pesqLinhas: null };
   const concNum = v => extFmt.format(Number(v) || 0);
   const concNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
   const concValorBR = s => { const t = String(s == null ? '' : s).trim(); if(!t) return 0; const n = parseFloat(t.replace(/\./g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
@@ -3664,12 +3666,80 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     concAtualizarSaldo();
     document.querySelectorAll('[data-conc-aba]').forEach(b => b.classList.toggle('ativo', b.dataset.concAba === concEstado.aba));
     if(concEstado.aba === 'regras') return concRenderRegras();
-    if(!concEstado.contaId && concEstado.aba !== 'feitas'){ concMsg('Escolha a conta do banco acima para começar.'); return; }
+    if(!concEstado.contaId && !['feitas', 'extrato'].includes(concEstado.aba)){ concMsg('Escolha a conta do banco acima para começar.'); return; }
     if(concEstado.aba === 'importar') return concRenderImportar();
     if(concEstado.de && concEstado.ate && concEstado.de > concEstado.ate && !(concEstado.aba === 'feitas' && concEstado.locCod)){ concMsg('⚠️ A data inicial (De) é maior que a final (Até), por isso nada aparece. Ajuste o período ou use <strong>Mês</strong>, <strong>Mês anterior</strong> ou <strong>Tudo</strong>.'); return; }
     if(concEstado.aba === 'conciliar') return concRenderConciliar();
     if(concEstado.aba === 'gerar') return concRenderGerar();
     if(concEstado.aba === 'feitas') return concRenderFeitas();
+    if(concEstado.aba === 'extrato') return concRenderPesquisa();
+  }
+
+  // ---------------- PESQUISAR NO EXTRATO IMPORTADO (29/12/2026) ----------------
+  // Todas as linhas importadas (pendentes, conciliadas e ignoradas) da conta e do período do topo. O OFX não traz o cadastro do fornecedor/cliente:
+  // o nome vem dos lançamentos ligados à conciliação (pessoa do lançamento ou, sem ela, do título da mesma operação).
+  let concPesqSeq = 0;
+  async function concCarregarPesquisa(){
+    const conta = concEstado.pesqTodas ? 0 : Number(concEstado.contaId), de = concEstado.de, ate = concEstado.ate;
+    const ler = async (montar) => { const r = await buscarTodasLinhas(montar); if(r.error) throw new Error(r.error.message); return r.data || []; };
+    const linhas = await ler(() => { let q = sb.from('financeiro_extrato_bancario').select('id, id_conta, data, historico, documento, credito, debito, situacao, cod_conciliacao').eq('unidade_negocio_id', agenciaId);
+      if(conta) q = q.eq('id_conta', conta); if(de) q = q.gte('data', de); if(ate) q = q.lte('data', ate); return q.order('data').order('id'); });
+    const cods = [...new Set(linhas.map(l => l.cod_conciliacao).filter(c => c != null))], movs = [];
+    for(let i = 0; i < cods.length; i += 200) movs.push(...await ler(() => sb.from('financeiro_movimentacao_contas').select('id, cod_conciliacao, historico, descricao_avulsa, operacao_id, pessoa(nome)').eq('unidade_negocio_id', agenciaId).in('cod_conciliacao', cods.slice(i, i + 200)).order('id')));
+    const ops = [...new Set(movs.map(m => m.operacao_id).filter(o => o != null))], titulos = new Map();
+    for(let i = 0; i < ops.length; i += 200) (await ler(() => sb.from('financeiro_titulos').select('id, operacao_id, titulo, descricao_avulsa, pessoa(nome)').eq('unidade_negocio_id', agenciaId).in('operacao_id', ops.slice(i, i + 200)).order('id')))
+      .forEach(t => { if(!titulos.has(t.operacao_id)) titulos.set(t.operacao_id, []); titulos.get(t.operacao_id).push(t); });
+    const porCod = new Map();
+    movs.forEach(m => {
+      if(!porCod.has(m.cod_conciliacao)) porCod.set(m.cod_conciliacao, { nomes: new Set(), textos: new Set() });
+      const g = porCod.get(m.cod_conciliacao), ts = titulos.get(m.operacao_id) || [], nomeDe = x => (x.pessoa && x.pessoa.nome) || x.descricao_avulsa || '';
+      if(nomeDe(m)) g.nomes.add(nomeDe(m)); else ts.forEach(t => { if(nomeDe(t)) g.nomes.add(nomeDe(t)); });
+      if(m.historico) g.textos.add(m.historico);
+      ts.forEach(t => { if(t.titulo) g.textos.add(t.titulo); });
+    });
+    return linhas.map(l => {
+      const g = porCod.get(l.cod_conciliacao), nomes = g ? [...g.nomes] : [], textos = g ? [...g.textos] : [], v = concLiquido(l), abs = Math.abs(v).toFixed(2);
+      return { ...l, nomes, textos, alvo: concNorm([l.historico, l.documento, ...nomes, ...textos, formatarData(l.data), concNum(v), abs, abs.replace('.', ',')].join(' ')) };
+    });
+  }
+  async function concRenderPesquisa(){
+    if(!concEstado.contaId) concEstado.pesqTodas = true;
+    const meu = ++concPesqSeq;
+    concMsg('Carregando o extrato...');
+    let linhas;
+    try{ linhas = await concCarregarPesquisa(); }
+    catch(e){ if(meu === concPesqSeq && concEstado.aba === 'extrato') concMsg(escapeHtml(e.message)); return; }
+    if(meu !== concPesqSeq || concEstado.aba !== 'extrato') return;
+    concEstado.pesqLinhas = linhas;
+    document.getElementById('concCorpo').innerHTML = `
+      <div class="filtros" style="margin:0 0 6px; align-items:center;">
+        <input type="search" id="concPesqBusca" placeholder="🔎 Valor ou parte do nome do fornecedor / cliente..." autocomplete="off" value="${escapeHtml(concEstado.pesqBusca || '')}" style="flex:1; min-width:220px; padding:9px;">
+        <select id="concPesqSit" style="padding:8px;"><option value="">Todas as situações</option><option value="pendente">Pendentes</option><option value="conciliado">Conciliadas</option><option value="ignorado">Ignoradas</option></select>
+        <label style="font-size:.8rem; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="concPesqTodas" ${concEstado.pesqTodas ? 'checked' : ''} ${concEstado.contaId ? '' : 'disabled'}> todas as contas</label>
+      </div>
+      <p class="ext-nota" style="margin:0 0 8px;">Vale o período do topo (use <strong>Tudo</strong> para procurar em todas as datas). O nome do fornecedor / cliente é conhecido nas linhas <strong>conciliadas</strong>; nas pendentes e ignoradas, a busca usa o texto que o banco mandou.</p>
+      <div id="concPesqRes"></div>`;
+    document.getElementById('concPesqSit').value = concEstado.pesqSit || '';
+    document.getElementById('concPesqBusca').addEventListener('input', ev => { concEstado.pesqBusca = ev.target.value; concDesenharPesquisa(); });
+    document.getElementById('concPesqSit').addEventListener('change', ev => { concEstado.pesqSit = ev.target.value; concDesenharPesquisa(); });
+    document.getElementById('concPesqTodas').addEventListener('change', ev => { concEstado.pesqTodas = ev.target.checked; concRenderPesquisa(); });
+    concDesenharPesquisa();
+    document.getElementById('concPesqBusca').focus();
+  }
+  function concDesenharPesquisa(){
+    const alvo = document.getElementById('concPesqRes'); if(!alvo) return;
+    const palavras = concNorm(concEstado.pesqBusca).replace(/R\$/g, '').split(' ').filter(Boolean), sit = concEstado.pesqSit || '';
+    const achadas = (concEstado.pesqLinhas || []).filter(l => (!sit || l.situacao === sit) && palavras.every(w => l.alvo.includes(w)));
+    const cred = achadas.reduce((a, l) => a + Number(l.credito), 0), deb = achadas.reduce((a, l) => a + Number(l.debito), 0), MAX = 500;
+    const acessos = { data: l => l.data || '', conta: l => concNorm(extNomeConta(l.id_conta)), historico: l => concNorm(l.historico), nome: l => concNorm(l.nomes.join(' ')), valor: l => concLiquido(l), situacao: l => l.situacao || '' };
+    const situacao = l => l.cod_conciliacao != null ? `conciliado <a href="#" data-conc-loc="${l.cod_conciliacao}" style="color:var(--brand); font-weight:700;" title="Abrir a conciliação #${l.cod_conciliacao}">#${l.cod_conciliacao}</a>` : escapeHtml(l.situacao || '');
+    alvo.innerHTML = `<p class="ext-nota" style="margin:0 0 6px;"><strong>${achadas.length}</strong> linha(s)${achadas.length > MAX ? ' (mostrando ' + MAX + ')' : ''} · entradas <strong>${concNum(cred)}</strong> · saídas <strong>${concNum(deb)}</strong></p>` + (!achadas.length
+      ? '<div class="vazio">Nenhuma linha do extrato com essa busca nesta conta e período.</div>'
+      : `<div class="ext-tabela-wrap" style="max-height:65vh; overflow:auto;"><table class="ext-tabela"><thead><tr>${concThOrd('pes', 'data', 'Data')}${concThOrd('pes', 'conta', 'Conta')}${concThOrd('pes', 'historico', 'Histórico do banco')}${concThOrd('pes', 'nome', 'Fornecedor / cliente')}${concThOrd('pes', 'valor', 'Valor', 'num')}${concThOrd('pes', 'situacao', 'Situação')}</tr></thead><tbody>
+      ${concOrdenar(achadas, 'pes', acessos).slice(0, MAX).map(l => `<tr><td style="white-space:nowrap;">${formatarData(l.data)}</td><td>${escapeHtml(extNomeConta(l.id_conta))}</td><td>${escapeHtml(l.historico || '')}${l.documento ? `<div class="ext-cod" style="margin:0;">${escapeHtml(l.documento)}</div>` : ''}</td>
+        <td>${escapeHtml(l.nomes.join(' · ')) || '—'}${l.textos.length ? `<div class="ext-cod" style="margin:0;">${escapeHtml(l.textos.slice(0, 3).join(' · '))}${l.textos.length > 3 ? ' …' : ''}</div>` : ''}</td><td class="num ${concLiquido(l) < 0 ? 'ext-neg' : ''}">${concNum(concLiquido(l))}</td><td style="white-space:nowrap;">${situacao(l)}</td></tr>`).join('')}</tbody></table></div>`);
+    alvo.querySelectorAll('[data-conc-loc]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); concLocalizar(a.dataset.concLoc); }));
+    concLigarOrd(concDesenharPesquisa);
   }
 
   // ---------------- 1) importar ----------------
@@ -5121,7 +5191,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
   // =================================================================
   const AJUDA_FINANCEIRO = {
     titulo: 'Financeiro — Títulos, Contas e Rateio',
-    ultimaRevisao: '29/12/2026',   // conciliação: depois de «Desfazer», aviso do que voltou/foi apagado e itens destacados mesmo fora do período (29/12/2026); alterar o valor principal do título em aberto e dicas de motivo na correção (28/12/2026); aba Saldo diário e limite extra das contas (23/12/2026); linhas ignoradas do extrato com Reativar + rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
+    ultimaRevisao: '29/12/2026',   // conciliação: aba Pesquisar extrato (valor ou parte do nome) (29/12/2026); depois de «Desfazer», aviso do que voltou/foi apagado e itens destacados mesmo fora do período (29/12/2026); alterar o valor principal do título em aberto e dicas de motivo na correção (28/12/2026); aba Saldo diário e limite extra das contas (23/12/2026); linhas ignoradas do extrato com Reativar + rodapé de auditoria no cadastro de Pessoas (22/12/2026); observação da nota de entrada no título (18/12/2026); fatura (invoice) do contas a receber (17/12/2026); importar NFS-e, tomada e prestada (17/12/2026); busca no extrato pendente e linhas de saldo ignoradas na importação; conta da conciliação com pesquisa por nome/código; conciliação: botão Conciliar flutuante, corrigir conta/data do lançamento, duplo clique na regra (09/12/2026);   // protocolo do Estoque só como comprovação de recebimento quando o financeiro direto está ligado (08/12/2026); revisar valor e quitar no aceite do protocolo e da ordem do Staff (02/12/2026); boleto unido no aceite do protocolo (02/12/2026); busca na aba Cadastros (30/11/2026); botão Sincronizar dados (27/11/2026);   // datas da conciliação aplicam ao sair do campo/Enter (25/11/2026); regras de conciliação por conta (25/11/2026); aceite de ordem com empresa/plano por item (24/11/2026)
     secoes: [
       { id: 'dashboard', titulo: 'Dashboard', corpo: `
         <p>Visão geral do contas a pagar e a receber da unidade, no mesmo estilo do painel do
@@ -5175,6 +5245,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
         <p><strong>Importar NFS-e (nota de serviço):</strong> o botão <strong>📥 Importar NFS-e</strong> lê o XML (padrão nacional ou de prefeitura; pode escolher vários). Serviço <strong>tomado</strong> vira título a pagar e serviço <strong>prestado</strong>, a receber, reconhecidos pelo CNPJ das empresas. Em cada nota você escolhe: <strong>criar</strong> o título (informe o vencimento, a conta e o rateio), <strong>vincular</strong> a um título que já existe (para não lançar a mesma receita ou despesa duas vezes) ou <strong>só registrar</strong>. O título sai pelo valor líquido; no serviço tomado dá para criar também o título do imposto retido. A mesma nota não entra duas vezes; se o título for excluído, ela pode ser importada de novo.</p>
         <p><strong>NFS-e também no Estoque:</strong> o Estoque importa a nota de serviço (item avulso, com opção de ligar a um veículo). Se a mesma NFS-e já foi lançada lá, a importação do Financeiro avisa e não duplica o título.</p>
         <p><strong>Observação vinda do Estoque:</strong> o título gerado por uma nota de entrada (direto, pelo protocolo ou boleto unido) leva no fim da Observação o texto <strong>«Obs. da nota: …»</strong>, o mesmo digitado na nota (ex.: o serviço e o veículo). Aparece no card do título e no campo Observação.</p>
+        <p><strong>DANFE (PDF da nota):</strong> quando o título veio de uma <strong>nota de entrada importada por XML</strong> no Estoque, ao abri-lo aparece no rodapé o botão <strong>🧾 DANFE NF …</strong> para <strong>visualizar, baixar ou compartilhar</strong> o PDF. No boleto unido aparece um botão por nota. Ele mostra o que está no XML. Nota lançada à mão, NFS-e de serviço e título digitado no Financeiro não têm o botão.</p>
         <p><strong>Fatura (invoice):</strong> em título <strong>a receber</strong> (manual ou vindo de NFS-e), o botão <strong>🧾</strong> na lista, ou <strong>🧾 Fatura</strong> dentro do título, gera o PDF de cobrança para enviar ao cliente: empresa que cobra (com o <strong>logotipo</strong> dela, cadastrado em Cadastros → Empresas), cliente, descrição, valor, vencimento, dados da nota de serviço (quando houver) e <strong>dados para pagamento</strong> (dá para guardar como padrão da conta). Usa o que está <strong>salvo</strong> no título. A fatura não substitui a nota fiscal.</p>
         <p><strong>Listas grandes:</strong> a tela desenha no máximo <strong>500 títulos de cada vez</strong> (com milhares de linhas o navegador travava). A contagem e os totais do topo somam <strong>todos</strong> os títulos filtrados; use <strong>Mostrar mais</strong> ou <strong>Mostrar todos</strong> no fim da lista. «Marcar todos» vale só para as linhas mostradas. A busca por texto (e o código da operação) <strong>só roda quando você aperta Enter</strong> ou sai do campo — não filtra a cada letra; as datas esperam cerca de 0,7 s depois da última alteração.</p>
         <p>Cada título é uma conta a <strong>Pagar</strong> ou a <strong>Receber</strong>, com um
@@ -5329,6 +5400,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
           A regra tem uma <strong>ação</strong>: <em>Gerar um lançamento</em> (tarifa, juros, rendimento...) ou <em>Transferência de/para outra conta</em> (palavra como «PIX RECEBIDO» ou «RECEBIMENTO REDE» → a outra conta, o plano da baixa nela e, no campo «Plano de contas», o plano do lado do banco; o sentido crédito/débito é obrigatório). Um pagador com classificação diferente (por exemplo uma agência, cujo recebimento não é venda direta) ganha <strong>a sua própria regra com ordem menor</strong> que a regra geral — a de menor ordem vence.</li>
           <li><strong>Data do lançamento = data do extrato</strong>: ao conciliar um lançamento que já estava no caixa com a linha do banco, o lançamento <strong>passa a ter a data do extrato</strong> (se forem várias linhas, a mais recente), pois é quando o banco realmente movimentou. O sistema avisa antes («alterar a data de N lançamento(s)»), <strong>guarda a data anterior</strong> (aparece como «data original» em <strong>Conciliações feitas → Ver</strong> e na auditoria) e <strong>Desfazer</strong> devolve a data anterior. Se o lançamento veio da <strong>baixa de um título</strong>, a <strong>data de pagamento do título</strong> também passa para a do extrato (só quando o sistema identifica um único título naquele pagamento; em caso de dúvida, o título não é alterado). A <strong>data de competência</strong> e o <strong>vencimento</strong> não mudam.</li>
           <li><strong>Conciliações feitas</strong>: lista os códigos (com as linhas e lançamentos de cada um, mostrando a conta de cada um). <strong>Desfazer</strong> devolve as linhas ao pendente e solta os lançamentos; se a conciliação foi gerada a partir do extrato, o lançamento gerado também é apagado. Depois de desfazer, um <strong>aviso diz o que voltou e o que foi apagado</strong>; o que voltou (lançamento de caixa ou título reaberto) aparece <strong>destacado no alto da coluna da direita</strong> em «2 · Conciliar», mesmo com data fora do período ou em outra conta (até a página ser recarregada). <strong>Localizador</strong>: digite o <strong>número da conciliação</strong> (ou clique no <strong>#número</strong> da «perna de transferência já lançada» na aba 2 · Conciliar) e a tela mostra essa conciliação em <em>qualquer conta e data</em>, com a conta, as linhas do extrato, as pernas e as conciliações ligadas a ela (clique no número para saltar para ela). <strong>Importou um arquivo errado (ex.: OFX de outra conta)?</strong> Em <em>1 · Importar extrato</em>, a lista <em>Importações já feitas nesta conta</em> traz o botão <strong>🗑 Excluir importação</strong> (principal ou administrador): apaga as linhas ainda não conciliadas desse arquivo, sem mexer em lançamento nem saldo; as já conciliadas saem antes pela conciliação. <strong>🗑 Excluir</strong> (só o usuário principal): para extrato importado na conta errada — faz tudo o que o Desfazer faz e <em>apaga as linhas do extrato</em> (ou as deixa pendentes, se você desmarcar), mesmo com o período da conta fechado; fica na Sentinela e o saldo guardado no fechamento não é recalculado.</li>
+          <li><strong>🔎 Pesquisar extrato</strong>: procura em <strong>todas as linhas importadas</strong> (pendentes, conciliadas e ignoradas) pelo <strong>valor</strong> ou por <strong>parte do nome</strong> do fornecedor / cliente, na conta e no período do topo (ou marque «todas as contas»). O banco não manda o cadastro do fornecedor: o nome aparece nas linhas <strong>já conciliadas</strong>; nas pendentes e ignoradas a busca usa o texto do extrato. O número da conciliação abre os detalhes dela.</li>
           <li><strong>Conta sem empresa padrão</strong>: se a conta escolhida não tem a <em>Empresa titular</em> cadastrada (Cadastros → Contas Correntes), aparece uma faixa de aviso sobre as abas (e um alerta uma vez por conta). A empresa das regras e dos lançamentos gerados vem desse cadastro; sem ela, usa-se a empresa padrão da unidade ou é preciso escolher a empresa em cada lançamento.</li>
           <li><strong>Conferência da conta no OFX</strong>: o arquivo OFX traz, no cabeçalho, a <strong>agência</strong> e o <strong>número da conta</strong>. Cadastre a <strong>Agência</strong> e o <strong>Nº da conta</strong> em Cadastros → Contas Correntes: ao ler um OFX, o sistema compara (ignora pontuação, zeros à esquerda e dígito verificador). Se divergir, a importação é <strong>bloqueada</strong> e o aviso mostra a agência/conta do arquivo e, quando existir, a conta cadastrada que bate com ele. Se a conta escolhida ainda não tem esses dados, aparece só um aviso (não bloqueia). Vale para OFX; os demais formatos (Bradesco CSV, Itaú TXT, Sicoob) ainda não identificam a conta no arquivo.</li>
           <li><strong>Campos de data</strong> (De/Até do topo e as datas da janela dos lançamentos/títulos): ao <strong>digitar</strong> a data, o filtro só é aplicado quando você <strong>sai do campo</strong> (Tab ou clique fora) ou aperta <strong>Enter</strong> — não a cada dígito. Escolher a data no calendário aplica na hora.</li>
@@ -7487,6 +7559,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
       document.getElementById('btnFaturaTitulo').style.display = t.tipo_movimento === 'RECEBER' ? '' : 'none';
       document.getElementById('btnFaturaTitulo').dataset.tituloId = t.id;
       rodapeAuditoriaTitulo(t);
+      mostrarDanfeDoTitulo(t);
       document.getElementById('t_tipo_movimento').value = t.tipo_movimento;
       document.getElementById('t_titulo').value = t.titulo || '';
       document.getElementById('t_documento_fiscal').value = t.documento_fiscal || '';
@@ -7529,6 +7602,7 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     } else {
       document.getElementById('tituloModalTitulo').textContent = 'Novo título';
       rodapeAuditoriaTitulo(null);
+      mostrarDanfeDoTitulo(null);
       document.getElementById('btnExcluirTitulo').style.display = 'none';
       document.getElementById('btnFaturaTitulo').style.display = 'none';
       if(parametrosGerais?.conta_padrao_id){
@@ -7546,6 +7620,278 @@ Cadastre em Cadastros → Contas Correntes (campo «Empresa titular da conta»).
     ligarAvisoDiaUtil(document.getElementById('t_vencimento'), document.getElementById('avisoDiaUtilTitulo'));
     document.getElementById('modalTitulo').classList.add('show');
   }
+  // -----------------------------------------------------------------
+  // DANFE NO TÍTULO (29/12/2026): título que veio de nota de entrada importada por XML gera o PDF da nota.
+  // A ligação é o id_registro_na_origem do título (protocolo, baixa direta, boleto unido) e, na falta, a operação da compra.
+  // O gerador (danfeLerXml / danfeConstruirPdf) é cópia do estoque-app.html: ao mudar lá, mudar aqui.
+  // -----------------------------------------------------------------
+// código de barras Code 128 (conjunto C: pares de dígitos), usado na chave de acesso de 44 dígitos
+const DANFE_C128 = ['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+    '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+    '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+    '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+    '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+    '114131','311141','411131','211412','211214','211232','2331112'];
+function danfeCodigoBarras(doc, digitos, x, y, largura, altura) {
+    const d = String(digitos || '').replace(/\D/g, '');
+    if (!d || d.length % 2) return;
+    const valores = [105];                                   // Start C
+    for (let i = 0; i < d.length; i += 2) valores.push(Number(d.slice(i, i + 2)));
+    valores.push(valores.reduce((s, v, i) => s + (i ? v * i : v), 0) % 103, 106);   // dígito de controle + Stop
+    const padroes = valores.map(v => DANFE_C128[v]).join('');
+    const modulo = largura / [...padroes].reduce((s, n) => s + Number(n), 0);
+    doc.setFillColor(0, 0, 0);
+    let px = x;
+    [...padroes].forEach((n, i) => { const w = Number(n) * modulo; if (i % 2 === 0) doc.rect(px, y, w, altura, 'F'); px += w; });
+}
+
+function danfeLerXml(xmlText) {
+    const xml = new DOMParser().parseFromString(xmlText, 'text/xml');
+    if (xml.querySelector('parsererror')) throw new Error('O XML guardado nesta nota está inválido ou incompleto.');
+    const no = (pai, tag) => (pai ? pai.getElementsByTagName(tag)[0] : null) || null;
+    const v = (pai, tag) => { const el = no(pai, tag); return el ? el.textContent.trim() : ''; };
+    const inf = no(xml, 'infNFe');
+    const dets = Array.from(xml.getElementsByTagName('det'));
+    if (!inf || !dets.length) throw new Error('Este XML não é de uma NF-e (não dá para montar o DANFE).');
+    const ide = no(inf, 'ide'), emit = no(inf, 'emit'), dest = no(inf, 'dest'), tot = no(inf, 'ICMSTot'), transp = no(inf, 'transp'), adic = no(inf, 'infAdic'), prot = no(xml, 'infProt');
+    const endereco = (p) => ({ rua: [v(p, 'xLgr'), v(p, 'nro'), v(p, 'xCpl')].filter(Boolean).join(', '), bairro: v(p, 'xBairro'), mun: v(p, 'xMun'), uf: v(p, 'UF'), cep: v(p, 'CEP'), fone: v(p, 'fone') });
+    const transporta = no(transp, 'transporta'), veic = no(transp, 'veicTransp'), vol = no(transp, 'vol');
+    return {
+        chave: (inf.getAttribute('Id') || '').replace(/^NFe/i, '') || v(prot, 'chNFe'),
+        modelo: v(ide, 'mod'), nNF: v(ide, 'nNF'), serie: v(ide, 'serie'), natOp: v(ide, 'natOp'), tpNF: v(ide, 'tpNF'), tpAmb: v(ide, 'tpAmb'),
+        dhEmi: v(ide, 'dhEmi') || v(ide, 'dEmi'), dhSaiEnt: v(ide, 'dhSaiEnt') || v(ide, 'dSaiEnt'),
+        nProt: v(prot, 'nProt'), dhProt: v(prot, 'dhRecbto'), cStat: v(prot, 'cStat'),
+        emit: { nome: v(emit, 'xNome'), fantasia: v(emit, 'xFant'), doc: v(emit, 'CNPJ') || v(emit, 'CPF'), ie: v(emit, 'IE'), iest: v(emit, 'IEST'), ...endereco(no(emit, 'enderEmit')) },
+        dest: { nome: v(dest, 'xNome'), doc: v(dest, 'CNPJ') || v(dest, 'CPF'), ie: v(dest, 'IE'), ...endereco(no(dest, 'enderDest')) },
+        dups: Array.from(xml.getElementsByTagName('dup')).map(d => ({ n: v(d, 'nDup'), venc: v(d, 'dVenc'), valor: v(d, 'vDup') })),
+        tot: { vBC: v(tot, 'vBC'), vICMS: v(tot, 'vICMS'), vBCST: v(tot, 'vBCST'), vST: v(tot, 'vST'), vProd: v(tot, 'vProd'), vFrete: v(tot, 'vFrete'), vSeg: v(tot, 'vSeg'), vDesc: v(tot, 'vDesc'), vOutro: v(tot, 'vOutro'), vIPI: v(tot, 'vIPI'), vNF: v(tot, 'vNF') },
+        transp: { mod: v(transp, 'modFrete'), nome: v(transporta, 'xNome'), doc: v(transporta, 'CNPJ') || v(transporta, 'CPF'), ie: v(transporta, 'IE'), rua: v(transporta, 'xEnder'), mun: v(transporta, 'xMun'), uf: v(transporta, 'UF'),
+            placa: v(veic, 'placa'), placaUf: v(veic, 'UF'), rntc: v(veic, 'RNTC'), qVol: v(vol, 'qVol'), esp: v(vol, 'esp'), marca: v(vol, 'marca'), nVol: v(vol, 'nVol'), pesoB: v(vol, 'pesoB'), pesoL: v(vol, 'pesoL') },
+        infCpl: v(adic, 'infCpl'), infFisco: v(adic, 'infAdFisco'),
+        itens: dets.map(det => {
+            const p = no(det, 'prod'), imp = no(det, 'imposto'), grupo = no(imp, 'ICMS');
+            const icms = grupo ? Array.from(grupo.childNodes).find(x => x.nodeType === 1) : null, ipi = no(imp, 'IPI');
+            return { cod: v(p, 'cProd'), desc: v(p, 'xProd'), extra: v(det, 'infAdProd'), ncm: v(p, 'NCM'), cst: v(icms, 'orig') + (v(icms, 'CST') || v(icms, 'CSOSN')), cfop: v(p, 'CFOP'), un: v(p, 'uCom'),
+                qtd: v(p, 'qCom'), vUn: v(p, 'vUnCom'), vProd: v(p, 'vProd'), vBC: v(icms, 'vBC'), vICMS: v(icms, 'vICMS'), vIPI: v(ipi, 'vIPI'), pICMS: v(icms, 'pICMS'), pIPI: v(ipi, 'pIPI') };
+        })
+    };
+}
+
+const danfeNum = (x, min = 2, max = 2) => (x === '' || x == null || isNaN(Number(x))) ? '' : Number(x).toLocaleString('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max });
+const danfeData = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+const danfeHora = (s) => { const m = String(s || '').match(/T(\d{2}:\d{2}:\d{2})/); return m ? m[1] : ''; };
+const danfeDoc = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length === 14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : String(s || ''); };
+const danfeCep = (s) => String(s || '').replace(/^(\d{5})(\d{3})$/, '$1-$2');
+const danfeFone = (s) => String(s || '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
+const DANFE_FRETE = { '0': '0 - Remetente (CIF)', '1': '1 - Destinatário (FOB)', '2': '2 - Terceiros', '3': '3 - Próprio/remetente', '4': '4 - Próprio/destinatário', '9': '9 - Sem frete' };
+
+function danfeConstruirPdf(n) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const M = 6, W = 198, FIM = 288;
+    doc.setLineWidth(0.2); doc.setDrawColor(40);
+    const fonte = (tam, negrito) => { doc.setFont('helvetica', negrito ? 'bold' : 'normal'); doc.setFontSize(tam); };
+    // encolhe até caber; se ainda não couber, corta
+    const caber = (texto, larg, tam, negrito) => {
+        let t = String(texto == null ? '' : texto).replace(/\s+/g, ' '), s = tam; fonte(s, negrito);
+        while (doc.getTextWidth(t) > larg && s > 5.5) { s -= 0.3; fonte(s, negrito); }
+        while (t.length > 1 && doc.getTextWidth(t) > larg) t = t.slice(0, -1);
+        return t;
+    };
+    const campo = (x, y, w, h, rotulo, valor, o = {}) => {
+        doc.rect(x, y, w, h);
+        fonte(5, false); doc.text(rotulo, x + 0.8, y + 2.1);
+        const t = caber(valor, w - 1.6, o.tam || 8, o.negrito);
+        doc.text(t, o.dir ? x + w - 0.8 : x + 0.8, y + h - 1.4, o.dir ? { align: 'right' } : undefined);
+    };
+    const linha = (y, h, campos) => { let x = M; campos.forEach(([w, r, val, o]) => { campo(x, y, w, h, r, val, o); x += w; }); return y + h; };
+    const titulo = (y, t) => { fonte(6.5, true); doc.text(t, M, y + 3); return y + 3.8; };
+    const folhas = [];   // onde escrever «FOLHA i/n» de cada página
+
+    // bloco do emitente / DANFE / chave (repetido em todas as folhas)
+    const cabecalho = (y) => {
+        const H = 34, e = n.emit;
+        doc.rect(M, y, 80, H); doc.rect(M + 80, y, 34, H); doc.rect(M + 114, y, W - 114, H);
+        fonte(5, false); doc.text('IDENTIFICAÇÃO DO EMITENTE', M + 1, y + 2.4);
+        fonte(10, true);
+        const nome = doc.splitTextToSize(e.nome || '', 76).slice(0, 2);
+        let ty = y + 7.5; doc.text(nome, M + 40, ty, { align: 'center' }); ty += nome.length * 4.3 + 0.5;
+        [e.rua, [e.bairro, danfeCep(e.cep) && 'CEP ' + danfeCep(e.cep)].filter(Boolean).join(' - '), [e.mun, e.uf].filter(Boolean).join(' - '), e.fone && 'Fone: ' + danfeFone(e.fone)]
+            .filter(Boolean).forEach(t => { const s = caber(t, 76, 7.5); doc.text(s, M + 40, ty, { align: 'center' }); ty += 3.6; });
+        const cx = M + 97;
+        fonte(12, true); doc.text('DANFE', cx, y + 5.5, { align: 'center' });
+        fonte(6, false); doc.text(['Documento Auxiliar da', 'Nota Fiscal Eletrônica'], cx, y + 8.6, { align: 'center' });
+        doc.text(['0 - ENTRADA', '1 - SAÍDA'], M + 83, y + 16.5); doc.rect(M + 104, y + 14.5, 6, 6);
+        fonte(10, true); doc.text(n.tpNF || '', M + 107, y + 18.8, { align: 'center' });
+        fonte(9, true); doc.text(`Nº ${danfeNum(n.nNF, 0, 0)}`, cx, y + 25.5, { align: 'center' }); doc.text(`SÉRIE ${n.serie || '-'}`, cx, y + 29.3, { align: 'center' });
+        folhas.push({ pagina: doc.internal.getCurrentPageInfo().pageNumber, x: cx, y: y + 33 });
+        danfeCodigoBarras(doc, n.chave, M + 118, y + 2, W - 122, 12);
+        doc.line(M + 114, y + 15.5, M + W, y + 15.5);
+        fonte(5, false); doc.text('CHAVE DE ACESSO', M + 115, y + 17.8);
+        const chave = caber(String(n.chave || '').replace(/(\d{4})(?=\d)/g, '$1 '), W - 117, 8, true);
+        doc.text(chave, M + 114 + (W - 114) / 2, y + 21.6, { align: 'center' });
+        doc.line(M + 114, y + 23.5, M + W, y + 23.5);
+        fonte(6.5, false); doc.text(['Consulta de autenticidade no portal nacional da NF-e', 'www.nfe.fazenda.gov.br/portal ou no site da Sefaz autorizadora'], M + 114 + (W - 114) / 2, y + 27.5, { align: 'center' });
+        return y + H;
+    };
+
+    // canhoto
+    fonte(6, false); doc.rect(M, M, 166, 7);
+    fonte(6, false);
+    doc.text(doc.splitTextToSize(`RECEBEMOS DE ${n.emit.nome} OS PRODUTOS E/OU SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO`, 163).slice(0, 2), M + 1, M + 2.9);
+    campo(M, M + 7, 36, 8, 'DATA DE RECEBIMENTO', ''); campo(M + 36, M + 7, 130, 8, 'IDENTIFICAÇÃO E ASSINATURA DO RECEBEDOR', '');
+    doc.rect(M + 166, M, W - 166, 15);
+    fonte(10, true); doc.text('NF-e', M + 182, M + 5, { align: 'center' });
+    fonte(8, true); doc.text(`Nº ${danfeNum(n.nNF, 0, 0)}`, M + 182, M + 9.4, { align: 'center' }); doc.text(`SÉRIE ${n.serie || '-'}`, M + 182, M + 13.2, { align: 'center' });
+    doc.setLineDashPattern([1.2, 1.2], 0); doc.line(M, M + 17, M + W, M + 17); doc.setLineDashPattern([], 0);
+
+    let y = cabecalho(M + 19);
+    y = linha(y, 7.5, [[114, 'NATUREZA DA OPERAÇÃO', n.natOp], [W - 114, 'PROTOCOLO DE AUTORIZAÇÃO DE USO', n.nProt ? `${n.nProt} - ${danfeData(n.dhProt)} ${danfeHora(n.dhProt)}` : 'XML SEM PROTOCOLO DE AUTORIZAÇÃO']]);
+    y = linha(y, 7.5, [[66, 'INSCRIÇÃO ESTADUAL', n.emit.ie], [66, 'INSCR. ESTADUAL DO SUBST. TRIBUTÁRIO', n.emit.iest], [66, 'CNPJ / CPF', danfeDoc(n.emit.doc)]]);
+
+    const d = n.dest;
+    y = titulo(y, 'DESTINATÁRIO / REMETENTE');
+    y = linha(y, 7.5, [[128, 'NOME / RAZÃO SOCIAL', d.nome, { negrito: true }], [42, 'CNPJ / CPF', danfeDoc(d.doc)], [28, 'DATA DA EMISSÃO', danfeData(n.dhEmi), { dir: true }]]);
+    y = linha(y, 7.5, [[100, 'ENDEREÇO', d.rua], [50, 'BAIRRO / DISTRITO', d.bairro], [20, 'CEP', danfeCep(d.cep)], [28, 'DATA SAÍDA / ENTRADA', danfeData(n.dhSaiEnt), { dir: true }]]);
+    y = linha(y, 7.5, [[90, 'MUNICÍPIO', d.mun], [38, 'FONE', danfeFone(d.fone)], [10, 'UF', d.uf], [32, 'INSCRIÇÃO ESTADUAL', d.ie], [28, 'HORA DA SAÍDA', danfeHora(n.dhSaiEnt), { dir: true }]]);
+
+    if (n.dups.length) {
+        y = titulo(y, 'FATURA / DUPLICATAS');
+        const porLinha = 6, w = W / porLinha, max = Math.min(n.dups.length, 24);
+        for (let i = 0; i < max; i++) {
+            const x = M + (i % porLinha) * w, yy = y + Math.floor(i / porLinha) * 7.5, du = n.dups[i];
+            campo(x, yy, w, 7.5, `${du.n || i + 1}  -  venc. ${danfeData(du.venc) || '-'}`, 'R$ ' + danfeNum(du.valor), { dir: true });
+        }
+        y += Math.ceil(max / porLinha) * 7.5;
+    }
+
+    const t = n.tot, D = { dir: true };
+    y = titulo(y, 'CÁLCULO DO IMPOSTO');
+    y = linha(y, 7.5, [[39.6, 'BASE DE CÁLC. DO ICMS', danfeNum(t.vBC), D], [39.6, 'VALOR DO ICMS', danfeNum(t.vICMS), D], [39.6, 'BASE DE CÁLC. ICMS ST', danfeNum(t.vBCST), D], [39.6, 'VALOR DO ICMS ST', danfeNum(t.vST), D], [39.6, 'VALOR TOTAL DOS PRODUTOS', danfeNum(t.vProd), D]]);
+    y = linha(y, 7.5, [[33, 'VALOR DO FRETE', danfeNum(t.vFrete), D], [33, 'VALOR DO SEGURO', danfeNum(t.vSeg), D], [33, 'DESCONTO', danfeNum(t.vDesc), D], [33, 'OUTRAS DESPESAS', danfeNum(t.vOutro), D], [33, 'VALOR DO IPI', danfeNum(t.vIPI), D], [33, 'VALOR TOTAL DA NOTA', danfeNum(t.vNF), { dir: true, negrito: true, tam: 9 }]]);
+
+    const tr = n.transp;
+    y = titulo(y, 'TRANSPORTADOR / VOLUMES TRANSPORTADOS');
+    y = linha(y, 7.5, [[72, 'RAZÃO SOCIAL', tr.nome], [34, 'FRETE POR CONTA', DANFE_FRETE[tr.mod] || tr.mod], [20, 'CÓDIGO ANTT', tr.rntc], [22, 'PLACA DO VEÍCULO', tr.placa], [8, 'UF', tr.placaUf], [42, 'CNPJ / CPF', danfeDoc(tr.doc)]]);
+    y = linha(y, 7.5, [[106, 'ENDEREÇO', tr.rua], [52, 'MUNICÍPIO', tr.mun], [8, 'UF', tr.uf], [32, 'INSCRIÇÃO ESTADUAL', tr.ie]]);
+    y = linha(y, 7.5, [[25, 'QUANTIDADE', danfeNum(tr.qVol, 0, 4), D], [45, 'ESPÉCIE', tr.esp], [40, 'MARCA', tr.marca], [34, 'NUMERAÇÃO', tr.nVol], [27, 'PESO BRUTO', danfeNum(tr.pesoB, 3, 3), D], [27, 'PESO LÍQUIDO', danfeNum(tr.pesoL, 3, 3), D]]);
+
+    y = titulo(y, 'DADOS DOS PRODUTOS / SERVIÇOS');
+    const larguras = [17, 49, 13, 8, 8, 8, 14, 16, 16, 14, 12, 9, 8, 6];
+    const colunas = {};
+    larguras.forEach((w, i) => { colunas[i] = { cellWidth: w, halign: i >= 6 ? 'right' : i >= 3 ? 'center' : 'left' }; });
+    let primeira = doc.internal.getNumberOfPages();
+    doc.autoTable({
+        startY: y, margin: { left: M, right: M, top: M + 36, bottom: 297 - FIM }, tableWidth: W,
+        head: [['CÓDIGO', 'DESCRIÇÃO DO PRODUTO / SERVIÇO', 'NCM/SH', 'CST', 'CFOP', 'UN', 'QUANT.', 'V. UNIT.', 'V. TOTAL', 'B. ICMS', 'V. ICMS', 'V. IPI', '%ICMS', '%IPI']],
+        body: n.itens.map(i => [i.cod, i.desc + (i.extra ? '\n' + i.extra : ''), i.ncm, i.cst, i.cfop, i.un, danfeNum(i.qtd, 0, 4), danfeNum(i.vUn, 2, 4), danfeNum(i.vProd), danfeNum(i.vBC), danfeNum(i.vICMS), danfeNum(i.vIPI), danfeNum(i.pICMS, 0, 1), danfeNum(i.pIPI, 0, 1)]),
+        theme: 'grid', rowPageBreak: 'avoid',
+        styles: { font: 'helvetica', fontSize: 6, cellPadding: 0.7, textColor: 20, lineColor: 120, lineWidth: 0.1, overflow: 'linebreak' },
+        headStyles: { fillColor: [235, 235, 235], textColor: 20, fontSize: 5, fontStyle: 'bold', halign: 'center', valign: 'middle' },
+        columnStyles: colunas,
+        didDrawPage: () => { const p = doc.internal.getCurrentPageInfo().pageNumber; if (p > primeira) cabecalho(M); }
+    });
+    y = doc.lastAutoTable.finalY + 1;
+
+    // dados adicionais: o que não couber na folha continua na seguinte
+    fonte(6.5, false);
+    let linhas = [n.infCpl, n.infFisco && 'RESERVADO AO FISCO: ' + n.infFisco].filter(Boolean).flatMap(txt => doc.splitTextToSize(txt.replace(/;\s*/g, '; '), W - 2.4));
+    do {
+        if (y + 22 > FIM) { doc.addPage(); y = cabecalho(M) + 1; }
+        y = titulo(y, 'DADOS ADICIONAIS');
+        const cabem = Math.max(1, Math.floor((FIM - y - 5) / 2.7)), agora = linhas.slice(0, cabem);
+        linhas = linhas.slice(cabem);
+        const h = Math.max(16, agora.length * 2.7 + 5);
+        doc.rect(M, y, W, h); fonte(5, false); doc.text('INFORMAÇÕES COMPLEMENTARES', M + 0.8, y + 2.1);
+        fonte(6.5, false); agora.forEach((l, i) => doc.text(l, M + 1.2, y + 5 + i * 2.7));
+        y += h + 1;
+    } while (linhas.length);
+
+    const total = doc.internal.getNumberOfPages();
+    folhas.forEach(f => { doc.setPage(f.pagina); fonte(7, true); doc.text(`FOLHA ${f.pagina}/${total}`, f.x, f.y, { align: 'center' }); });
+    for (let p = 1; p <= total; p++) {
+        doc.setPage(p); fonte(5.5, false); doc.setTextColor(110);
+        doc.text('Impresso pelo sistema a partir do XML arquivado da nota.', M, 292.5);
+        doc.setTextColor(0);
+        const aviso = n.tpAmb === '2' ? 'SEM VALOR FISCAL - HOMOLOGAÇÃO' : !n.nProt ? 'SEM PROTOCOLO DE AUTORIZAÇÃO' : '';
+        if (aviso) {      // marca d'água translúcida, para não esconder os valores
+            doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.22 }));
+            fonte(28, true); doc.setTextColor(215, 60, 60); doc.text(aviso, 40, 225, { angle: 35 });
+            doc.restoreGraphicsState(); doc.setTextColor(0);
+        }
+    }
+    return doc.output('blob');
+}
+
+  async function notasXmlDoTitulo(t){
+    if(!t || t.origem !== 'estoque') return [];
+    const notaIds = new Set(), grupos = new Set();
+    let parcelaId = null, m;
+    const ref = String(t.id_registro_na_origem || '');
+    if((m = /^(?:prot\d+:|nota-)g(\d+):/.exec(ref))) grupos.add(Number(m[1]));
+    else if((m = /^prot\d+:n(\d+)$/.exec(ref)) || (m = /^nota(\d+):/.exec(ref))) notaIds.add(Number(m[1]));
+    else if((m = /^prot\d+:t(\d+)$/.exec(ref))) parcelaId = Number(m[1]);
+    if(parcelaId){
+      const { data, error } = await sb.from('estoque_titulos_notas').select('estoque_nota_id').eq('unidade_negocio_id', agenciaId).eq('id', parcelaId);
+      if(error) throw error;
+      (data || []).forEach(p => { if(p.estoque_nota_id) notaIds.add(p.estoque_nota_id); });
+    }
+    // parcelamento ou saldo de baixa parcial criado aqui: a operação da compra diz de qual nota (ou boleto unido) é
+    if(!notaIds.size && !grupos.size && t.operacao_id){
+      const { data, error } = await sb.from('unidade_operacao').select('origem, id_registro_na_origem').eq('id', t.operacao_id);
+      if(error) throw error;
+      const op = data && data[0];
+      const refOp = op && op.origem === 'estoque' ? String(op.id_registro_na_origem || '') : '';
+      if((m = /^boleto:(\d+)$/.exec(refOp))) grupos.add(Number(m[1]));
+      else if(/^\d+$/.test(refOp)) notaIds.add(Number(refOp));
+    }
+    if(!notaIds.size && !grupos.size) return [];
+    const ligadas = [];
+    for(const [coluna, valores] of [['id', [...notaIds]], ['boleto_grupo_id', [...grupos]]]){
+      if(!valores.length) continue;
+      const { data, error } = await sb.from('estoque_notas').select('id, nota_definitiva_id').eq('unidade_negocio_id', agenciaId).in(coluna, valores);
+      if(error) throw error;
+      ligadas.push(...(data || []));
+    }
+    // nota sem XML agregada a uma nota definitiva: o DANFE é o da definitiva
+    const ids = [...new Set(ligadas.flatMap(n => [n.id, n.nota_definitiva_id]).filter(Boolean))];
+    if(!ids.length) return [];
+    const { data, error } = await sb.from('estoque_notas').select('id, numero_nf, nome_fornecedor, valor_total, chave_acesso')
+      .eq('unidade_negocio_id', agenciaId).in('id', ids).not('xml_original', 'is', null).order('id');
+    if(error) throw error;
+    return (data || []).filter(n => String(n.chave_acesso || '').replace(/\D/g, '').length === 44);   // só NF-e (NFS-e não tem DANFE)
+  }
+
+  async function mostrarDanfeDoTitulo(t){
+    const bloco = document.getElementById('t_blocoDanfe');
+    bloco.style.display = 'none'; bloco.innerHTML = '';
+    let notas = [];
+    try{ notas = await notasXmlDoTitulo(t); } catch(erro){ console.warn('DANFE do título:', erro); return; }
+    if(!notas.length || tituloIdAtual !== t.id) return;   // abriu outro título enquanto buscava
+    bloco.innerHTML = `<div style="margin-bottom:6px;"><strong>Nota importada por XML</strong> — gere o DANFE para ver, baixar ou compartilhar.</div>
+      <div style="display:flex; flex-wrap:wrap; gap:6px; max-height:96px; overflow:auto;">${notas.map(n =>
+        `<button type="button" class="btn-novo" data-danfe="${n.id}" style="background:var(--brand-2); padding:6px 12px; font-size:.82rem;" title="${escapeHtml((n.nome_fornecedor || '') + ' · ' + formatarMoeda(n.valor_total))}">🧾 DANFE NF ${escapeHtml(n.numero_nf || '#' + n.id)}</button>`).join('')}</div>`;
+    bloco.querySelectorAll('[data-danfe]').forEach(b => b.addEventListener('click', () => danfeAbrir(Number(b.dataset.danfe), b)));
+    bloco.style.display = 'block';
+  }
+
+  async function danfeAbrir(notaId, botao){
+    const rotulo = botao.textContent;
+    botao.disabled = true; botao.textContent = 'Gerando…';
+    try{
+      const { data, error } = await sb.from('estoque_notas').select('numero_nf, xml_original').eq('id', notaId).eq('unidade_negocio_id', agenciaId).single();
+      if(error) throw error;
+      if(!data || !data.xml_original) throw new Error('Esta nota não tem XML guardado.');
+      const n = danfeLerXml(data.xml_original);
+      await carregarJsPdf();
+      mostrarPopupAcoesPdf(`🧾 DANFE — NF ${n.nNF || data.numero_nf || ''}`, danfeConstruirPdf(n), `DANFE-${n.chave || n.nNF || notaId}.pdf`);
+    } catch(erro){
+      alert('Não consegui gerar o DANFE: ' + (erro.message || erro));
+    } finally{
+      botao.disabled = false; botao.textContent = rotulo;
+    }
+  }
+
   // rodapé do título (16/12/2026): módulo que gerou, quem incluiu e quem fez a última alteração (colunas de auditoria de financeiro_titulos)
   const NOMES_ORIGEM_TITULO = { manual: 'Lançamento manual (Financeiro)', estoque: 'Estoque', staff: 'Staff', parceiros: 'Parceiros', armarinho: 'Armarinho', viagens: 'Agência de Viagens', obras: 'Obras' };
   function rodapeAuditoriaTitulo(t){
