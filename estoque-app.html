@@ -10,6 +10,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="plano-fornecedor.js"></script>
 <style>
     * { box-sizing: border-box; }
     body { font-family: Arial, sans-serif; margin: 20px; color: #222; background:#fff; }
@@ -635,6 +636,17 @@
             <button class="btn btn-azul" id="btnConfBuscar" type="button">🔍 Buscar</button>
             <button class="btn btn-cinza" id="btnConfSemPassada" type="button">Semana passada</button>
             <button class="btn btn-cinza" id="btnConfSemAtual" type="button">Esta semana</button>
+            <button class="btn btn-cinza" id="btnConfHist" type="button" title="Trazer do Sicon o KM inicial dos veículos e os abastecimentos antigos (Excel)">📥 KM inicial (Sicon)</button>
+            <input type="file" id="confHistArquivo" accept=".xlsx,.xls" style="display:none;">
+        </div>
+        <p class="subtitulo" id="confHistInfo" style="margin:6px 0 0;"></p>
+        <div id="confHistPainel" style="display:none; background:#EAF2EE; border:1px solid #1B4332; border-radius:8px; padding:10px 12px; margin-top:8px;">
+            <div id="confHistResumo" style="font-size:.9em;"></div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; margin-top:8px;">
+                <div class="campo" style="margin:0;"><label>Usar o Sicon até o dia</label><input type="date" id="confHistAte"></div>
+                <button class="btn btn-verde" id="btnConfHistGravar" type="button">📥 Importar histórico</button>
+                <button class="btn btn-cinza" id="btnConfHistDescartar" type="button">Descartar arquivo</button>
+            </div>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; margin-top:8px;">
             <input type="text" id="confBusca" placeholder="Filtrar: placa, veículo, motorista, NF ou cupom..." autocomplete="off" style="flex:1; min-width:240px; max-width:380px;">
@@ -2993,6 +3005,7 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
             <h4 style="margin:0;" id="tituloRequisicaoCompleta">Nova requisição de saída</h4>
             <div>
+                <button class="btn btn-azul btn-pequeno" id="btnPdfRequisicaoCompleta" type="button" style="display:none;" title="PDF da requisição com a quantidade em unidades e em embalagens">📄 PDF</button>
                 <button class="btn btn-vermelho btn-pequeno" id="btnRemoverRequisicaoCompleta" style="display:none;">🗑️ Remover requisição</button>
                 <button class="btn btn-cinza btn-pequeno" id="btnFecharRequisicaoCompleta">✕ Fechar</button>
             </div>
@@ -3061,7 +3074,9 @@
                 </div>
                 <div id="reqCompletaProdutoResultados"></div>
             </div>
-            <div class="campo"><label>Qtd</label><input type="number" step="0.01" id="reqCompletaQtd" value="1"></div>
+            <div class="campo"><label>Qtd</label><input type="number" step="0.01" id="reqCompletaQtd" value="1">
+                <select id="reqCompletaUnidade" style="display:none; margin-top:4px;" title="Lançar na unidade ou na embalagem do cadastro"></select>
+                <span class="subtitulo" id="reqCompletaEquivale" style="display:block; margin-top:2px; font-size:.78rem;"></span></div>
             <div class="campo"><label>Valor unit. (R$)</label><input type="number" step="0.01" id="reqCompletaValor"></div>
         </div>
         <div class="grade col4" style="margin-top:8px; align-items:flex-end;">
@@ -3098,7 +3113,7 @@
         </div>
 
         <div style="margin-top:16px; display:flex; justify-content:space-between; align-items:center;">
-            <span class="status-msg" id="statusRequisicaoCompleta"></span>
+            <span><span class="status-msg" id="statusRequisicaoCompleta"></span> <button class="btn btn-azul btn-pequeno" id="btnPdfUltimaRequisicao" type="button" style="display:none;"></button></span>
             <button class="btn btn-verde" id="btnConfirmarRequisicaoCompleta">Salvar Requisição</button>
         </div>
     </div>
@@ -3533,6 +3548,8 @@ async function chamarGet(acao, filtros) {
             // no cliente cruzando a entrada com a(s) saída(s) ligada(s)
             // a ela por movimentacao_origem_id (ver buscarPainelMovimentacoes)
             query = query.not('descricao_avulsa', 'is', null);
+            // despesa de verba de operação não é item a destinar
+            query = query.or('observacao.is.null,observacao.not.like.Verba de opera*');
         }
         return query;
         };
@@ -4947,7 +4964,7 @@ document.querySelectorAll('.aba-btn').forEach(btn => {
    ============================================================ */
 const AJUDA_ESTOQUE = {
     titulo: 'Estoque — Controle de Estoque',
-    ultimaRevisao: '30/12/2026',   // Conferência de abastecimentos (30/12/2026); Importar XMLs em lote com pagamento único (22/12/2026); Inventário unificado (produto × almoxarifado + comodato) (21/12/2026); filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
+    ultimaRevisao: '02/01/2027',   // planos de contas atrelados ao fornecedor (02/01/2027); fardo/caixa e PDF na requisição de saída (31/12/2026); Conferência de abastecimentos (30/12/2026); Importar XMLs em lote com pagamento único (22/12/2026); Inventário unificado (produto × almoxarifado + comodato) (21/12/2026); filtro «Plano de contas» e coluna Plano de Contas no painel de Movimentações (21/12/2026); responsável com pop-up e observação opcional na requisição/nota de saída (19/12/2026); inventário em PDF com coluna de resumo por embalagem (19/12/2026); importar NFS-e (nota de serviço) como item avulso (18/12/2026); devolução sem XML (17/12/2026); nota de devolução ao fornecedor (XML, 16/12/2026); XML: «🧮 Multiplicar» multiplica a quantidade; parâmetro «Gerar o financeiro direto» e protocolo só como comprovação de recebimento (08/12/2026); seção «Rateio do almoxarifado» e busca por palavra-chave (07/12/2026); OP rápida — produto único (07/12/2026); ajustar o rateio da compra à mão (03/12/2026); boleto unido: várias notas num pagamento (02/12/2026); Destrinchar item em linhas de 1 (XML e nota manual) (02/12/2026); SPED EFD-Contribuições (rascunho das entradas); transferência/comodato entre almoxarifados (26/11/2026); títulos/vencimentos no XML; nº dos títulos = nº da nota/parcela; aviso de fornecedor não cadastrado; ordem de pagamento em bobina/A4 (25/11/2026)
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p><strong>Pop-ups móveis</strong>: arraste qualquer janela (pop-up) pela <strong>faixa do título</strong> para movê-la e ver o que está por trás; ao fechar e abrir de novo ela volta ao centro.</p>
@@ -5110,7 +5127,9 @@ const AJUDA_ESTOQUE = {
             </ul>
         ` },
         { id: 'notasentrada', titulo: 'Notas', corpo: `
+            <p><strong>Planos de contas por fornecedor:</strong> ao escolher o fornecedor aparece uma janela com os planos de contas já atrelados a ele. Depois de gravar com um plano novo, o sistema pergunta se ele deve ficar atrelado para os próximos lançamentos; para tirar, use o ✕ na própria janela de sugestão.</p>
             <p><strong>⛽ Conferir abastecimentos</strong> (abas Estoque e Notas): lista as <strong>saídas de combustível</strong> do período (semana de sexta a quinta, ou período livre) com a nota (e o número do cupom, quando a nota o cita), veículo, litros, KM anterior, KM, km rodado, km/l e motorista. Compare com os cupons entregues e corrija o <strong>KM</strong>, o <strong>motorista</strong> ou o <strong>veículo</strong> na própria linha; depois clique em <strong>💾 Salvar</strong>. Os avisos apontam KM em branco, KM que não avançou, km/l fora da média do veículo e falta de motorista ou veículo; quando dá, aparece uma <strong>sugestão de KM</strong> (dígito a mais ou estimativa pela média), que só vale se você clicar nela. Ao trocar um nome de motorista, o sistema oferece trocar também nos outros do período. Marque <strong>✔</strong> no que já conferiu. O <strong>Excel</strong> sai nas colunas usadas no dashboard de consumo. A nota (XML) não é alterada, e cada correção fica na Sentinela.</p>
+            <p><strong>📥 KM inicial (Sicon)</strong> (dentro da conferência): escolha um Excel com as colunas <strong>Data, Placa e KM</strong> (de preferência também km_anterior, Produto, nota_fiscal, kmrodado, kml e Quantidade). A tela mostra o <strong>último KM de cada placa</strong> e você escolhe até que dia usar o Sicon. Essas linhas ficam só para consulta: <strong>não mexem em estoque nem no financeiro</strong>. Até o último dia importado vale o Sicon; depois, o sistema novo. O <strong>Excel do dashboard</strong> passa a sair completo daqui, com o histórico e os abastecimentos novos do período que você pedir. Importar de novo substitui o histórico a partir da primeira data do arquivo.</p>
             <p><strong>🧾 DANFE (PDF da nota):</strong> nas notas importadas por XML, o botão <strong>DANFE</strong> (na lista e dentro da nota) monta o PDF como o documento do fornecedor, para <strong>visualizar, imprimir, baixar ou compartilhar</strong>. Ele mostra o que está no XML, e não as alterações feitas depois no sistema. Cancelamento posterior da nota não aparece: para confirmar a validade, consulte a chave no portal da NF-e. Notas lançadas à mão não têm DANFE.</p>
             <p><strong>📋 Romaneio de entrada:</strong> nas notas de entrada <strong>sem XML</strong> (lançadas à mão), o botão <strong>Romaneio</strong> (na lista e dentro da nota) gera o PDF de conferência com fornecedor, itens, quantidades, valores, almoxarifado, vencimentos, observações e as linhas de assinatura <strong>Entregue por</strong> e <strong>Recebido e conferido por</strong>, para <strong>Visualizar, Baixar ou Compartilhar</strong>. Mostra o que está salvo na nota: lance os itens antes de gerar. Não é documento fiscal.</p>
             <p><strong>📷 Ler recibo (IA):</strong> na aba Notas, envie a <strong>foto ou o PDF</strong> de um recibo simples (usa a chave gratuita do Gemini, a mesma do Armarinho). A IA abre uma «Nova entrada direta» já preenchida, com os campos lidos em amarelo: <strong>confira</strong>, escolha a empresa e salve o cabeçalho. Depois, em cada item lido, clique em <strong>Usar</strong>, escolha o produto (ou marque avulso) e clique em <strong>+ Adicionar item</strong>. Nada entra no estoque sozinho. A imagem é enviada ao Google; na chave gratuita ele pode usar o conteúdo, então evite recibos com dados pessoais sensíveis.</p>
@@ -5150,7 +5169,7 @@ const AJUDA_ESTOQUE = {
                 evento e setor da nota, vencimento, forma e data de pagamento, valor por extenso e a <strong>observação da nota</strong> («Referente a»). Dois formatos:
                 <strong>bobina térmica 80 mm</strong> (1 título por página, a impressora corta a cada título) ou <strong>folha A4</strong> (2 por folha). Dá para marcar só alguns títulos.
                 A empresa vem do CNPJ do destinatário da NF (XML), senão a última usada neste aparelho. <strong>OP</strong> = <strong>número da operação</strong> da compra (o mesmo que o Financeiro usa para juntar todos os títulos da nota) e <strong>REG</strong> = código do título no Financeiro (só existe depois que o protocolo é aceito lá; antes disso sai sem REG).
-                <strong>Bobina — corte e margens</strong>: o PDF sai com <em>uma página por título, do tamanho exato do conteúdo</em>, com margem superior/inferior curta e <strong>margem lateral ajustável</strong> (padrão 6 mm; a térmica de 80 mm só imprime ~72 mm no meio — se cortar letras na direita, aumente). O comando de corte quem manda é o <strong>driver da impressora</strong> (não o PDF). Se ela <strong>não cortar entre os títulos</strong>, use o botão <strong>🖨️</strong> de cada título: cada um sai como um <em>trabalho de impressão separado</em> e a impressora corta ao fim de cada trabalho. Na janela de impressão do navegador use <strong>Margens: Nenhuma</strong>, <strong>Escala: 100%</strong>, sem cabeçalhos e rodapés, e o papel de 80 mm.</li>
+                <strong>Bobina — corte e margens</strong>: o PDF sai com <em>uma página por título, do tamanho exato do conteúdo</em>, com margem superior/inferior curta e <strong>margem lateral ajustável</strong> (padrão 6 mm; a térmica de 80 mm só imprime ~72 mm no meio — se cortar letras na direita, aumente). O comando de corte quem manda é o <strong>driver da impressora</strong> (não o PDF). Se ela <strong>não cortar entre os títulos</strong>, use o botão <strong>🖨️</strong> de cada título: cada um sai como um <em>trabalho de impressão separado</em> e a impressora corta ao fim de cada trabalho. Esse botão abre <strong>direto a janela de impressão</strong> (precisa de internet): basta escolher a impressora. «Visualizar», «Baixar» e «Compartilhar» continuam usando o PDF. Na janela de impressão do navegador use <strong>Margens: Nenhuma</strong>, <strong>Escala: 100%</strong>, sem cabeçalhos e rodapés, e o papel de 80 mm.</li>
                 <li><strong>Aviso de fornecedor NÃO cadastrado</strong> (nota manual e importação de XML): antes de gravar uma nota de entrada, o sistema confere se o fornecedor já é uma <em>pessoa</em> cadastrada (mesmo CNPJ ou mesmo nome). Se não for, avisa que ele será <strong>cadastrado automaticamente</strong> ao salvar e mostra cadastros parecidos (mesma raiz de CNPJ ou mesma primeira palavra do nome). Se o fornecedor já existe com outro nome, cancele e ajuste o nome/CNPJ; se for novo, confirme. No XML, cancelar interrompe a importação antes de gravar qualquer coisa.</li>
                 <li><strong>Fornecedor lembrado e aviso de pedido repetido</strong> (nota manual): todo fornecedor usado numa nota fica gravado no
                 cadastro de pessoas (a mesma tabela do Financeiro, Obras e Armarinho: nome livre + CNPJ opcional); ao digitar o nome o CNPJ é preenchido sozinho (e, ao colar um CNPJ conhecido, o nome).
@@ -5163,7 +5182,10 @@ const AJUDA_ESTOQUE = {
                 salva, abra-a em Notas → Abrir (o cabeçalho — setor, evento, plano de contas, subsetor, veículo, KM e responsável — também
                 não vem pré-preenchido; escolha de novo a cada lote de itens).
                 <strong>Responsável é obrigatório</strong>: se ficar em branco, aparece um aviso (pop-up) e a requisição só salva depois de preenchido — vale também ao salvar o cabeçalho de uma <strong>nota de saída</strong>.
-                A <strong>Observação</strong> é <strong>opcional</strong> (nas requisições e nas notas de saída; nas notas de entrada continua obrigatória): quando preenchida, fica gravada na nota e nas retiradas.</li>
+                A <strong>Observação</strong> é <strong>opcional</strong> (nas requisições e nas notas de saída; nas notas de entrada continua obrigatória): quando preenchida, fica gravada na nota e nas retiradas.
+                <strong>Fardo / caixa:</strong> quando o produto tem <em>embalagem</em> no cadastro (Estoque → editar produto), aparece abaixo da quantidade a escolha entre a unidade e a embalagem
+                (ex.: <em>Fardo c/ 15</em>); escolhendo a embalagem, 2 = 2 fardos = 30 unidades. O estoque é sempre gravado em unidades e o valor unitário é o da unidade.
+                O <strong>📄 PDF</strong> (na requisição aberta, depois de salvar e na lista de Notas) mostra a quantidade em unidades <strong>e</strong> em embalagens, com linhas para assinatura. Os itens saem agrupados pelo <strong>grupo do produto</strong> e em ordem alfabética dentro de cada grupo (o nome do grupo não é impresso).</li>
                 <li><strong>＋ Produto (ao lado do 🔄 no campo Produto da entrada manual)</strong>: cadastra um produto novo sem sair da nota —
                 nome, unidade, valor, <strong>grupo</strong> e <strong>almoxarifado</strong> (o do item já vem marcado) — e já o seleciona no item.
                 O estoque inicial é 0; a quantidade entra pela própria nota. Antes só dava digitar um nome novo, e o produto nascia sem escolha
@@ -8032,6 +8054,7 @@ document.getElementById('nfeArquivo').addEventListener('change', async (e) => {
         } else {
             document.getElementById('nfePlanoContasSelecionado').innerHTML = '';
         }
+        sugerirPlanoFornecedor(nfe.emitNome, nfe.emitCnpj, 'nfePlanoContasSelecionado', planoContasSelecionadoNfe, (p) => { planoContasSelecionadoNfe = p; });
 
         nfePedidosAgregados = [];     // outro XML carregado: a escolha de notas de pedido anterior não vale mais
         renderizarPedidosAgregadosNFe();
@@ -9025,6 +9048,7 @@ async function processarImportacaoNFe(tipo) {
 
         await encerrarLoteRateio();
         salvarUltimaClassificacaoEntrada(setorId, evento, planoContasId);
+        if (nfeDadosNota) usarPlanoFornecedor(nfeDadosNota.emitNome, nfeDadosNota.emitCnpj, planoContasId);
         await Promise.all([carregarProdutos(), carregarMovimentacoes(), carregarSaldosAlmoxarifado()]);
         atualizarTagContagem();
         statusEl.className = 'status-msg sucesso';
@@ -14330,7 +14354,8 @@ async function ratAlmoxGerar() {
     ratAlmoxStatus('', 'Buscando as saídas do período...');
     try {
         if (!catalogosBaixa || !catalogosBaixa.setores || !catalogosBaixa.setores.length) { try { catalogosBaixa = await chamarGet('listarCatalogosBaixa'); } catch (e) { /* segue */ } }
-        const brutas = await ratAlmoxBuscarSaidas(dataInicio, dataFim, almoxId);
+        // despesa de verba de operação (enviada pelo app de verbas) é da DRE, não é consumo do almoxarifado
+        const brutas = (await ratAlmoxBuscarSaidas(dataInicio, dataFim, almoxId)).filter(m => !/^Verba de operação ·/.test(String(m.observacao || '')));
         const tiposNota = await ratAlmoxTiposDasNotas(brutas);
         const incluidas = [], exNota = { n: 0, valor: 0 }, exAjuste = { n: 0, valor: 0 }, exEvento = { n: 0, valor: 0 };
         brutas.forEach(m => {
@@ -15480,6 +15505,7 @@ function fornecedoresMostrarSugestoes(idNome = 'notaFornecedorNome', idCaixa = '
             inp.value = f.nome;
             if (f.cnpj) document.getElementById(idCnpj).value = f.cnpj;
             box.classList.remove('aberto');
+            inp.dispatchEvent(new Event('change'));
         });
         box.appendChild(div);
     });
@@ -15554,6 +15580,28 @@ async function garantirPessoaFornecedor(nome, cnpj) {
     if (eIns) throw eIns;
     fornecedoresAdicionar(n, doc, nova.id); fornecedoresMapa.get(normNome(n)).docPessoa = !!doc;
     return nova.id;
+}
+// ---------- planos de contas atrelados ao fornecedor (plano-fornecedor.js) ----------
+function pessoaIdFornecedor(nome, cnpj) {
+    const f = fornecedoresMapa.get(normNome(nome || ''));
+    if (f && f.pessoaId) return f.pessoaId;
+    const dig = soDigitosCnpj(cnpj || '');
+    const x = dig ? [...fornecedoresMapa.values()].find(v => v.pessoaId && soDigitosCnpj(v.cnpj) === dig) : null;
+    return x ? x.pessoaId : null;
+}
+const ctxPlanoFornecedor = (nome, cnpj, extra) => ({ sb, unidadeId: meuPerfil.unidadeId, pessoaId: pessoaIdFornecedor(nome, cnpj), pessoaNome: nome, planos: catalogosBaixa.planoContas || [], ...extra });
+// pop-up com os planos já atrelados; o escolhido preenche o campo da tela
+async function sugerirPlanoFornecedor(nome, cnpj, idSelecionado, atual, definir) {
+    if (!window.PlanoFornecedor) return;
+    const p = await window.PlanoFornecedor.sugerir(ctxPlanoFornecedor(nome, cnpj, { atualId: atual ? atual.id : null }));
+    if (!p) return;
+    definir(preencherPlanoContasSelecionadoUI(idSelecionado, p.id));
+    const limpar = document.getElementById(idSelecionado).querySelector('[data-limpar-planocontas]');
+    if (limpar) limpar.addEventListener('click', (ev) => { ev.preventDefault(); definir(null); document.getElementById(idSelecionado).innerHTML = ''; });
+}
+// depois de gravar: pergunta se o plano fica atrelado ao fornecedor
+function usarPlanoFornecedor(nome, cnpj, planoId) {
+    if (window.PlanoFornecedor) window.PlanoFornecedor.usar(ctxPlanoFornecedor(nome, cnpj, { planoId }));
 }
 // chamado ao salvar uma nota de entrada: lembra o fornecedor (lista/CNPJ), garante a pessoa e liga a nota a ela (fornecedor_pessoa_id)
 async function registrarFornecedor(nome, cnpj, notaId) {
@@ -17122,12 +17170,13 @@ async function carregarListaNotasEntrada() {
                 <td class="num">${titulosPorNota[n.id] || 0}</td>
                 <td class="num">${formatarMoeda(valorNota > 0 ? valorNota : valorPorNota[n.id])}${marcaValor}</td>
                 <td class="center">${cartaoProtocolo(n.nr_protocolo)}</td>
-                <td class="center" style="white-space:nowrap;"><button class="btn btn-cinza btn-pequeno" data-abrir-nota="${n.id}">✏️ Abrir</button>${n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-danfe="${n.id}" title="Ver o PDF da nota do fornecedor (DANFE), montado a partir do XML">🧾 DANFE</button>` : ''}${!n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-romaneio="${n.id}" title="PDF de conferência da entrada (nota sem XML)">📋 Romaneio</button>` : ''}</td>
+                <td class="center" style="white-space:nowrap;"><button class="btn btn-cinza btn-pequeno" data-abrir-nota="${n.id}">✏️ Abrir</button>${n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-danfe="${n.id}" title="Ver o PDF da nota do fornecedor (DANFE), montado a partir do XML">🧾 DANFE</button>` : ''}${!n.xml_original && n.tipo !== 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-romaneio="${n.id}" title="PDF de conferência da entrada (nota sem XML)">📋 Romaneio</button>` : ''}${n.tipo === 'saida' ? ` <button class="btn btn-azul btn-pequeno" data-pdf-req="${n.id}" title="PDF da requisição, com quantidade em unidades e em embalagens">📄 PDF</button>` : ''}</td>
             `;
             corpo.appendChild(tr);
         });
         corpo.querySelectorAll('[data-danfe]').forEach(btn => btn.addEventListener('click', () => danfeAbrir(Number(btn.dataset.danfe), btn)));
         corpo.querySelectorAll('[data-romaneio]').forEach(btn => btn.addEventListener('click', () => romaneioAbrir(Number(btn.dataset.romaneio), btn)));
+        corpo.querySelectorAll('[data-pdf-req]').forEach(btn => btn.addEventListener('click', () => requisicaoPdfAbrir(Number(btn.dataset.pdfReq), btn)));
         corpo.querySelectorAll('[data-dev-nota]').forEach(btn => btn.addEventListener('click', () => devAbrirLista(Number(btn.dataset.devNota))));
         corpo.querySelectorAll('[data-abrir-nota]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -17397,6 +17446,7 @@ async function reciboAplicar(r) {
     const total = r.total || Math.round(soma * 100) / 100;
     const por = (id, v) => { if (!v) return; const el = document.getElementById(id); el.value = v; el.style.background = '#FFF8DB'; el.addEventListener('input', () => { el.style.background = ''; }, { once: true }); };
     por('notaFornecedorNome', conhecido ? conhecido.nome : r.fornecedor);
+    if (conhecido) setTimeout(() => document.getElementById('notaFornecedorNome').dispatchEvent(new Event('change')), 0);
     por('notaFornecedorCnpj', conhecido ? conhecido.cnpj : r.documento);
     por('notaNumeroNf', r.numero);
     por('notaDataEmissao', r.data);
@@ -18078,6 +18128,10 @@ document.getElementById('notaFornecedorNome').addEventListener('focus', () => { 
 document.getElementById('notaFornecedorNome').addEventListener('click', () => { if (!document.getElementById('notaFornecedorNome').value.trim()) fornecedoresMostrarSugestoes(); });
 document.getElementById('notaFornecedorNome').addEventListener('blur', () => setTimeout(() => document.getElementById('notaFornecedorResultados').classList.remove('aberto'), 200));
 document.getElementById('notaFornecedorNome').addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('notaFornecedorResultados').classList.remove('aberto'); });
+document.getElementById('notaFornecedorNome').addEventListener('change', (e) => {
+    if (notaTipoEmEdicao === 'saida') return;          // na saída o campo é o destino, não um fornecedor
+    sugerirPlanoFornecedor(e.target.value.trim(), document.getElementById('notaFornecedorCnpj').value, 'notaItemPlanoContasSelecionado', planoContasSelecionadoNotaItem, (p) => { planoContasSelecionadoNotaItem = p; });
+});
 // o contrário: digitou/colou um CNPJ já conhecido e o nome está vazio -> preenche o nome
 document.getElementById('notaFornecedorCnpj').addEventListener('input', (e) => {
     const dig = soDigitosCnpj(e.target.value), nomeEl = document.getElementById('notaFornecedorNome');
@@ -18518,6 +18572,7 @@ document.getElementById('btnAdicionarItemNota').addEventListener('click', async 
         if (aGravar.length) await registrarSentinela('item_lancado_nota', `Lançou ${aGravar.length > 1 ? aGravar.length + ' itens' : 'item'} na ${notaTipoEmEdicao === 'saida' ? 'nota de saída' : 'nota de entrada'} NF ${document.getElementById('notaNumeroNf').value || '#' + notaEmEdicaoId}: "${nomeDigitado}"${ehAvulso ? ' (avulso)' : ''} — ${aGravar.reduce((t, x) => t + Number(x.qtd), 0)} un. × ${formatarMoeda(valorUnit)}`);
         if (linhasSeparadas) { const st = document.getElementById('statusNotaEntrada'); st.className = 'status-msg sucesso'; st.textContent = `✂ ${aGravar.length} itens lançados, um por linha.`; document.getElementById('notaItemDestrinchar').checked = false; }
         salvarUltimaClassificacaoEntrada(setorId, eventoSelecionadoNotaItem.codigo, planoContasSelecionadoNotaItem.id);
+        if (notaTipoEmEdicao !== 'saida') usarPlanoFornecedor(document.getElementById('notaFornecedorNome').value.trim(), document.getElementById('notaFornecedorCnpj').value, planoContasSelecionadoNotaItem.id);
         reciboMarcarLancado();
         if (usaParciais) {
             const st = document.getElementById('statusNotaEntrada');
@@ -18696,6 +18751,7 @@ oprEl('fornecedor').addEventListener('input', (e) => {
 ['focus', 'click'].forEach(ev => oprEl('fornecedor').addEventListener(ev, () => { if (!oprEl('fornecedor').value.trim()) fornecedoresMostrarSugestoes('opr_fornecedor', 'opr_fornResultados', 'opr_cnpj'); }));
 oprEl('fornecedor').addEventListener('blur', () => setTimeout(() => oprEl('fornResultados').classList.remove('aberto'), 200));
 oprEl('forma').addEventListener('change', () => atualizarHintForma('opr_forma'));
+oprEl('fornecedor').addEventListener('change', () => sugerirPlanoFornecedor(oprEl('fornecedor').value.trim(), oprEl('cnpj').value, 'opr_planoSel', oprSel.plano, (p) => { oprSel.plano = p; }));
 
 function oprPreencherEmpresas() {
     const un = meuPerfil.unidadeId;
@@ -18850,6 +18906,7 @@ async function oprGravar() {
 
         try { localStorage.setItem('estoque_opr_pagante_' + meuPerfil.unidadeId, String(empPag.id)); localStorage.setItem('estoque_nota_empresa_' + meuPerfil.unidadeId, String(empNf.id)); } catch (e) { /* sem storage */ }
         salvarUltimaClassificacaoEntrada(oprSel.setor.id, oprSel.evento.codigo, oprSel.plano.id);
+        usarPlanoFornecedor(nome, cnpj, oprSel.plano.id);
         await registrarSentinela('op_rapida', `Gravou a OP rápida #${notaId}${numeroNf ? ' (' + numeroNf + ')' : ''} — ${nome} — ${formatarMoeda(valor)} — ${obs} — pagante: ${empPag.razao || empPag.nome}`);
         oprUltimaNotaId = notaId;
         oprEl('imprimir').disabled = false;
@@ -19686,6 +19743,10 @@ async function loteMontarTela(ignorados) {
     ].filter(Boolean).join('<br>');
     loteDesenharTabela();
     loteEl('loteCorpo').style.display = ''; loteEl('btnLoteImportar').style.display = '';
+    // lote de um fornecedor só: sugere o plano dele
+    const marcadas = lote.notas.filter(n => n.marcada && !n.jaImportada);
+    if (marcadas.length && new Set(marcadas.map(n => soDigitosCnpj(n.nfe.emitCnpj))).size === 1)
+        sugerirPlanoFornecedor(marcadas[0].nfe.emitNome, marcadas[0].nfe.emitCnpj, 'lotePlanoSelecionado', lote.plano, (p) => { lote.plano = p; });
 }
 function loteDesenharTabela() {
     const corpo = document.querySelector('#tabelaLote tbody');
@@ -19833,6 +19894,7 @@ async function loteImportar() {
             }
         }
         salvarUltimaClassificacaoEntrada(lote.setor.id, lote.evento.codigo, lote.plano.id);
+        [...new Map(criadas.map(c => [soDigitosCnpj(c.n.nfe.emitCnpj) || c.n.nfe.emitNome, c.n.nfe])).values()].forEach(f => usarPlanoFornecedor(f.emitNome, f.emitCnpj, lote.plano.id));
         loteEtapa('Atualizando a tela...', 1, 1);
         await Promise.all([carregarProdutos(), carregarMovimentacoes(), carregarSaldosAlmoxarifado()]);
         atualizarTagContagem();
@@ -19909,9 +19971,148 @@ async function confEmLotes(ids, tamanho, montar) {
 const confAlterou = (l) => String(l.veiculoId || '') !== String(l.orig.veiculoId || '') || (l.km || null) !== (l.orig.km || null) || l.motorista !== l.orig.motorista || l.conferido !== l.orig.conferido;
 const confPendentes = () => conf.linhas.filter(confAlterou);
 
+/* Histórico do Sicon (30/12/2026, pedido do usuário: o dashboard passa a sair do sistema novo). Guarda o KM inicial de cada veículo e os
+   abastecimentos antigos numa tabela própria: NÃO mexe em estoque, nota nem financeiro. Até o último dia do histórico vale o Sicon;
+   depois dele, o sistema novo (nada conta em dobro). */
+const CONF_HIST_TAB = 'estoque_abastecimentos_historico';
+let confArq = null;   // arquivo lido, esperando a confirmação
+const confHistFalta = (e) => /estoque_abastecimentos_historico/i.test((e && e.message) || '') && /(does not exist|schema cache|could not find)/i.test(e.message);
+const confDiaDe = (v) => String(v || '').slice(0, 10);
+const confHistAbast = (r) => !r.produto || confEhCombustivel(r.produto);   // planilha sem a coluna Produto: tudo é abastecimento
+const confHistVeiculo = (placa) => { const k = lotePlacaChave(placa); return k ? (catalogosBaixa.veiculos || []).find(v => v.placa && lotePlacaChave(v.placa) === k) || null : null; };
+async function confHistCarregar() {
+    conf.sicon = []; conf.corte = ''; conf.semHist = false;
+    try {
+        conf.sicon = await lerIdsPaginado(() => sb.from(CONF_HIST_TAB).select('id, data_hora, placa, km_anterior, km, produto, nota_fiscal, km_rodado, km_l, litros, motorista')
+            .eq('unidade_negocio_id', meuPerfil.unidadeId).order('data_hora').order('id'));
+    } catch (e) { if (!confHistFalta(e)) throw e; conf.semHist = true; }
+    conf.corte = conf.sicon.length ? confDiaDe(conf.sicon[conf.sicon.length - 1].data_hora) : '';
+    confEl('confHistInfo').textContent = conf.corte ? `Histórico do Sicon guardado: ${conf.sicon.length.toLocaleString('pt-BR')} linha(s), até ${formatarDataBR(conf.corte)}. Depois dessa data vale o sistema novo.` : '';
+}
+// abastecimentos do Sicon no mesmo formato das linhas, só para o KM anterior e a média
+function confHistLinhas() {
+    return (conf.sicon || []).filter(r => confHistAbast(r) && Number(r.km) > 0).map(r => {
+        const v = confHistVeiculo(r.placa);
+        return v && { movs: [{ id: Number(r.id) }], dh: String(r.data_hora), veiculoId: v.id, km: Number(r.km), litros: Number(r.litros) || 0, motorista: String(r.motorista || ''), info: {}, cupons: [] };
+    }).filter(Boolean);
+}
+const confHistPeriodo = () => (conf.sicon || []).filter(r => confDiaDe(r.data_hora) >= conf.de && confDiaDe(r.data_hora) <= conf.ate);
+
+// Excel do Sicon: acha a linha de títulos (Data, Placa, KM) e converte cada linha
+function confHistNumero(v) {
+    if (typeof v === 'number') return v;
+    let t = String(v == null ? '' : v).trim();
+    if (!t) return null;
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+}
+function confHistData(v) {
+    if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400) * 1000).toISOString().slice(0, 19);
+    const m = String(v || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (!m) return null;
+    const d2 = (x) => String(x || 0).padStart(2, '0');
+    if (Number(m[2]) > 12 || Number(m[1]) > 31) return null;
+    return `${m[3]}-${d2(m[2])}-${d2(m[1])}T${d2(m[4])}:${d2(m[5])}:${d2(m[6])}`;
+}
+function confHistLerPlanilha(wb) {
+    const chave = (t) => normBusca(String(t == null ? '' : t)).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const NOMES = { data_hora: ['DATA', 'DATAHORA'], placa: ['PLACA'], km_anterior: ['KMANTERIOR', 'KMANT'], km: ['KM', 'KMATUAL'], produto: ['PRODUTO', 'COMBUSTIVEL', 'DESCRICAO'],
+                    nota_fiscal: ['NOTAFISCAL', 'NF', 'NUMERONF'], km_rodado: ['KMRODADO', 'RODADO'], km_l: ['KML'], litros: ['QUANTIDADE', 'QTD', 'LITROS'], motorista: ['MOTORISTA'] };
+    for (const nomeAba of wb.SheetNames) {
+        const linhas = XLSX.utils.sheet_to_json(wb.Sheets[nomeAba], { header: 1, raw: true, defval: null });
+        for (let t = 0; t < Math.min(linhas.length, 10); t++) {
+            const titulos = (linhas[t] || []).map(chave), col = {};
+            Object.entries(NOMES).forEach(([campo, nomes]) => { const i = titulos.findIndex(x => nomes.includes(x)); if (i >= 0) col[campo] = i; });
+            if (col.data_hora === undefined || col.placa === undefined || col.km === undefined) continue;
+            const itens = []; let ignoradas = 0;
+            linhas.slice(t + 1).forEach(l => {
+                if (!l || l.every(c => c == null || c === '')) return;
+                const pega = (c) => col[c] === undefined ? null : l[col[c]];
+                const data_hora = confHistData(pega('data_hora')), placa = String(pega('placa') || '').trim().toUpperCase();
+                if (!data_hora || !placa) { ignoradas++; return; }
+                const texto = (c) => { const v = pega(c); return v == null || v === '' ? null : String(v).trim(); };
+                const num = (c) => { let v = pega(c); if (/^km(_anterior|_rodado)?$/.test(c) && typeof v === 'string' && /^\s*\d{1,3}(\.\d{3})+\s*$/.test(v)) v = v.replace(/\./g, ''); return confHistNumero(v); };
+                itens.push({ data_hora, placa, km_anterior: num('km_anterior'), km: num('km'), produto: texto('produto'),
+                             nota_fiscal: texto('nota_fiscal'), km_rodado: num('km_rodado'), km_l: num('km_l'), litros: num('litros'), motorista: texto('motorista') });
+            });
+            return { itens, ignoradas };
+        }
+    }
+    return null;
+}
+async function confHistArquivo(arquivo) {
+    const st = confEl('confStatus');
+    const erro = (m) => { st.className = 'status-msg erro'; st.textContent = m; };
+    try {
+        const lido = confHistLerPlanilha(XLSX.read(await arquivo.arrayBuffer(), { type: 'array', cellDates: false }));
+        if (!lido) return erro('Não achei as colunas Data, Placa e KM na planilha.');
+        if (!lido.itens.length) return erro('A planilha não tem linhas com data e placa.');
+        confArq = lido;
+        st.textContent = ''; st.className = 'status-msg';
+        confEl('confHistAte').value = lido.itens.map(i => confDiaDe(i.data_hora)).sort().pop();
+        confEl('confHistPainel').style.display = '';
+        confHistResumir();
+    } catch (e) { console.error(e); erro('Não consegui ler o arquivo: ' + (e.message || e)); }
+}
+const confHistEscolhidos = () => { const ate = confEl('confHistAte').value; return confArq ? confArq.itens.filter(i => !ate || confDiaDe(i.data_hora) <= ate) : []; };
+function confHistResumir() {
+    const itens = confHistEscolhidos(), caixa = confEl('confHistResumo');
+    confEl('btnConfHistGravar').disabled = !itens.length;
+    if (!itens.length) { caixa.textContent = 'Nenhuma linha até essa data.'; return; }
+    const ultimo = new Map();   // placa -> último KM de combustível (é o KM inicial no sistema novo)
+    [...itens].sort((a, b) => a.data_hora.localeCompare(b.data_hora)).forEach(i => { if (confHistAbast(i) && i.km > 0 && confHistVeiculo(i.placa)) ultimo.set(i.placa, i); });
+    const placas = [...new Set(itens.map(i => i.placa))], fora = placas.filter(p => !confHistVeiculo(p)), dias = itens.map(i => confDiaDe(i.data_hora)).sort();
+    caixa.innerHTML = `<strong>${itens.length.toLocaleString('pt-BR')}</strong> linha(s), de ${formatarDataBR(dias[0])} a ${formatarDataBR(dias[dias.length - 1])}, ${placas.length} placa(s).`
+        + (confArq.ignoradas ? ` <span style="color:#B45309;">${confArq.ignoradas} linha(s) sem data ou placa ficaram de fora.</span>` : '')
+        + (fora.length ? `<br><span style="color:#B45309;">⚠️ Placas sem veículo cadastrado (vão no Excel, mas não servem de KM inicial): ${escapeHtml(fora.join(', '))}</span>` : '')
+        + `<br>KM inicial por veículo: ${[...ultimo.values()].sort((a, b) => a.placa.localeCompare(b.placa)).map(i => `${escapeHtml(i.placa)} <strong>${confNum(i.km)}</strong>`).join(' · ') || 'nenhum (confira a coluna Produto)'}`;
+}
+function confHistDescartar() { confArq = null; confEl('confHistPainel').style.display = 'none'; confEl('confHistArquivo').value = ''; }
+async function confHistGravar() {
+    if (conf.ocupado || !confArq) return;
+    const itens = confHistEscolhidos();
+    if (!itens.length) return;
+    if (confPendentes().length && !confirm('Há correções não salvas, que serão perdidas. Continuar?')) return;
+    const st = confEl('confStatus'), desde = itens.map(i => confDiaDe(i.data_hora)).sort()[0];
+    const substituidas = (conf.sicon || []).filter(r => confDiaDe(r.data_hora) >= desde).length;
+    if (!confirm(`Importar ${itens.length} linha(s) do Sicon?` + (substituidas ? `\n\nO histórico já guardado a partir de ${formatarDataBR(desde)} (${substituidas} linha(s)) será substituído.` : '')
+        + '\n\nNão mexe em estoque nem no financeiro.')) return;
+    conf.ocupado = true;
+    ['btnConfHistGravar', 'btnConfHistDescartar', 'btnConfBuscar', 'btnConfFechar'].forEach(id => { confEl(id).disabled = true; });
+    const lote = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+    let ok = false;
+    try {
+        for (let i = 0; i < itens.length; i += 500) {
+            st.className = 'status-msg'; st.textContent = `Gravando o histórico: ${Math.min(i + 500, itens.length)} de ${itens.length}...`;
+            const { error } = await sb.from(CONF_HIST_TAB).insert(itens.slice(i, i + 500).map(x => ({ ...x, lote, unidade_negocio_id: meuPerfil.unidadeId, criado_por: meuPerfil.nomeOperador || null })));
+            if (error) {
+                await sb.from(CONF_HIST_TAB).delete().eq('unidade_negocio_id', meuPerfil.unidadeId).eq('lote', lote);   // nada pela metade
+                throw error;
+            }
+        }
+        const { error } = await sb.from(CONF_HIST_TAB).delete().eq('unidade_negocio_id', meuPerfil.unidadeId).gte('data_hora', desde + 'T00:00:00').neq('lote', lote);
+        if (error) throw new Error('o histórico novo foi gravado, mas o antigo não saiu (' + error.message + '). Importe o mesmo arquivo de novo.');
+        ok = true;
+        await registrarSentinela('abastecimento_historico_importado', `Conferência de abastecimentos: importou ${itens.length} linha(s) do Sicon, de ${formatarDataBR(desde)} a ${formatarDataBR(itens.map(x => confDiaDe(x.data_hora)).sort().pop())}${substituidas ? ` (substituiu ${substituidas})` : ''}`);
+    } catch (e) {
+        console.error(e); st.className = 'status-msg erro';
+        st.textContent = confHistFalta(e) ? 'Rode antes o SQL estoque-abastecimento-historico.sql no Supabase.' : 'Não consegui importar: ' + (e.message || e);
+    } finally {
+        conf.ocupado = false;
+        ['btnConfHistGravar', 'btnConfHistDescartar', 'btnConfBuscar', 'btnConfFechar'].forEach(id => { confEl(id).disabled = false; });
+    }
+    if (!ok) return;
+    confHistDescartar();
+    conf.linhas = [];   // já confirmado acima: não perguntar de novo
+    await confBuscar();
+    st.className = 'status-msg sucesso'; st.textContent = `✅ Histórico importado: ${itens.length} linha(s). O KM anterior já usa esses dados.`;
+}
+
 async function confAbrir() {
     if (conf.ocupado) return;
     conf = { linhas: [], hist: [], temConferido: true, ocupado: false };
+    confHistDescartar(); confEl('confHistInfo').textContent = '';
     confEl('confBusca').value = ''; confEl('confSoAviso').checked = false; confEl('confSoPendente').checked = false;
     if (!confEl('confDe').value) confSemana(false);
     confEl('modalConfAbast').classList.add('aberto');
@@ -19932,7 +20133,7 @@ async function confBuscar() {
     if (confPendentes().length && !confirm('Há correções não salvas, que serão perdidas. Buscar mesmo assim?')) return;
     conf.ocupado = true;
     st.className = 'status-msg'; st.textContent = 'Buscando...';
-    conf.linhas = []; conf.hist = []; confDesenhar();
+    conf.linhas = []; conf.hist = []; conf.sicon = []; conf.corte = ''; conf.de = de; conf.ate = ate; confDesenhar();
     try {
         if (!(catalogosBaixa.veiculos || []).length) catalogosBaixa = await chamarGet('listarCatalogosBaixa');
         if (!produtos.length) await carregarProdutos();
@@ -19951,11 +20152,13 @@ async function confBuscar() {
         // ajuste de estoque e transferência não são abastecimento
         const consumo = (m) => m.observacao !== 'Ajuste de estoque' && !/^transfer[eê]ncia/i.test(m.observacao || '');
         movs = movs.filter(consumo);
+        await confHistCarregar();
         // histórico (120 dias antes) só dos veículos do período, para o KM anterior e a média km/l
         const idsVeic = [...new Set(movs.map(m => m.equipamento_veiculo_id).filter(Boolean))];
         const desde = confDataISO(confSomaDias(new Date(de + 'T12:00:00'), -120));
         const antigos = (await confEmLotes(idsVeic, 100, (ids) => sb.from('estoque_movimentacoes').select(COLS)
-            .eq('unidade_negocio_id', meuPerfil.unidadeId).eq('tipo', 'saida').gte('data', desde).lt('data', de).in('produto_id', idsProd).in('equipamento_veiculo_id', ids).order('data').order('id'))).filter(consumo);
+            .eq('unidade_negocio_id', meuPerfil.unidadeId).eq('tipo', 'saida').gte('data', desde).lt('data', de).in('produto_id', idsProd).in('equipamento_veiculo_id', ids).order('data').order('id'))).filter(consumo)
+            .filter(m => !conf.corte || confDiaDe(m.data) > conf.corte);   // até o corte, quem vale é o histórico do Sicon
         // saída ligada à entrada (baixa direta manual): a nota vem da entrada
         const idsOrigem = [...new Set([...movs, ...antigos].map(m => m.movimentacao_origem_id).filter(Boolean))];
         const origens = new Map((await confEmLotes(idsOrigem, 150, (ids) => sb.from('estoque_movimentacoes').select('id, estoque_nota_id, responsavel, observacao').in('id', ids).order('id'))).map(o => [o.id, o]));
@@ -19986,11 +20189,13 @@ async function confBuscar() {
             });
             return [...grupos.values()];
         };
-        conf.hist = montar(antigos);
+        conf.hist = [...confHistLinhas(), ...montar(antigos)];
         conf.linhas = montar(movs).sort(confOrdem);
-        conf.linhas.forEach((l, i) => { l.i = i; l.orig = { veiculoId: l.veiculoId, km: l.km, motorista: l.motorista, conferido: l.conferido }; });
+        conf.linhas.forEach((l, i) => { l.noSicon = !!conf.corte && confDiaDe(l.data) <= conf.corte; l.i = i; l.orig = { veiculoId: l.veiculoId, km: l.km, motorista: l.motorista, conferido: l.conferido }; });
         st.textContent = conf.temConferido ? '' : 'Para marcar como «conferido», rode antes o SQL estoque-abastecimento-conferencia.sql. A correção de KM e motorista já funciona.';
-        if (!conf.linhas.length) st.textContent = 'Nenhum abastecimento (saída de combustível) neste período.';
+        if (!conf.linhas.length) st.textContent = confHistPeriodo().length
+            ? `Este período está no histórico do Sicon: ${confHistPeriodo().length.toLocaleString('pt-BR')} linha(s) vão no Excel.`
+            : 'Nenhum abastecimento (saída de combustível) neste período.';
         confDesenhar();
     } catch (e) { console.error(e); erro('Não foi possível buscar: ' + (e.message || e)); }
     finally { conf.ocupado = false; }
@@ -20005,7 +20210,7 @@ function confCalcular() {
     const porVeiculo = new Map();
     [...conf.hist, ...conf.linhas].forEach(l => {
         l.anterior = l.rodado = l.kml = l.media = l.sugestao = null; l.litrosAcum = l.litros;
-        if (!l.veiculoId) return;
+        if (!l.veiculoId || l.noSicon) return;
         if (!porVeiculo.has(String(l.veiculoId))) porVeiculo.set(String(l.veiculoId), []);
         porVeiculo.get(String(l.veiculoId)).push(l);
     });
@@ -20026,6 +20231,7 @@ function confCalcular() {
         lista.forEach(l => { l.media = media; });
     });
     conf.linhas.forEach(l => {
+        if (l.noSicon) { l.avisos = ['Já está no histórico do Sicon (não vai no Excel)']; return; }
         const av = [];
         if (!l.veiculoId) av.push('Sem veículo');
         let kmRuim = false;
@@ -20110,7 +20316,7 @@ function confAtualizarCalculos() {
         + (conf.temConferido ? ` · ${vis.filter(l => l.conferido).length} conferido(s)` : '') : '';
     confEl('btnConfSalvar').textContent = pend ? `💾 Salvar (${pend})` : '💾 Salvar';
     confEl('btnConfSalvar').disabled = !pend;
-    confEl('btnConfExcel').disabled = !conf.linhas.length;
+    confEl('btnConfExcel').disabled = !conf.linhas.some(l => !l.noSicon) && !confHistPeriodo().length;
 }
 
 // lista de sugestões (10 itens, por parte do nome) embaixo do campo que está sendo digitado
@@ -20238,24 +20444,32 @@ async function confSalvar() {
 }
 // mesmas colunas da planilha usada no dashboard de consumo, mais motorista, veículo, cupom, valor e conferido
 function confExcel() {
-    if (!conf.linhas.length) return;
+    const novas = conf.linhas.filter(l => !l.noSicon), antigas = confHistPeriodo();
+    if (!novas.length && !antigas.length) return;
     if (confPendentes().length && !confirm('Há correções ainda não salvas; o Excel sai com o que está na tela. Continuar?')) return;
     confCalcular();
     const cab = ['Data', 'Placa', 'km_anterior', 'KM', 'Produto', 'nota_fiscal', 'kmrodado', 'kml', 'Quantidade', 'Motorista', 'Veículo', 'Cupom', 'Valor', 'Conferido'];
     const nomeProduto = new Map(produtos.map(p => [p.id, p.nome]));
     const linhas = [];
-    conf.linhas.forEach(l => {
+    const numero = (x) => x == null ? null : Number(x);
+    antigas.forEach(r => {   // do Sicon, como vieram
+        const v = confHistVeiculo(r.placa);
+        linhas.push([new Date(r.data_hora), r.placa, numero(r.km_anterior), numero(r.km), r.produto || '', r.nota_fiscal ? Number(r.nota_fiscal) || r.nota_fiscal : '',
+            numero(r.km_rodado), numero(r.km_l), numero(r.litros), r.motorista || '', v ? v.nome : '', '', null, 'Sicon']);
+    });
+    novas.forEach(l => {
         const v = confVeiculo(l.veiculoId);
         const d = l.dh.length > 10 ? new Date(l.dh) : new Date(l.dh + 'T12:00:00');
         l.movs.forEach((m, k) => linhas.push([d, (v && v.placa) || l.info.placa || '', l.anterior, l.km, nomeProduto.get(m.produto_id) || '',
             l.nota ? Number(l.nota.numero_nf) || l.nota.numero_nf : '', k || !(l.rodado > 0) ? null : l.rodado, k || l.kml == null ? null : Math.round(l.kml * 100) / 100,
             Number(m.qtd), l.motorista, v ? v.nome : '', l.cupons.join(', '), Math.round(Number(m.qtd) * Number(m.valor_unit) * 100) / 100, l.conferido ? 'Sim' : 'Não']));
     });
+    linhas.sort((a, b) => a[0] - b[0]);
     const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas], { cellDates: true, dateNF: 'dd/mm/yyyy hh:mm' });
     ws['!cols'] = [17, 10, 12, 10, 30, 11, 10, 8, 11, 24, 24, 12, 11, 10].map(wch => ({ wch }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Abastecimentos');
-    baixarExcel(wb, `abastecimentos-${confEl('confDe').value}-a-${confEl('confAte').value}.xlsx`);
+    baixarExcel(wb, `abastecimentos-${conf.de}-a-${conf.ate}.xlsx`);
 }
 
 ['btnConfAbast', 'btnConfAbastNotas'].forEach(id => confEl(id).addEventListener('click', confAbrir));
@@ -20265,6 +20479,15 @@ confEl('btnConfSemPassada').addEventListener('click', () => { confSemana(false);
 confEl('btnConfSemAtual').addEventListener('click', () => { confSemana(true); confBuscar(); });
 confEl('btnConfSalvar').addEventListener('click', confSalvar);
 confEl('btnConfExcel').addEventListener('click', confExcel);
+confEl('btnConfHist').addEventListener('click', () => {
+    if (conf.ocupado) return;
+    if (conf.semHist) { confEl('confStatus').className = 'status-msg erro'; confEl('confStatus').textContent = 'Rode antes o SQL estoque-abastecimento-historico.sql no Supabase.'; return; }
+    confEl('confHistArquivo').value = ''; confEl('confHistArquivo').click();
+});
+confEl('confHistArquivo').addEventListener('change', (e) => { if (e.target.files[0]) confHistArquivo(e.target.files[0]); });
+confEl('confHistAte').addEventListener('change', confHistResumir);
+confEl('btnConfHistGravar').addEventListener('click', confHistGravar);
+confEl('btnConfHistDescartar').addEventListener('click', confHistDescartar);
 confEl('confBusca').addEventListener('input', confDesenhar);
 ['confSoAviso', 'confSoPendente'].forEach(id => confEl(id).addEventListener('change', confDesenhar));
 confEl('confTodos').addEventListener('change', (e) => {
@@ -20779,25 +21002,61 @@ function opAtualizarFormato() {
     document.getElementById('opDicaCorte').style.display = bobina ? '' : 'none';
     document.querySelectorAll('#opListaTitulos [data-op-imprimir]').forEach(b => { b.style.display = bobina ? '' : 'none'; });
 }
-// imprime UM título como um trabalho de impressão próprio (PDF numa moldura invisível + print): a impressora corta ao fim de cada trabalho
-function opImprimirUm(tituloId) {
+// imprime UM título como um trabalho de impressão próprio (a impressora corta ao fim de cada trabalho).
+// A própria página desenha o PDF em imagem (pdf.js) e imprime: o visualizador de PDF do Chrome/Edge fica isolado da página e recusa o print().
+const OP_PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+let opPdfJsCarga = null;
+function opCarregarPdfJs() {
+    if (!opPdfJsCarga) opPdfJsCarga = new Promise((ok, falha) => {
+        const s = document.createElement('script');
+        s.src = OP_PDFJS + 'build/pdf.min.js';
+        s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = OP_PDFJS + 'build/pdf.worker.min.js'; ok(window.pdfjsLib); };
+        s.onerror = () => { opPdfJsCarga = null; s.remove(); falha(new Error('não foi possível carregar o desenhador de PDF (confira a internet)')); };
+        document.head.appendChild(s);
+    });
+    return opPdfJsCarga;
+}
+// cada página do PDF vira uma imagem no tamanho real em milímetros (16 pontos por mm)
+async function opPaginasEmImagem(doc) {
+    const pdfjs = await opCarregarPdfJs();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(doc.output('arraybuffer')), standardFontDataUrl: OP_PDFJS + 'standard_fonts/', useSystemFonts: false }).promise;
+    const mmPorPonto = 25.4 / 72, paginas = [];
+    try {
+        for (let n = 1; n <= pdf.numPages; n++) {
+            const pag = await pdf.getPage(n), base = pag.getViewport({ scale: 1 }), vp = pag.getViewport({ scale: 16 * mmPorPonto });
+            const c = document.createElement('canvas');
+            c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+            await pag.render({ canvasContext: c.getContext('2d'), viewport: vp, intent: 'print' }).promise;
+            paginas.push({ url: c.toDataURL('image/png'), largura: base.width * mmPorPonto, altura: base.height * mmPorPonto });
+        }
+    } finally { pdf.destroy(); }
+    return paginas;
+}
+function opImprimirImagens(paginas) {
+    document.getElementById('opMolduraImpressao')?.remove();
+    const ifr = document.createElement('iframe');
+    ifr.id = 'opMolduraImpressao';
+    ifr.style.cssText = 'position:fixed; right:0; bottom:0; width:1px; height:1px; border:0; opacity:0; pointer-events:none;';
+    document.body.appendChild(ifr);
+    const p = paginas[0], d = ifr.contentDocument;
+    d.open();
+    d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Ordem de pagamento</title><style>'
+        + `@page{size:${p.largura.toFixed(1)}mm ${p.altura.toFixed(1)}mm;margin:0}html,body{margin:0;padding:0;background:#fff}img{display:block;break-after:page}img:last-child{break-after:auto}`
+        + '</style></head><body>' + paginas.map(x => `<img src="${x.url}" style="width:${x.largura.toFixed(2)}mm;height:${x.altura.toFixed(2)}mm">`).join('') + '</body></html>');
+    d.close();
+    return Promise.all([...d.images].map(i => i.decode().catch(() => {}))).then(() => { ifr.contentWindow.focus(); ifr.contentWindow.print(); });
+}
+async function opImprimirUm(tituloId) {
     const st = document.getElementById('statusOP');
     if (!opCtx) return;
     const t = opCtx.titulos.find(x => String(x.id) === String(tituloId)); if (!t) return;
     const emp = opCtx.empresas.find(e => String(e.id) === document.getElementById('opEmpresa').value) || null;
+    st.className = 'status-msg'; st.textContent = `Enviando o título ${t.numero_titulo || '#' + t.id} para impressão...`;
     try {
         const doc = construirPdfOrdemPagamento(opCtx, emp, [t], 'bobina', { margem: opMargemEscolhida() });
-        const url = URL.createObjectURL(doc.output('blob'));
-        const ifr = document.createElement('iframe');
-        ifr.style.cssText = 'position:fixed; right:0; bottom:0; width:1px; height:1px; border:0; opacity:0; pointer-events:none;';
-        ifr.onload = () => setTimeout(() => {
-            try { ifr.contentWindow.focus(); ifr.contentWindow.print(); }
-            catch (e) { window.open(url, '_blank'); st.className = 'status-msg'; st.textContent = 'O navegador não deixou imprimir direto; abri o PDF numa aba (imprima com Ctrl+P).'; }
-        }, 500);
-        ifr.src = url; document.body.appendChild(ifr);
-        setTimeout(() => { ifr.remove(); URL.revokeObjectURL(url); }, 180000);
-        st.className = 'status-msg'; st.textContent = `Enviando o título ${t.numero_titulo || '#' + t.id} para impressão...`;
-    } catch (e) { console.error(e); st.className = 'status-msg erro'; st.textContent = 'Erro ao gerar o PDF: ' + ((e && e.message) || e); }
+        await opImprimirImagens(await opPaginasEmImagem(doc));
+        st.textContent = '';
+    } catch (e) { console.error(e); st.className = 'status-msg erro'; st.textContent = 'Não consegui imprimir direto: ' + ((e && e.message) || e) + '. Use «Visualizar» e imprima com Ctrl+P.'; }
 }
 async function opGerar(acao) {
     const st = document.getElementById('statusOP');
@@ -21373,7 +21632,136 @@ let notaRequisicaoEmEdicaoId = null;
 let produtoSelecionadoReqCompleta = null;
 let valorEscolhidoReqCompleta = 0;
 
+/* Fardo / caixa na requisição (31/12/2026, pedido do usuário): a embalagem vem do cadastro do produto e só converte na digitação;
+   o que se grava (estoque, nota) continua em UNIDADES, como na requisição rápida. */
+const reqEmbDoProduto = (p) => p && EMBALAGENS_ESTOQUE[p.embalagemTipo] && Number(p.embalagemQtd) > 0 ? { tipo: p.embalagemTipo, qtd: Number(p.embalagemQtd), un: p.un || 'UN' } : null;
+function reqQtdEmUnidades() {
+    const n = parseFloat(document.getElementById('reqCompletaQtd').value);
+    const emb = reqEmbDoProduto(produtoSelecionadoReqCompleta);
+    return emb && document.getElementById('reqCompletaUnidade').value === 'emb' ? Math.round(n * emb.qtd * 1000) / 1000 : n;
+}
+function reqMostrarEquivalencia() {
+    const emb = reqEmbDoProduto(produtoSelecionadoReqCompleta), el = document.getElementById('reqCompletaEquivale');
+    if (!emb) { el.textContent = produtoSelecionadoReqCompleta ? 'Sem embalagem no cadastro (Estoque → editar produto).' : ''; return; }
+    const un = reqQtdEmUnidades();
+    el.textContent = !(un > 0) ? '' : document.getElementById('reqCompletaUnidade').value === 'emb'
+        ? `= ${un.toLocaleString('pt-BR')} ${emb.un}` : (resumoEmbalagemEstoque(produtoSelecionadoReqCompleta, un) || {}).texto || '';
+}
+function reqPrepararEmbalagem() {
+    const sel = document.getElementById('reqCompletaUnidade'), emb = reqEmbDoProduto(produtoSelecionadoReqCompleta);
+    sel.style.display = emb ? '' : 'none';
+    sel.innerHTML = emb ? `<option value="un">${escapeHtml(emb.un)}</option><option value="emb">${escapeHtml(emb.tipo)} c/ ${emb.qtd.toLocaleString('pt-BR')}</option>` : '';
+    reqMostrarEquivalencia();
+}
+// «2 fardos + 3 un» embaixo da quantidade, nas listas da requisição
+function reqTextoEmbalagem(produtoId, qtd) {
+    const r = resumoEmbalagemEstoque(produtos.find(p => p.id === produtoId) || {}, qtd);
+    return r ? `<br><span class="subtitulo" style="font-size:.85em;">${escapeHtml(r.texto)}</span>` : '';
+}
+
+// PDF da requisição (nota de saída): quantidade em unidades e em embalagens, como no inventário
+function requisicaoConstruirPdf(d) {
+    const { jsPDF } = window.jspdf; const doc = new jsPDF('p', 'mm', 'a4');
+    const M = 12, W = 186, nota = d.nota;
+    const fonte = (t, negrito, cor = 20) => { doc.setFontSize(t); doc.setFont('helvetica', negrito ? 'bold' : 'normal'); doc.setTextColor(cor); };
+    const n2 = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let x = M, y = M + 5;
+    if (d.logo) { try { const k = Math.min(30 / d.logo.w, 18 / d.logo.h); doc.addImage(d.logo.dataUrl, 'PNG', M, M, d.logo.w * k, d.logo.h * k); x = M + d.logo.w * k + 4; } catch (e) { /* sem logo */ } }
+    fonte(13, true); doc.text(String(d.unidade.nome || 'Unidade'), x, y, { maxWidth: M + W - x });
+    fonte(8, false, 90); const contato = [d.unidade.endereco, d.unidade.telefone].filter(Boolean).join(' · '); if (contato) doc.text(contato, x, y + 5, { maxWidth: M + W - x });
+    y = M + 22;
+    fonte(15, true); doc.text('REQUISIÇÃO DE SAÍDA', M, y);
+    fonte(10, true); doc.text(`NF #${nota.id} · ${nota.data_entrada ? formatarDataBR(nota.data_entrada) : ''}`, M + W, y, { align: 'right' });
+    y += 3;
+    // o que é igual em todos os itens vai no cabeçalho; o que muda vai embaixo de cada produto
+    const CAMPOS = [['responsavel', 'Retirado por'], ['setor', 'Setor'], ['evento', 'Evento'], ['plano', 'Plano de contas'], ['almox', 'Almoxarifado'], ['veiculo', 'Veículo'], ['km', 'KM']];
+    const comuns = [], variam = [];
+    CAMPOS.forEach(([c, rot]) => {
+        const valores = [...new Set(d.itens.map(i => i[c] || ''))];
+        if (c === 'responsavel' && nota.responsavel && valores.length <= 1) comuns.push([rot, valores[0] || nota.responsavel]);
+        else if (valores.length === 1 && valores[0]) comuns.push([rot, valores[0]]);
+        else if (valores.length > 1) variam.push([c, rot]);
+    });
+    if (nota.observacoes) comuns.push(['Observação', nota.observacoes]);
+    if (comuns.length) {
+        doc.autoTable({ startY: y, margin: { left: M, right: M }, theme: 'plain', body: comuns, styles: { fontSize: 8.5, cellPadding: 0.7, textColor: 20 }, columnStyles: { 0: { cellWidth: 32, fontStyle: 'bold', textColor: 90 } } });
+        y = doc.lastAutoTable.finalY + 3;
+    }
+    const total = d.itens.reduce((a, i) => a + i.qtd * i.valor, 0);
+    doc.autoTable({
+        startY: y, margin: { left: M, right: M, bottom: 16 }, theme: 'grid',
+        head: [['Cód.', 'Produto', 'Qtd', 'Un', 'Embalagem', 'Valor unit. (R$)', 'Total (R$)']],
+        body: d.itens.length ? d.itens.map(i => {
+            const extra = [...variam.map(([c, rot]) => i[c] ? `${rot}: ${i[c]}` : ''), i.tag ? 'Tag: ' + i.tag : ''].filter(Boolean).join(' · ');
+            return [i.cod, i.nome + (extra ? '\n' + extra : ''), i.qtd.toLocaleString('pt-BR', { maximumFractionDigits: 3 }), i.un, i.embalagem, n2(i.valor), n2(i.qtd * i.valor)];
+        }) : [['', 'Nenhum item lançado nesta requisição', '', '', '', '', '']],
+        foot: [[{ content: `${d.itens.length} item(ns)`, colSpan: 6 }, n2(total)]], showFoot: 'lastPage',
+        styles: { fontSize: 8, cellPadding: 1.6, lineColor: 190, lineWidth: 0.2, textColor: 20 }, headStyles: { fillColor: [27, 67, 50], textColor: 255 }, footStyles: { fillColor: [235, 238, 242], textColor: 20 },
+        columnStyles: { 0: { cellWidth: 13 }, 2: { cellWidth: 17, halign: 'right' }, 3: { cellWidth: 10 }, 4: { cellWidth: 36 }, 5: { cellWidth: 22, halign: 'right' }, 6: { cellWidth: 22, halign: 'right' } },
+        didParseCell: (c) => { if (c.section === 'foot' && c.column.index === 6) c.cell.styles.halign = 'right'; },
+    });
+    y = doc.lastAutoTable.finalY + 6;
+    const cabe = (alt) => { if (y + alt > 285) { doc.addPage(); y = M + 6; } };
+    if (d.totaisEmbalagem) { cabe(8); fonte(9.5, true); doc.text('Embalagens fechadas: ' + d.totaisEmbalagem, M, y, { maxWidth: W }); y += 6; }
+    cabe(28); y += 18; doc.setDrawColor(80);
+    doc.line(M, y, M + 85, y); doc.line(M + W - 85, y, M + W, y);
+    fonte(8, false, 80); doc.text('Entregue por (almoxarifado)', M + 42.5, y + 4, { align: 'center' }); doc.text('Retirado por' + (nota.responsavel ? ' — ' + nota.responsavel : ''), M + W - 42.5, y + 4, { align: 'center' });
+    const pags = doc.getNumberOfPages();
+    for (let i = 1; i <= pags; i++) { doc.setPage(i); fonte(7, false, 130); doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')} · documento interno, não é documento fiscal · folha ${i} de ${pags}`, M, 292); }
+    return doc.output('blob');
+}
+async function requisicaoPdfAbrir(notaId, botao) {
+    const rotulo = botao && botao.textContent;
+    if (botao) { botao.disabled = true; botao.textContent = 'Gerando…'; }
+    try {
+        if (!catalogosBaixa.setores.length || !catalogosBaixa.almoxarifados || !catalogosBaixa.almoxarifados.length) catalogosBaixa = await chamarGet('listarCatalogosBaixa');
+        const [rNota, movs, rUni] = await Promise.all([
+            sb.from('estoque_notas').select('*').eq('id', notaId).eq('unidade_negocio_id', meuPerfil.unidadeId).single(),
+            chamarGet('listarItensNota', { notaId }),
+            sb.from('servir_unidades_negocio').select('nome,endereco,telefone,logo_url').eq('id', meuPerfil.unidadeId).single()
+        ]);
+        if (rNota.error) throw rNota.error;
+        const nota = rNota.data, unidade = (rUni && rUni.data) || {};
+        const achar = (lista, id) => id != null ? (lista || []).find(x => String(x.id) === String(id)) : null;
+        const porTipo = new Map();   // embalagem -> quantas fechadas
+        const itens = (movs || []).filter(m => m.tipo === 'saida').map(m => {
+            const prod = produtos.find(p => p.id === m.produto_id), qtd = Number(m.qtd) || 0, emb = reqEmbDoProduto(prod);
+            if (emb) { const cheias = Math.floor(Math.round(qtd * 1000) / Math.round(emb.qtd * 1000)); if (cheias > 0) porTipo.set(emb.tipo, (porTipo.get(emb.tipo) || 0) + cheias); }
+            const pc = achar(catalogosBaixa.planoContas, m.plano_contas_id), v = achar(catalogosBaixa.veiculos, m.equipamento_veiculo_id), r = resumoEmbalagemEstoque(prod || {}, qtd);
+            const ev = m.evento ? (typeof eventos !== 'undefined' ? (eventos || []).find(e => String(e.codigo) === String(m.evento)) : null) : null;
+            return {
+                grupo: (achar(catalogosBaixa.grupos, prod && prod.grupoId) || {}).nome || '',
+                cod: m.produto_id ? String(m.produto_id) : '', nome: prod ? prod.nome : (m.descricao_avulsa ? m.descricao_avulsa + ' (avulso)' : '#' + m.produto_id),
+                un: (prod && prod.un) || '', qtd, valor: Number(m.valor_unit) || 0, embalagem: r ? `${r.texto}\n${r.dica}` : '', tag: m.tag || '', responsavel: m.responsavel || '',
+                setor: (achar(catalogosBaixa.setores, m.setor_id) || {}).nome || '', evento: ev ? ev.descricao : (m.evento && m.evento !== '0' ? m.evento : ''),
+                plano: pc ? `${pc.codigo} - ${pc.descricao}` : '', almox: (achar(catalogosBaixa.almoxarifados, m.almoxarifado_id) || {}).nome || '',
+                veiculo: v ? loteRotuloVeiculo(v) : '', km: m.km_troca ? Number(m.km_troca).toLocaleString('pt-BR') : ''
+            };
+        });
+        // ordem do PDF: itens do mesmo grupo juntos e, dentro dele, em ordem alfabética (sem escrever o nome do grupo); sem grupo/avulso no fim
+        const porNome = (a, b) => String(a).localeCompare(String(b), 'pt-BR', { numeric: true, sensitivity: 'base' });
+        itens.sort((a, b) => (!a.grupo - !b.grupo) || porNome(a.grupo, b.grupo) || porNome(a.nome, b.nome));
+        const totaisEmbalagem = [...porTipo].map(([tipo, n]) => `${n.toLocaleString('pt-BR')} ${EMBALAGENS_ESTOQUE[tipo][n === 1 ? 0 : 1]}`).join(' · ');
+        trPdfAtual = { blob: requisicaoConstruirPdf({ nota, unidade, logo: await opImagemDataUrl(unidade.logo_url), itens, totaisEmbalagem }), nome: `requisicao-saida-${nota.id}.pdf` };
+        document.getElementById('trPdfTitulo').textContent = `📄 Requisição de saída — NF #${nota.id}`;
+        document.getElementById('trPdfSub').textContent = `${nota.nome_fornecedor || ''} · ${itens.length} item(ns)`;
+        document.getElementById('modalPdfTransferencia').classList.add('aberto');
+    } catch (e) {
+        console.error(e); alert('Não consegui gerar o PDF da requisição: ' + (e.message || e));
+    } finally { if (botao) { botao.disabled = false; botao.textContent = rotulo; } }
+}
+document.getElementById('reqCompletaUnidade').addEventListener('change', () => { reqMostrarEquivalencia(); document.getElementById('reqCompletaQtd').focus(); });
+document.getElementById('reqCompletaQtd').addEventListener('input', reqMostrarEquivalencia);
+document.getElementById('btnPdfRequisicaoCompleta').addEventListener('click', (e) => {
+    if (!notaRequisicaoEmEdicaoId) return;
+    if (itensReqCompleta.length && !confirm(`Há ${itensReqCompleta.length} item(ns) ainda não salvo(s); eles não saem no PDF. Continuar?`)) return;
+    requisicaoPdfAbrir(notaRequisicaoEmEdicaoId, e.currentTarget);
+});
+document.getElementById('btnPdfUltimaRequisicao').addEventListener('click', (e) => requisicaoPdfAbrir(Number(e.currentTarget.dataset.nota), e.currentTarget));
+
 async function abrirModalRequisicaoCompleta(notaIdExistente) {
+    document.getElementById('btnPdfUltimaRequisicao').style.display = 'none';
+    document.getElementById('btnPdfRequisicaoCompleta').style.display = notaIdExistente ? '' : 'none';
     document.getElementById('statusRequisicaoCompleta').textContent = '';
     document.getElementById('reqCompletaData').value = hojeISO();
     document.getElementById('reqCompletaKm').value = '';
@@ -21392,6 +21780,7 @@ async function abrirModalRequisicaoCompleta(notaIdExistente) {
     itensReqCompleta = [];
     produtoSelecionadoReqCompleta = null;
     notaRequisicaoEmEdicaoId = notaIdExistente || null;
+    reqPrepararEmbalagem();
 
     try {
         if (!catalogosBaixa.setores.length || !catalogosBaixa.almoxarifados || !catalogosBaixa.almoxarifados.length) catalogosBaixa = await chamarGet('listarCatalogosBaixa');
@@ -21473,7 +21862,7 @@ async function carregarItensJaLancadosReq(notaId) {
         return `
             <tr>
                 <td>${prod ? escapeHtml(prod.nome) : (m.descricao_avulsa ? escapeHtml(m.descricao_avulsa) + ' (avulso)' : '#' + m.produto_id)}</td>
-                <td class="num">${m.qtd}</td>
+                <td class="num" style="white-space:nowrap;">${m.qtd}${reqTextoEmbalagem(m.produto_id, m.qtd)}</td>
                 <td class="num">${formatarMoeda(m.valor_unit)}</td>
                 <td><input type="text" class="input-tag-evento" value="${escapeHtml(m.tag || '')}" data-tag-lancado="${m.id}" data-qtd-original="${m.qtd}" style="width:80px;"></td>
                 <td><input type="text" class="input-tag-evento" value="${escapeHtml(m.responsavel || '')}" data-responsavel-lancado="${m.id}" data-qtd-original="${m.qtd}" style="width:100px;"></td>
@@ -21562,12 +21951,14 @@ document.getElementById('reqCompletaProdutoBusca').addEventListener('input', () 
     const termo = document.getElementById('reqCompletaProdutoBusca').value;
     produtoSelecionadoReqCompleta = null;
     document.getElementById('reqCompletaProdutoSelecionado').textContent = '';
+    reqPrepararEmbalagem();
     if (!termo.trim()) { document.getElementById('reqCompletaProdutoResultados').classList.remove('aberto'); return; }
     renderizarResultadosBusca('reqCompletaProdutoResultados', termo, (p) => {
         produtoSelecionadoReqCompleta = p;
         document.getElementById('reqCompletaProdutoSelecionado').textContent = `Selecionado: #${p.id} — ${p.nome}`;
         document.getElementById('reqCompletaProdutoBusca').value = p.nome;
         escolherPrecoReqCompleta(p.precoMedio || p.valor || 0, document.getElementById('btnReqCompletaUsarPrecoMedio'));
+        reqPrepararEmbalagem();
     });
 });
 
@@ -21592,7 +21983,7 @@ document.getElementById('btnReqCompletaUsarValorCadastrado').addEventListener('c
 
 document.getElementById('btnAdicionarItemReqCompleta').addEventListener('click', () => {
     if (!produtoSelecionadoReqCompleta) { alert('Busque e selecione um produto primeiro.'); return; }
-    const qtd = parseFloat(document.getElementById('reqCompletaQtd').value);
+    const qtd = reqQtdEmUnidades();   // fardo/caixa já convertido em unidades
     const valorUnit = parseFloat(document.getElementById('reqCompletaValor').value);
     if (isNaN(qtd) || qtd <= 0) { alert('Informe uma quantidade válida.'); return; }
     if (isNaN(valorUnit) || valorUnit < 0) { alert('Informe um valor unitário válido.'); return; }
@@ -21624,6 +22015,7 @@ document.getElementById('btnAdicionarItemReqCompleta').addEventListener('click',
     }
     document.querySelectorAll('#modalRequisicaoCompleta .btn-preco-opcao').forEach(b => b.classList.remove('ativo'));
     produtoSelecionadoReqCompleta = null;
+    reqPrepararEmbalagem();
     renderizarItensReqCompleta();
     document.getElementById(perguntarSempre ? 'reqCompletaTag' : 'reqCompletaProdutoBusca').focus();
 });
@@ -21640,7 +22032,7 @@ function renderizarItensReqCompleta() {
         return `
             <tr>
                 <td>${escapeHtml(item.produtoNome)}</td>
-                <td class="num">${item.qtd}</td>
+                <td class="num" style="white-space:nowrap;">${item.qtd}${reqTextoEmbalagem(item.produtoId, item.qtd)}</td>
                 <td class="num">${formatarMoeda(item.valorUnit)}</td>
                 <td><input type="text" class="input-tag-evento" value="${escapeHtml(item.tag || '')}" data-tag-item-req="${idx}" style="width:80px;"></td>
                 <td><input type="text" class="input-tag-evento" value="${escapeHtml(item.responsavel || '')}" data-responsavel-item-req="${idx}" style="width:100px;"></td>
@@ -21796,6 +22188,8 @@ document.getElementById('btnConfirmarRequisicaoCompleta').addEventListener('clic
             await abrirModalRequisicaoCompleta(null);
             statusEl.className = 'status-msg sucesso';
             statusEl.textContent = `✅ Requisição salva (NF #${notaId}). Formulário limpo para a próxima.`;
+            const btnPdf = document.getElementById('btnPdfUltimaRequisicao');
+            btnPdf.dataset.nota = notaId; btnPdf.textContent = `📄 PDF da NF #${notaId}`; btnPdf.style.display = '';
             document.getElementById('reqCompletaProdutoBusca').focus();
         }
         setTimeout(() => { statusEl.textContent = ''; }, 4000);

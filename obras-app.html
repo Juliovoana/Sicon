@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="plano-fornecedor.js"></script>
 <style>
     :root {
         --ink:#171E1A; --bg:#F6F7F9; --surface:#FFFFFF; --border:#E8EAED;
@@ -912,10 +913,20 @@ function buscarMaterialLocal(termo) {
     return buscarLocal(materiaisCarregados, 'nome', termo);
 }
 
+// ---------- planos de contas atrelados ao fornecedor (plano-fornecedor.js) ----------
+const ctxPlanoFornecedor = (pessoaId, pessoaNome, extra) => ({ sb, unidadeId: meuPerfil.unidadeId, pessoaId, pessoaNome, planos: planoContasCarregado, ...extra });
+async function sugerirPlanoFornecedor(pessoaId, pessoaNome) {
+    if (!window.PlanoFornecedor) return;
+    const p = await window.PlanoFornecedor.sugerir(ctxPlanoFornecedor(pessoaId, pessoaNome, { atualId: document.getElementById('lanPlanoId').value || null }));
+    if (!p) return;
+    document.getElementById('lanPlanoId').value = p.id;
+    document.getElementById('lanPlanoBusca').value = p.descricao || '';
+}
+
 ligarBuscaAutocomplete(
     document.getElementById('lanFornecedorBusca'), document.getElementById('lanFornecedorId'),
     document.getElementById('lanFornecedorResultados'), buscarFornecedorParaCampo,
-    (r) => { fornecedorSelecionado = r; }
+    (r) => { fornecedorSelecionado = r; sugerirPlanoFornecedor(r.id, r.nome); }
 );
 ligarBuscaAutocomplete(
     document.getElementById('lanMaterialBusca'), document.getElementById('lanMaterialId'),
@@ -1191,6 +1202,7 @@ document.getElementById('btnSalvarLancamento').addEventListener('click', async (
             transportador: document.getElementById('lanTransportador').value.trim() || null,
             observacao: document.getElementById('lanObservacao').value.trim() || null,
         };
+        const nomeFornecedor = document.getElementById('lanFornecedorBusca').value.trim();
         const idEmEdicaoAntes = lancamentoEmEdicaoId;
         const { error } = idEmEdicaoAntes
             ? await sb.from('obras_lancamentos').update(payload).eq('id', idEmEdicaoAntes)
@@ -1204,6 +1216,8 @@ document.getElementById('btnSalvarLancamento').addEventListener('click', async (
 
         statusEl.className = 'status-msg sucesso';
         statusEl.textContent = '✅ Lançamento salvo.';
+        if (window.PlanoFornecedor && payload.pessoa_id && payload.plano_contas_id)
+            window.PlanoFornecedor.usar(ctxPlanoFornecedor(payload.pessoa_id, nomeFornecedor, { planoId: payload.plano_contas_id }));
         limparFormLancamento();
         await carregarLancamentos();
         renderizarTabelaLancamentos();
@@ -1514,7 +1528,7 @@ function renderizarRelatorios() {
 // ---------------------------------------------------------------
 const AJUDA_OBRAS = {
     titulo: 'Obras',
-    ultimaRevisao: '17/09/2026',
+    ultimaRevisao: '02/01/2027',
     secoes: [
         { id: 'geral', titulo: 'Visão geral', corpo: `
             <p>Controle de entrega de material (brita, bica corrida, massa asfáltica etc.) pra
@@ -1526,6 +1540,7 @@ const AJUDA_OBRAS = {
             compartilhados com o Financeiro.</p>
         ` },
         { id: 'lancamentos', titulo: 'Lançamentos', corpo: `
+            <p><strong>Planos de contas por fornecedor:</strong> ao escolher o fornecedor aparece uma janela com os planos de contas já atrelados a ele. Depois de gravar com um plano novo, o sistema pergunta se ele deve ficar atrelado para os próximos lançamentos; para tirar, use o ✕ na própria janela de sugestão.</p>
             <p>Cada linha é uma entrega completa -- não precisa agrupar vários materiais numa
             nota só, cada caminhão/material tem seu próprio lançamento (é como a planilha de
             origem já funcionava).</p>
